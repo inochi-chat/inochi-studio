@@ -887,5 +887,58 @@ export function initializeSegmentationUI(state) {
     closeModal
   );
 
+    function updateSelectionMode(nextMode) {
+    selectionMode = nextMode;
+
+    const buttons = {
+      ai: modal.querySelector("#aiModeButton"),
+      freehand: modal.querySelector("#freehandModeButton"),
+      polygon: modal.querySelector("#polygonModeButton")
+    };
+
+    Object.entries(buttons).forEach(([key, button]) => {
+      const active = key === nextMode;
+
+      button.style.borderColor = active
+        ? "#65caff"
+        : "transparent";
+
+      button.style.background = active
+        ? "#245d83"
+        : "#55516f";
+    });
+
+    selectionTools.setMode(
+      nextMode === "freehand"
+        ? "freehand"
+        : "polygon"
+    );
+
+    if (nextMode === "ai") {
+      status.textContent = "AI切り抜きモードだよ。含める場所をタップしてね";
+    } else if (nextMode === "freehand") {
+      status.textContent = "指でなぞって切り抜き範囲を描いてね";
+    } else {
+      status.textContent = "切り抜きたい場所を順番にタップしてね";
+    }
+
+    drawImage(source.image);
+  }
+
+  modal.querySelector("#aiModeButton").addEventListener(
+    "click",
+    () => updateSelectionMode("ai")
+  );
+
+  modal.querySelector("#freehandModeButton").addEventListener(
+    "click",
+    () => updateSelectionMode("freehand")
+  );
+
+  modal.querySelector("#polygonModeButton").addEventListener(
+    "click",
+    () => updateSelectionMode("polygon")
+  );
+  
   console.log("AI Segmentation UI: Ready");
 }
