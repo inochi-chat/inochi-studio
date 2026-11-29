@@ -1,3 +1,4 @@
+
 import {
   createSegmentationSession
 } from "./segmentation-engine.js";
@@ -11,18 +12,75 @@ export async function createSegmentationTool(image) {
     throw new Error("画像がありません");
   }
 
-  const session =
+  let session =
     await createSegmentationSession(image);
 
   let lastMask = null;
+  const points = [];
+
+  function addIncludePoint(x, y) {
+    points.push({
+      x,
+      y,
+      type: "include"
+    });
+
+    session.addIncludePoint(x, y);
+    lastMask = null;
+  }
+
+  function addExcludePoint(x, y) {
+    points.push({
+      x,
+      y,
+      type: "exclude"
+    });
+
+    session.addExcludePoint(x, y);
+    lastMask = null;
+  }
+
+  async function undoLastPoint() {
+    if (points.length === 0) {
+      return false;
+    }
+
+    points.pop();
+
+    session.dispose();
+
+    session =
+      await createSegmentationSession(image);
+
+    for (const point of points) {
+      if (point.type === "include") {
+        session.addIncludePoint(
+          point.x,
+          point.y
+        );
+      } else {
+        session.addExcludePoint(
+          point.x,
+          point.y
+        );
+      }
+    }
+
+    lastMask = null;
+
+    return true;
+  }
 
   return {
-    addIncludePoint(x, y) {
-      session.addIncludePoint(x, y);
+    addIncludePoint,
+    addExcludePoint,
+
+    async undoLastPoint() {
+      return await undoLastPoint();
     },
 
-    addExcludePoint(x, y) {
-      session.addExcludePoint(x, y);
+    getPointCount() {
+      return points.length;
     },
 
     async preview() {
@@ -40,6 +98,7 @@ export async function createSegmentationTool(image) {
 
     dispose() {
       session.dispose();
+      points.length = 0;
       lastMask = null;
     }
   };
