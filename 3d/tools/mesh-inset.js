@@ -1,41 +1,27 @@
 
 import * as THREE from "three";
 
-/**
- * 選択された三角形群から外周の辺を取り出す
- *
- * 隣接する2つの選択三角形に共有されている辺は
- * 内部の辺として除外する。
- */
 export function getSelectedFaceBoundary(topology, selectedFaceIds) {
-  if (!topology || !Array.isArray(selectedFaceIds)) {
-    return [];
-  }
+  if (!topology || !Array.isArray(selectedFaceIds)) return [];
 
   const selected = new Set(selectedFaceIds);
   const edgeCounts = new Map();
 
   for (const faceId of selected) {
     const face = topology.getFace(faceId);
-
     if (!face) continue;
 
     for (const edgeId of face.edges) {
-      edgeCounts.set(
-        edgeId,
-        (edgeCounts.get(edgeId) || 0) + 1
-      );
+      edgeCounts.set(edgeId, (edgeCounts.get(edgeId) || 0) + 1);
     }
   }
 
   const boundary = [];
 
   for (const [edgeId, count] of edgeCounts) {
-    // 選択範囲の外周だけを残す
     if (count !== 1) continue;
 
     const edge = topology.getEdge(edgeId);
-
     if (!edge) continue;
 
     boundary.push({
@@ -47,9 +33,6 @@ export function getSelectedFaceBoundary(topology, selectedFaceIds) {
   return boundary;
 }
 
-/**
- * 外周の辺をつないで頂点ループを作る
- */
 export function buildBoundaryLoops(boundaryEdges) {
   if (!Array.isArray(boundaryEdges) || boundaryEdges.length === 0) {
     return [];
@@ -120,9 +103,6 @@ export function buildBoundaryLoops(boundaryEdges) {
   return loops;
 }
 
-/**
- * トポロジーの頂点IDから座標を取得する
- */
 export function getBoundaryPositions(topology, loop) {
   return loop
     .map(id => topology.getVertex(id))
@@ -134,13 +114,6 @@ export function getBoundaryPositions(topology, loop) {
     ));
 }
 
-
-/**
- * 頂点ループを内側へ縮めた位置を計算する
- *
- * amount: 縮める距離
- * 戻り値: 内側の頂点座標配列
- */
 export function calculateInsetLoop(positions, amount = 0.1) {
   if (
     !Array.isArray(positions) ||
@@ -163,9 +136,7 @@ export function calculateInsetLoop(positions, amount = 0.1) {
     const direction = center.clone().sub(point);
     const distance = direction.length();
 
-    if (distance < 0.000001) {
-      return point.clone();
-    }
+    if (distance < 0.000001) return point.clone();
 
     const moveDistance = Math.min(amount, distance * 0.8);
 
@@ -173,4 +144,74 @@ export function calculateInsetLoop(positions, amount = 0.1) {
       direction.normalize().multiplyScalar(moveDistance)
     );
   });
+}
+
+/**
+ * 内側の面と周囲の枠を作るGeometryを生成する
+ * 現段階では、単一の閉じたループを対象とする。
+ */
+export function createInsetGeometry(positions, amount = 0.1) {
+  if (!Array.isArray(positions) || positions.length < 3) {
+    return null;
+  }
+
+  const inner = calculateInsetLoop(positions, amount);
+
+  if (inner.length !== positions.length) {
+    return null;
+  }
+
+  const triangles = [];
+
+  // 内側の面を三角形に分割
+  for (let i = 1; i < inner.length - 1; i++) {
+    triangles.push([
+      inner[0].clone(),
+      inner[i].clone(),
+      inner[i + 1].clone()
+    ]);
+  }
+
+  // 外周と内周の間に枠を作る
+  for (let i = 0; i < positions.length; i++) {
+    const next = (i + 1) % positions.length;
+
+    const outerA = positions[i];
+    const outerB = positions[next];
+    const innerA = inner[i];
+    const innerB = inner[next];
+
+    triangles.push([
+      outerA.clone(),
+      outerB.clone(),
+      innerB.clone()
+    ]);
+
+    triangles.push([
+      outerA.clone(),
+      innerB.clone(),
+      innerA.clone()
+    ]);
+  }
+
+  const values = [];
+
+  for (const triangle of triangles) {
+    for (const point of triangle) {
+      values.push(point.x, point.y, point.z);
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+
+  geometry.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(values, 3)
+  );
+
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+
+  return geometry;
 }
