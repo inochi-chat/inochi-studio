@@ -7,7 +7,7 @@ import {
   getBoundaryPositions,
   createInsetGeometry
 } from "./mesh-inset.js";
-
+import { createBeveledTriangles } from "./mesh-bevel.js";
 export function createMeshEditCommands({
   mesh,
   getTopology,
@@ -675,6 +675,52 @@ export function createMeshEditCommands({
     return true;
   }
 
+
+    // 選択した辺をベベルする
+  function bevelSelectedEdges(amount = 0.1) {
+    const data = getData();
+
+    if (
+      !data ||
+      !Number.isFinite(amount) ||
+      amount <= 0
+    ) {
+      return false;
+    }
+
+    const { topology, selection } = data;
+    const triangles = getTriangles();
+
+    const selectedEdgeIds = [
+      ...new Set(
+        (selection.edges || []).filter(
+          id =>
+            Number.isInteger(id) &&
+            id >= 0 &&
+            topology.getEdge(id)
+        )
+      )
+    ];
+
+    if (selectedEdgeIds.length === 0) {
+      return false;
+    }
+
+    const result = createBeveledTriangles(
+      triangles,
+      topology,
+      selectedEdgeIds,
+      amount
+    );
+
+    if (!result || result.length === 0) {
+      return false;
+    }
+
+    rebuildGeometry(result);
+    return true;
+  }
+  
   // 選択した頂点・辺・面に接続する面を削除
   function deleteSelection() {
     const data = getData();
@@ -725,10 +771,11 @@ export function createMeshEditCommands({
     return true;
   }
 
-  return {
+    return {
     subdivideSelectedEdges,
     extrudeSelectedFaces,
     insetSelectedFaces,
+    bevelSelectedEdges,
     deleteSelection
   };
 }
