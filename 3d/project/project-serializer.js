@@ -29,8 +29,6 @@ export function createProjectSerializer() {
     const loader = new THREE.ObjectLoader();
     const loadedScene = loader.parse(data.scene);
 
-    scene.clear();
-
     while (loadedScene.children.length > 0) {
       scene.add(loadedScene.children[0]);
     }
