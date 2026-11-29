@@ -698,6 +698,9 @@ document.querySelector("#deleteObject")
 document.querySelector("#undoButton")
   ?.addEventListener("click", undo);
 
+document.querySelector("#saveProject")
+  ?.addEventListener("click", saveProject);
+
 document.querySelector("#redoButton")
   ?.addEventListener("click", redo);
 
