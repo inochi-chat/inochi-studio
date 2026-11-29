@@ -445,206 +445,229 @@ export function initializeSegmentationUI(state) {
 
   modal.querySelector("#aiZoomReset").addEventListener("click", resetZoom);
 
-  // 2本指の間隔を計算
-  function getPointerDistance() {
-    const points = [...activePointers.values()];
+ 
+  // iPhone向けタッチ操作
+  // 1本指：画像移動・タップ
+  // 2本指：拡大・縮小
 
-    if (points.length < 2) return 0;
+  let touchStart = null;
+  let pinchStart = null;
 
-    const dx = points[0].x - points[1].x;
-    const dy = points[0].y - points[1].y;
+  function getTouchDistance(touches) {
+    const dx = touches[0].clientX - touches[1].clientX;
+    const dy = touches[0].clientY - touches[1].clientY;
 
     return Math.hypot(dx, dy);
   }
 
-  // 2本指の中心位置
-  function getPointerCenter() {
-    const points = [...activePointers.values()];
-
+  function getTouchCenter(touches) {
     return {
-      x: (points[0].x + points[1].x) / 2,
-      y: (points[0].y + points[1].y) / 2
+      x: (touches[0].clientX + touches[1].clientX) / 2,
+      y: (touches[0].clientY + touches[1].clientY) / 2
     };
   }
 
-  function startPinch() {
-    if (activePointers.size < 2) return;
-
-    const center = getPointerCenter();
+  function startPinch(touches) {
+    const center = getTouchCenter(touches);
     const frameRect = imageFrame.getBoundingClientRect();
 
-    const displayedWidth = canvas.getBoundingClientRect().width;
-    const displayedHeight = canvas.getBoundingClientRect().height;
+    const rect = canvas.getBoundingClientRect();
 
-    gesture = {
-      type: "pinch",
-      distance: getPointerDistance(),
+    pinchStart = {
+      distance: getTouchDistance(touches),
       zoom: zoomScale,
+
+      anchorX:
+        (center.x - rect.left) / Math.max(1, rect.width),
+
+      anchorY:
+        (center.y - rect.top) / Math.max(1, rect.height),
+
       centerX: center.x,
-      centerY: center.y,
-      anchorX: (center.x - frameRect.left + imageFrame.scrollLeft) /
-        Math.max(1, displayedWidth),
-      anchorY: (center.y - frameRect.top + imageFrame.scrollTop) /
-        Math.max(1, displayedHeight)
+      centerY: center.y
     };
+
+    touchStart = null;
   }
 
-  function updatePinch() {
-    if (!gesture || gesture.type !== "pinch") return;
+  function movePinch(touches) {
+    if (!pinchStart) return;
 
-    const distance = getPointerDistance();
-    if (!distance || !gesture.distance) return;
+    const distance = getTouchDistance(touches);
+    if (!distance || !pinchStart.distance) return;
 
-    const center = getPointerCenter();
+    const center = getTouchCenter(touches);
     const frameRect = imageFrame.getBoundingClientRect();
 
     zoomScale = Math.max(
       MIN_ZOOM,
       Math.min(
         MAX_ZOOM,
-        gesture.zoom * distance / gesture.distance
+        pinchStart.zoom * distance / pinchStart.distance
       )
     );
 
     applyZoom();
 
-    const newWidth = canvas.getBoundingClientRect().width;
-    const newHeight = canvas.getBoundingClientRect().height;
+    const rect = canvas.getBoundingClientRect();
+
+    const targetX =
+      pinchStart.anchorX * rect.width;
+
+    const targetY =
+      pinchStart.anchorY * rect.height;
 
     imageFrame.scrollLeft =
-      gesture.anchorX * newWidth - (center.x - frameRect.left);
+      targetX - (center.x - frameRect.left);
 
     imageFrame.scrollTop =
-      gesture.anchorY * newHeight - (center.y - frameRect.top);
+      targetY - (center.y - frameRect.top);
   }
 
-  canvas.addEventListener("pointerdown", event => {
+  function handleTouchStart(event) {
     if (!tool || !source || isProcessing) return;
 
     event.preventDefault();
 
-    canvas.setPointerCapture(event.pointerId);
-
-    activePointers.set(event.pointerId, {
-      x: event.clientX,
-      y: event.clientY,
-      startX: event.clientX,
-      startY: event.clientY
-    });
-
-    if (activePointers.size >= 2) {
-      startPinch();
+    if (event.touches.length >= 2) {
+      startPinch(event.touches);
       return;
     }
 
-    gesture = {
-      type: "pending",
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      lastX: event.clientX,
-      lastY: event.clientY
+    const touch = event.touches[0];
+
+    touchStart = {
+      x: touch.clientX,
+      y: touch.clientY,
+      lastX: touch.clientX,
+      lastY: touch.clientY,
+      moved: false
     };
-  });
-
-  canvas.addEventListener("pointermove", event => {
-    if (!activePointers.has(event.pointerId)) return;
-
-    activePointers.set(event.pointerId, {
-      ...activePointers.get(event.pointerId),
-      x: event.clientX,
-      y: event.clientY
-    });
-
-    if (activePointers.size >= 2) {
-      if (!gesture || gesture.type !== "pinch") {
-        startPinch();
-      } else {
-        updatePinch();
-      }
-      return;
-    }
-
-    if (!gesture || gesture.pointerId !== event.pointerId) return;
-
-    const dx = event.clientX - gesture.startX;
-    const dy = event.clientY - gesture.startY;
-
-    if (
-      gesture.type === "pending" &&
-      Math.hypot(dx, dy) > 8 &&
-      zoomScale > 1
-    ) {
-      gesture.type = "pan";
-      gesture.lastX = event.clientX;
-      gesture.lastY = event.clientY;
-    }
-
-    if (gesture.type === "pan") {
-      imageFrame.scrollLeft -= event.clientX - gesture.lastX;
-      imageFrame.scrollTop -= event.clientY - gesture.lastY;
-
-      gesture.lastX = event.clientX;
-      gesture.lastY = event.clientY;
-    }
-  });
-
-  async function finishPointer(event) {
-    const wasSingleTap =
-      activePointers.size === 1 &&
-      gesture?.type === "pending" &&
-      gesture.pointerId === event.pointerId;
-
-    const startX = gesture?.startX;
-    const startY = gesture?.startY;
-
-    activePointers.delete(event.pointerId);
-
-    if (wasSingleTap && startX !== undefined) {
-      const moved = Math.hypot(
-        event.clientX - startX,
-        event.clientY - startY
-      );
-
-      if (moved <= 8 && tool && source && !isProcessing) {
-        const rect = canvas.getBoundingClientRect();
-
-        const x =
-          (event.clientX - rect.left) *
-          canvas.width / rect.width;
-
-        const y =
-          (event.clientY - rect.top) *
-          canvas.height / rect.height;
-
-        if (mode === "include") {
-          tool.addIncludePoint(x, y);
-        } else {
-          tool.addExcludePoint(x, y);
-        }
-
-        await showMaskPreview();
-      }
-    }
-
-    if (activePointers.size === 1) {
-      const remaining = [...activePointers.entries()][0];
-
-      gesture = {
-        type: "pan",
-        pointerId: remaining[0],
-        startX: remaining[1].x,
-        startY: remaining[1].y,
-        lastX: remaining[1].x,
-        lastY: remaining[1].y
-      };
-    } else {
-      gesture = null;
-    }
   }
 
-  canvas.addEventListener("pointerup", finishPointer);
-  canvas.addEventListener("pointercancel", finishPointer);
+  function handleTouchMove(event) {
+    if (!tool || !source || isProcessing) return;
+
+    event.preventDefault();
+
+    if (event.touches.length >= 2) {
+      if (!pinchStart) {
+        startPinch(event.touches);
+      } else {
+        movePinch(event.touches);
+      }
+      return;
+    }
+
+    if (!touchStart) return;
+
+    const touch = event.touches[0];
+
+    const dx = touch.clientX - touchStart.x;
+    const dy = touch.clientY - touchStart.y;
+
+    if (Math.hypot(dx, dy) > 8) {
+      touchStart.moved = true;
+    }
+
+    if (touchStart.moved) {
+      imageFrame.scrollLeft -=
+        touch.clientX - touchStart.lastX;
+
+      imageFrame.scrollTop -=
+        touch.clientY - touchStart.lastY;
+    }
+
+    touchStart.lastX = touch.clientX;
+    touchStart.lastY = touch.clientY;
+  }
+
+  async function handleTouchEnd(event) {
+    if (!tool || !source || isProcessing) return;
+
+    event.preventDefault();
+
+    // 2本指の操作が終わった
+    if (event.touches.length < 2) {
+      pinchStart = null;
+    }
+
+    // まだ指が残っている場合
+    if (event.touches.length > 0) {
+      const touch = event.touches[0];
+
+      touchStart = {
+        x: touch.clientX,
+        y: touch.clientY,
+        lastX: touch.clientX,
+        lastY: touch.clientY,
+        moved: true
+      };
+
+      return;
+    }
+
+    const wasTap =
+      touchStart && !touchStart.moved && !pinchStart;
+
+    const changedTouch = event.changedTouches[0];
+
+    if (wasTap && changedTouch) {
+      const rect = canvas.getBoundingClientRect();
+
+      const x =
+        (changedTouch.clientX - rect.left) *
+        canvas.width / rect.width;
+
+      const y =
+        (changedTouch.clientY - rect.top) *
+        canvas.height / rect.height;
+
+      if (mode === "include") {
+        tool.addIncludePoint(x, y);
+      } else {
+        tool.addExcludePoint(x, y);
+      }
+
+      touchStart = null;
+
+      await showMaskPreview();
+      return;
+    }
+
+    touchStart = null;
+  }
+
+  imageFrame.style.touchAction = "none";
+  canvas.style.touchAction = "none";
+
+  imageFrame.addEventListener(
+    "touchstart",
+    handleTouchStart,
+    { passive: false }
+  );
+
+  imageFrame.addEventListener(
+    "touchmove",
+    handleTouchMove,
+    { passive: false }
+  );
+
+  imageFrame.addEventListener(
+    "touchend",
+    handleTouchEnd,
+    { passive: false }
+  );
+
+  imageFrame.addEventListener(
+    "touchcancel",
+    () => {
+      touchStart = null;
+      pinchStart = null;
+    },
+    { passive: false }
+  );
+
 
   aiButton.addEventListener("click", async () => {
     source = findSource();
