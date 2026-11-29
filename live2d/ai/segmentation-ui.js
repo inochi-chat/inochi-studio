@@ -25,6 +25,14 @@ export function initializeSegmentationUI(state) {
   let mode = "include";
   let isProcessing = false;
 
+  // 拡大・縮小の設定
+  let zoomScale = 1;
+  let fitScale = 1;
+
+  const MIN_ZOOM = 0.5;
+  const MAX_ZOOM = 4;
+  const ZOOM_STEP = 0.25;
+
   const createdParts = [];
 
   const modal = document.createElement("div");
@@ -54,9 +62,11 @@ export function initializeSegmentationUI(state) {
       margin-bottom:12px;
     ">
       <strong>① 切り抜きたい場所をタップ</strong>
+
       <p id="aiCutStatus" style="font-size:13px;">
         含めたい部分をタップしてね
       </p>
+
       <div style="
         display:flex;
         gap:8px;
@@ -66,14 +76,47 @@ export function initializeSegmentationUI(state) {
           style="padding:10px;background:#245d83;color:white;border:2px solid #65caff;border-radius:8px;">
           ＋ 含める
         </button>
+
         <button id="aiExcludeButton"
           style="padding:10px;background:#713b49;color:white;border:2px solid transparent;border-radius:8px;">
           － 除外する
         </button>
       </div>
+
       <p style="font-size:11px;color:#bfc2d8;margin-bottom:0;">
         青く光っている部分が、切り抜き対象だよ
       </p>
+    </div>
+
+    <div style="
+      width:100%;
+      max-width:600px;
+      display:flex;
+      justify-content:center;
+      align-items:center;
+      gap:10px;
+      margin-bottom:10px;
+      flex-wrap:wrap;
+    ">
+      <button id="aiZoomOut"
+        style="padding:10px 16px;font-size:18px;">
+        − 縮小
+      </button>
+
+      <button id="aiZoomReset"
+        style="padding:10px 16px;">
+        リセット
+      </button>
+
+      <button id="aiZoomIn"
+        style="padding:10px 16px;font-size:18px;">
+        ＋ 拡大
+      </button>
+
+      <span id="aiZoomLabel"
+        style="font-size:12px;color:#c9cce0;">
+        100%
+      </span>
     </div>
 
     <div id="aiCutImageFrame" style="
@@ -82,8 +125,8 @@ export function initializeSegmentationUI(state) {
       max-height:50vh;
       flex:0 0 auto;
       display:flex;
-      align-items:center;
-      justify-content:center;
+      align-items:flex-start;
+      justify-content:flex-start;
       overflow:auto;
       background-color:#444;
       background-image:
@@ -111,10 +154,12 @@ export function initializeSegmentationUI(state) {
       margin:14px 0;
     ">
       <button id="aiPreviewButton">範囲を再確認</button>
+
       <button id="aiAcceptButton"
         style="background:#356c54;color:white;padding:10px 16px;">
         この部分をパーツに追加
       </button>
+
       <button id="aiCancelButton">閉じる</button>
     </div>
 
@@ -127,9 +172,11 @@ export function initializeSegmentationUI(state) {
       margin-bottom:20px;
     ">
       <strong>② 今回作成したパーツ</strong>
+
       <p id="aiPartCount" style="font-size:12px;color:#bfc2d8;">
         まだパーツはありません
       </p>
+
       <div id="aiCreatedParts" style="
         display:grid;
         grid-template-columns:repeat(2,minmax(0,1fr));
@@ -153,6 +200,68 @@ export function initializeSegmentationUI(state) {
 
   const partCount =
     modal.querySelector("#aiPartCount");
+
+  const zoomLabel =
+    modal.querySelector("#aiZoomLabel");
+
+  const imageFrame =
+    modal.querySelector("#aiCutImageFrame");
+
+  // 表示倍率を反映
+  function applyZoom() {
+    if (!source) return;
+
+    const width =
+      source.image.naturalWidth || source.image.width;
+
+    const height =
+      source.image.naturalHeight || source.image.height;
+
+    const displayScale = fitScale * zoomScale;
+
+    canvas.style.setProperty(
+      "width",
+      `${width * displayScale}px`,
+      "important"
+    );
+
+    canvas.style.setProperty(
+      "height",
+      `${height * displayScale}px`,
+      "important"
+    );
+
+    zoomLabel.textContent =
+      `${Math.round(zoomScale * 100)}%`;
+
+    modal.querySelector("#aiZoomOut").disabled =
+      zoomScale <= MIN_ZOOM;
+
+    modal.querySelector("#aiZoomIn").disabled =
+      zoomScale >= MAX_ZOOM;
+  }
+
+  function changeZoom(amount) {
+    if (!source) return;
+
+    zoomScale = Math.max(
+      MIN_ZOOM,
+      Math.min(MAX_ZOOM, zoomScale + amount)
+    );
+
+    applyZoom();
+  }
+
+  function resetZoom() {
+    zoomScale = 1;
+    applyZoom();
+
+    imageFrame.scrollTo({
+      left: 0,
+      top: 0,
+      behavior: "smooth"
+    });
+  }
 
   function findSource() {
     const selectedImageId =
@@ -223,28 +332,10 @@ export function initializeSegmentationUI(state) {
     const maxHeight =
       window.innerHeight * 0.50;
 
-    const scale = Math.min(
+    fitScale = Math.min(
       maxWidth / width,
       maxHeight / height,
       1
-    );
-
-    canvas.style.setProperty(
-      "width",
-      `${width * scale}px`,
-      "important"
-    );
-
-    canvas.style.setProperty(
-      "height",
-      `${height * scale}px`,
-      "important"
-    );
-
-    canvas.style.setProperty(
-      "aspect-ratio",
-      `${width} / ${height}`,
-      "important"
     );
 
     canvas.style.setProperty(
@@ -276,6 +367,8 @@ export function initializeSegmentationUI(state) {
       width,
       height
     );
+
+    applyZoom();
   }
 
   // 元画像の上に、切り抜き対象を青く重ねる
@@ -443,6 +536,20 @@ export function initializeSegmentationUI(state) {
     }
   }
 
+  // 拡大・縮小ボタン
+  modal.querySelector("#aiZoomIn")
+    .addEventListener("click", () => {
+      changeZoom(ZOOM_STEP);
+    });
+
+  modal.querySelector("#aiZoomOut")
+    .addEventListener("click", () => {
+      changeZoom(-ZOOM_STEP);
+    });
+
+  modal.querySelector("#aiZoomReset")
+    .addEventListener("click", resetZoom);
+
   aiButton.addEventListener("click", async () => {
     source = findSource();
 
@@ -450,6 +557,8 @@ export function initializeSegmentationUI(state) {
       alert("先に画像を読み込んでね");
       return;
     }
+
+    zoomScale = 1;
 
     modal.style.display = "flex";
     status.textContent = "AIモデルを準備しています…";
@@ -486,6 +595,7 @@ export function initializeSegmentationUI(state) {
     const rect =
       canvas.getBoundingClientRect();
 
+    // 拡大率に関係なく元画像上の座標に変換
     const x =
       (event.clientX - rect.left) *
       canvas.width / rect.width;
