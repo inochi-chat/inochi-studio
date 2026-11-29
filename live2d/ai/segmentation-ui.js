@@ -372,7 +372,8 @@ export function initializeSegmentationUI(state) {
       `;
 
       const name = document.createElement("div");
-      name.textContent = `パーツ ${index + 1}`;
+      name.textContent =
+        item.part.name || `パーツ ${index + 1}`;
       name.style.cssText = `
         font-size:13px;
         font-weight:bold;
@@ -729,11 +730,24 @@ export function initializeSegmentationUI(state) {
       return;
     }
 
-    isProcessing = true;
-    status.textContent = "パーツを作成しています…";
+const defaultName =
+  `パーツ ${createdParts.length + 1}`;
 
-    try {
-      const cutout = await tool.preview();
+const enteredName = window.prompt(
+  "このパーツの名前を入力してね",
+  defaultName
+);
+
+if (enteredName === null) return;
+
+const partName =
+  enteredName.trim() || defaultName;
+
+isProcessing = true;
+status.textContent = "パーツを作成しています…";
+
+try {
+  const cutout = await tool.preview();
 
       const part = createPart(state, {
         name: `AI切り抜きパーツ ${createdParts.length + 1}`,
