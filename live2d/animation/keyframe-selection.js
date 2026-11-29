@@ -15,14 +15,16 @@ export function initializeKeyframeSelection(state, canvas) {
 
   state.keyframeSelection = {
     active: false,
+    pointerId: null,
     startX: 0,
     startY: 0,
     currentX: 0,
-    currentY: 0
+    currentY: 0,
+    moved: false
   };
 
   canvas.addEventListener("pointerdown", event => {
-    if (event.button !== 0 || !event.altKey) return;
+    if (event.button !== 0) return;
 
     const rect = canvas.getBoundingClientRect();
     const x = event.clientX - rect.left;
@@ -31,50 +33,133 @@ export function initializeKeyframeSelection(state, canvas) {
     const selection = state.keyframeSelection;
 
     selection.active = true;
+    selection.pointerId = event.pointerId;
     selection.startX = x;
     selection.startY = y;
     selection.currentX = x;
     selection.currentY = y;
-
-    canvas.setPointerCapture(event.pointerId);
-
-    clearKeyframeSelection(state);
-    state.requestTimelineRender?.();
+    selection.moved = false;
   });
 
   canvas.addEventListener("pointermove", event => {
     const selection = state.keyframeSelection;
 
-    if (!selection?.active) return;
+    if (
+      !selection?.active ||
+      selection.pointerId !== event.pointerId
+    ) {
+      return;
+    }
 
     const rect = canvas.getBoundingClientRect();
 
     selection.currentX = event.clientX - rect.left;
     selection.currentY = event.clientY - rect.top;
 
-    state.requestTimelineRender?.();
+    const distance = Math.hypot(
+      selection.currentX - selection.startX,
+      selection.currentY - selection.startY
+    );
+
+    if (distance > 8) {
+      selection.moved = true;
+    }
+
+    if (selection.moved) {
+      state.requestTimelineRender?.();
+    }
   });
 
-  canvas.addEventListener("pointerup", () => {
+  canvas.addEventListener("pointerup", event => {
     const selection = state.keyframeSelection;
 
-    if (!selection?.active) return;
+    if (
+      !selection?.active ||
+      selection.pointerId !== event.pointerId
+    ) {
+      return;
+    }
 
-    selectKeyframesInRectangle(state);
+    if (selection.moved) {
+      selectKeyframesInRectangle(state);
+    } else {
+      selectSingleKeyframeAtPosition(
+        state,
+        selection.currentX,
+        selection.currentY
+      );
+    }
 
     selection.active = false;
+    selection.pointerId = null;
 
     state.requestTimelineRender?.();
   });
 
   canvas.addEventListener("pointercancel", () => {
-    if (!state.keyframeSelection) return;
-
     state.keyframeSelection.active = false;
+    state.keyframeSelection.pointerId = null;
     state.requestTimelineRender?.();
   });
 
   console.log("Keyframe Selection: Ready");
+}
+
+export function selectSingleKeyframeAtPosition(state, x, y) {
+  const animation = state.animations.find(
+    item =>
+      item.id === state.animationManager.selectedAnimationId
+  );
+
+  if (!animation) return false;
+
+  const timeline = state.timeline;
+
+  const trackIndex = Math.floor(
+    (y - timeline.rulerHeight) / timeline.trackHeight
+  );
+
+  const track = animation.tracks[trackIndex];
+
+  if (!track || !track.enabled) return false;
+
+  const hitRadius = 14;
+
+  let closest = null;
+  let closestDistance = Infinity;
+
+  for (const frame of track.keyframes) {
+    const frameX = timeToPosition(state, frame.time);
+    const distance = Math.hypot(frameX - x, distanceY(y, trackIndex, timeline));
+
+    if (distance <= hitRadius && distance < closestDistance) {
+      closest = frame;
+      closestDistance = distance;
+    }
+  }
+
+  if (!closest) {
+    clearKeyframeSelection(state);
+    return false;
+  }
+
+  selectKeyframe(
+    state,
+    animation.id,
+    track.id,
+    closest.id
+  );
+
+  return true;
+}
+
+function distanceY(y, trackIndex, timeline) {
+  const centerY =
+    timeline.rulerHeight +
+    trackIndex * timeline.trackHeight +
+    timeline.trackHeight / 2;
+
+  return y - centerY;
 }
 
 export function selectKeyframesInRectangle(state) {
@@ -82,25 +167,10 @@ export function selectKeyframesInRectangle(state) {
 
   if (!selection) return [];
 
-  const left = Math.min(
-    selection.startX,
-    selection.currentX
-  );
-
-  const right = Math.max(
-    selection.startX,
-    selection.currentX
-  );
-
-  const top = Math.min(
-    selection.startY,
-    selection.currentY
-  );
-
-  const bottom = Math.max(
-    selection.startY,
-    selection.currentY
-  );
+  const left = Math.min(selection.startX, selection.currentX);
+  const right = Math.max(selection.startX, selection.currentX);
+  const top = Math.min(selection.startY, selection.currentY);
+  const bottom = Math.max(selection.startY, selection.currentY);
 
   const animation = state.animations.find(
     item =>
@@ -109,33 +179,26 @@ export function selectKeyframesInRectangle(state) {
 
   if (!animation) return [];
 
+  clearKeyframeSelection(state);
+
   const selected = [];
   const timeline = state.timeline;
 
-  animation.tracks.forEach((track, trackIndex) => {
+  animation.tracks.forEach((track, index) => {
     if (!track.enabled) return;
 
     const trackTop =
       timeline.rulerHeight +
-      trackIndex * timeline.trackHeight;
+      index * timeline.trackHeight;
 
-    const trackBottom =
-      trackTop + timeline.trackHeight;
+    const trackBottom = trackTop + timeline.trackHeight;
 
-    if (trackBottom < top || trackTop > bottom) {
-      return;
-    }
+    if (trackBottom < top || trackTop > bottom) return;
 
     for (const frame of track.keyframes) {
       const x = timeToPosition(state, frame.time);
-      const y = trackTop + timeline.trackHeight / 2;
 
-      if (
-        x >= left &&
-        x <= right &&
-        y >= top &&
-        y <= bottom
-      ) {
+      if (x >= left && x <= right) {
         selectKeyframe(
           state,
           animation.id,
@@ -155,7 +218,9 @@ export function selectKeyframesInRectangle(state) {
 export function getSelectionRectangle(state) {
   const selection = state.keyframeSelection;
 
-  if (!selection?.active) return null;
+  if (!selection?.active || !selection.moved) {
+    return null;
+  }
 
   return {
     x: Math.min(selection.startX, selection.currentX),
