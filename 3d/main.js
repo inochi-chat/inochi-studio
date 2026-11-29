@@ -73,14 +73,29 @@ const objectManager = createObjectManager(scene);
 const projectSerializer = createProjectSerializer();
 
 function saveProject() {
-  const data = projectSerializer.serialize(scene, objectManager);
+  try {
+    const data = projectSerializer.serialize(scene, objectManager);
 
-  const blob = new Blob(
-    [JSON.stringify(data, null, 2)],
-    { type: "application/json" }
-  );
+    const blob = new Blob(
+      [JSON.stringify(data, null, 2)],
+      { type: "application/json" }
+    );
 
-  async function loadProject(file) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "character.inochi";
+    link.click();
+
+    URL.revokeObjectURL(url);
+  } catch (error) {
+    console.error("保存に失敗しました:", error);
+    alert("プロジェクトを保存できませんでした。");
+  }
+}
+
+async function loadProject(file) {
   try {
     const text = await file.text();
     const data = JSON.parse(text);
@@ -99,16 +114,6 @@ function saveProject() {
     console.error("読み込みに失敗しました:", error);
     alert("プロジェクトを読み込めませんでした。");
   }
-}
-
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-
-  link.href = url;
-  link.download = "character.inochi";
-  link.click();
-
-  URL.revokeObjectURL(url);
 }
 
 const hierarchy = createObjectHierarchy(scene, objectManager);
