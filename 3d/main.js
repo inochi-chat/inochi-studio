@@ -80,6 +80,27 @@ function saveProject() {
     { type: "application/json" }
   );
 
+  async function loadProject(file) {
+  try {
+    const text = await file.text();
+    const data = JSON.parse(text);
+
+    projectSerializer.deserialize(
+      data,
+      scene,
+      objectManager
+    );
+
+    refreshEditorUI();
+    refreshProperties();
+
+    console.log("プロジェクトを読み込みました。");
+  } catch (error) {
+    console.error("読み込みに失敗しました:", error);
+    alert("プロジェクトを読み込めませんでした。");
+  }
+}
+
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
 
