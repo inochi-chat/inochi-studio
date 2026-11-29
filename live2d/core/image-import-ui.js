@@ -7,7 +7,7 @@ export function initializeImageImportUI(state) {
   const input = document.createElement("input");
 
   input.type = "file";
-  input.accept = "image/png,image/jpeg,image/webp,image/gif";
+  input.accept = "image/png,image/jpeg,image/webp,image/gif,image/bmp";
   input.multiple = true;
   input.hidden = true;
 
@@ -18,26 +18,37 @@ export function initializeImageImportUI(state) {
 
     for (const file of files) {
       try {
-        const image = await loadImageFile(file);
+        const imageData = await loadImageFile(file);
 
-        const registeredImage = registerImage(state, image);
+        const registeredImage = registerImage(
+          state,
+          imageData
+        );
 
         if (!registeredImage) continue;
 
         createPart(state, {
           name: file.name,
-          imageId: registeredImage.id,
+          image: registeredImage.image,
           x: 0,
           y: 0,
-          width: image.width,
-          height: image.height
+          width: imageData.width,
+          height: imageData.height
         });
+
       } catch (error) {
         console.error("画像の読み込みに失敗:", error);
       }
     }
 
     input.value = "";
+
+    const emptyMessage = document.getElementById("canvasEmpty");
+
+    if (state.parts.length > 0 && emptyMessage) {
+      emptyMessage.style.display = "none";
+    }
+
     state.requestRender?.();
   });
 
