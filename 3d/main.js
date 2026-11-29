@@ -4,6 +4,7 @@ import { createGeometry } from "./objects/object-factory.js";
 import { initializeEditor } from "./core/editor-init.js";
 
 import { createObjectManager } from "./objects/object-manager.js";
+import { createProjectSerializer } from "./project/project-serializer.js";
 import { createObjectList } from "./objects/object-list.js";
 import { createHierarchyUI } from "./objects/hierarchy-ui.js";
 import { createObjectHierarchy } from "./objects/object-hierarchy.js";
