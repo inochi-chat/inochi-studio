@@ -1,11 +1,23 @@
 import * as THREE from "three";
+
 export function createProjectSerializer() {
   function serialize(scene, objectManager) {
     if (!scene || !objectManager) {
       throw new Error("保存に必要な情報がありません。");
     }
 
-      function deserialize(data, scene) {
+    const objects = objectManager.getAll();
+
+    return {
+      format: "inochi",
+      version: 1,
+      createdAt: new Date().toISOString(),
+      scene: scene.toJSON(),
+      objectOrder: objects.map(object => object.uuid)
+    };
+  }
+
+  function deserialize(data, scene) {
     if (!data || data.format !== "inochi") {
       throw new Error("イノチプロジェクトではありません。");
     }
@@ -27,19 +39,9 @@ export function createProjectSerializer() {
       objectOrder: data.objectOrder || []
     };
   }
-    
-    const objects = objectManager.getAll();
-
-    return {
-      format: "inochi",
-      version: 1,
-      createdAt: new Date().toISOString(),
-      scene: scene.toJSON(),
-      objectOrder: objects.map(object => object.uuid)
-    };
-  }
 
   return {
-    serialize
+    serialize,
+    deserialize
   };
 }
