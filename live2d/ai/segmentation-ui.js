@@ -733,6 +733,33 @@ export function initializeSegmentationUI(state) {
     status.textContent = "除外したい部分をタップしてね";
   });
 
+  modal.querySelector("#aiUndoPointButton").addEventListener("click", async () => {
+  if (!tool || isProcessing) return;
+
+  if (tool.getPointCount() === 0) {
+    status.textContent = "取り消せるタップはありません";
+    return;
+  }
+
+  isProcessing = true;
+  status.textContent = "直前のタップを取り消しています…";
+
+  try {
+    await tool.undoLastPoint();
+
+    await showMaskPreview();
+
+    status.textContent = "直前のタップを取り消したよ";
+
+  } catch (error) {
+    console.error(error);
+    status.textContent = "取り消しに失敗しました";
+
+  } finally {
+    isProcessing = false;
+  }
+});
+  
   modal.querySelector("#aiPreviewButton").addEventListener(
     "click",
     showMaskPreview
