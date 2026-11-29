@@ -133,3 +133,44 @@ export function getBoundaryPositions(topology, loop) {
       vertex.position.z
     ));
 }
+
+
+/**
+ * 頂点ループを内側へ縮めた位置を計算する
+ *
+ * amount: 縮める距離
+ * 戻り値: 内側の頂点座標配列
+ */
+export function calculateInsetLoop(positions, amount = 0.1) {
+  if (
+    !Array.isArray(positions) ||
+    positions.length < 3 ||
+    !Number.isFinite(amount) ||
+    amount <= 0
+  ) {
+    return [];
+  }
+
+  const center = new THREE.Vector3();
+
+  for (const point of positions) {
+    center.add(point);
+  }
+
+  center.divideScalar(positions.length);
+
+  return positions.map(point => {
+    const direction = center.clone().sub(point);
+    const distance = direction.length();
+
+    if (distance < 0.000001) {
+      return point.clone();
+    }
+
+    const moveDistance = Math.min(amount, distance * 0.8);
+
+    return point.clone().add(
+      direction.normalize().multiplyScalar(moveDistance)
+    );
+  });
+}
