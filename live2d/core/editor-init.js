@@ -4,6 +4,7 @@ import { initializePartManager } from "../parts/part-manager.js";
 import { initializeImageManager } from "../assets/image-manager.js";
 import { initializeEditorEvents } from "./event-manager.js";
 import { initializeGrid } from "../canvas/canvas-grid.js";
+import { initializeImageImportUI } from "./image-import-ui.js";
 import { renderCanvas } from "../canvas/canvas-renderer.js";
 
 export function initializeEditor(state) {
@@ -15,8 +16,9 @@ export function initializeEditor(state) {
   initializeImageManager(state);
   initializePartManager(state);
   initializeGrid(state);
-
   initializeEditorEvents(state);
+
+  initializeImageImportUI(state);
 
   state.requestRender = () => {
     renderCanvas(state);
