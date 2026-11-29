@@ -727,6 +727,21 @@ document.querySelector("#undoButton")
 document.querySelector("#saveProject")
   ?.addEventListener("click", saveProject);
 
+document.querySelector("#loadProjectButton")
+  ?.addEventListener("click", () => {
+    document.querySelector("#loadProjectInput")?.click();
+  });
+
+document.querySelector("#loadProjectInput")
+  ?.addEventListener("change", event => {
+    const file = event.target.files?.[0];
+
+    if (file) {
+      loadProject(file);
+      event.target.value = "";
+    }
+  });
+
 document.querySelector("#redoButton")
   ?.addEventListener("click", redo);
 
