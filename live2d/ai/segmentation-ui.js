@@ -31,7 +31,7 @@ export function initializeSegmentationUI(state) {
     position: fixed;
     inset: 0;
     z-index: 9999;
-    background: rgba(0,0,0,0.88);
+    background: rgba(0,0,0,0.92);
     display: none;
     flex-direction: column;
     align-items: center;
@@ -47,32 +47,39 @@ export function initializeSegmentationUI(state) {
       切り抜きたい場所をタップしてね
     </p>
 
-    <div style="
-      width:100%;
-      max-width:600px;
-      max-height:55vh;
-      overflow:auto;
+    <div id="aiCutImageFrame" style="
+      width: 100%;
+      max-width: 600px;
+      max-height: 55vh;
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: auto;
       background:
         linear-gradient(45deg,#555 25%,transparent 25%),
         linear-gradient(-45deg,#555 25%,transparent 25%),
         linear-gradient(45deg,transparent 75%,#555 75%),
         linear-gradient(-45deg,transparent 75%,#555 75%);
-      background-size:20px 20px;
-      background-position:0 0,0 10px,10px -10px,-10px 0;
-      display:flex;
-      justify-content:center;
+      background-size: 20px 20px;
+      background-position: 0 0,0 10px,10px -10px,-10px 0;
     ">
-      <canvas id="aiCutCanvas"
-        style="max-width:100%;height:auto;touch-action:pan-y;">
-      </canvas>
+      <canvas id="aiCutCanvas" style="
+        display: block;
+        flex: 0 0 auto;
+        max-width: none;
+        max-height: none;
+        height: auto;
+        touch-action: pan-y;
+      "></canvas>
     </div>
 
     <div style="
-      display:flex;
-      gap:8px;
-      flex-wrap:wrap;
-      justify-content:center;
-      margin-top:14px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-top: 14px;
     ">
       <button id="aiIncludeButton">＋ 含める</button>
       <button id="aiExcludeButton">－ 除外する</button>
@@ -139,53 +146,90 @@ export function initializeSegmentationUI(state) {
     return null;
   }
 
-  
-function drawImage(image) {
-  const width =
-    image.naturalWidth || image.width;
+  function drawImage(image) {
+    const width =
+      image.naturalWidth || image.width;
 
-  const height =
-    image.naturalHeight || image.height;
+    const height =
+      image.naturalHeight || image.height;
 
-  canvas.width = width;
-  canvas.height = height;
+    if (!width || !height) {
+      throw new Error("画像サイズを取得できません");
+    }
 
-  // 画面内に収まる倍率を計算
-  const maxWidth = Math.min(
-    600,
-    window.innerWidth - 48
-  );
+    canvas.width = width;
+    canvas.height = height;
 
-  const maxHeight =
-    window.innerHeight * 0.55;
+    const maxWidth = Math.min(
+      600,
+      window.innerWidth - 48
+    );
 
-  const scale = Math.min(
-    maxWidth / width,
-    maxHeight / height,
-    1
-  );
+    const maxHeight =
+      window.innerHeight * 0.55;
 
-  // 元画像の縦横比を維持
-  canvas.style.width =
-    `${width * scale}px`;
+    const scale = Math.min(
+      maxWidth / width,
+      maxHeight / height,
+      1
+    );
 
-  canvas.style.height =
-    `${height * scale}px`;
+    const displayWidth = width * scale;
+    const displayHeight = height * scale;
 
-  canvas.style.display = "block";
-  canvas.style.flex = "none";
+    canvas.style.setProperty(
+      "width",
+      `${displayWidth}px`,
+      "important"
+    );
 
-  context.clearRect(0, 0, width, height);
+    canvas.style.setProperty(
+      "height",
+      `${displayHeight}px`,
+      "important"
+    );
 
-  context.drawImage(
-    image,
-    0,
-    0,
-    width,
-    height
-  );
-}
+    canvas.style.setProperty(
+      "aspect-ratio",
+      `${width} / ${height}`,
+      "important"
+    );
 
+    canvas.style.setProperty(
+      "max-width",
+      "none",
+      "important"
+    );
+
+    canvas.style.setProperty(
+      "max-height",
+      "none",
+      "important"
+    );
+
+    canvas.style.setProperty(
+      "flex",
+      "0 0 auto",
+      "important"
+    );
+
+    canvas.style.display = "block";
+
+    context.clearRect(
+      0,
+      0,
+      width,
+      height
+    );
+
+    context.drawImage(
+      image,
+      0,
+      0,
+      width,
+      height
+    );
+  }
 
   async function closeModal() {
     if (tool) {
@@ -208,15 +252,16 @@ function drawImage(image) {
     modal.style.display = "flex";
     status.textContent = "AIモデルを準備しています…";
 
-    drawImage(source.image);
-
     try {
+      drawImage(source.image);
+
       tool = await createSegmentationTool(
         source.image
       );
 
       status.textContent =
         "切り抜きたい部分をタップしてね";
+
     } catch (error) {
       console.error(error);
 
@@ -229,69 +274,32 @@ function drawImage(image) {
     }
   });
 
-  canvas.addEventListener("pointerdown", async event => {
-    if (!tool || !source) return;
+  canvas.addEventListener(
+    "pointerdown",
+    async event => {
+      if (!tool || !source) return;
 
-    event.preventDefault();
+      event.preventDefault();
 
-    const rect = canvas.getBoundingClientRect();
+      const rect =
+        canvas.getBoundingClientRect();
 
-    const x =
-      (event.clientX - rect.left) *
-      canvas.width / rect.width;
+      const x =
+        (event.clientX - rect.left) *
+        canvas.width / rect.width;
 
-    const y =
-      (event.clientY - rect.top) *
-      canvas.height / rect.height;
+      const y =
+        (event.clientY - rect.top) *
+        canvas.height / rect.height;
 
-    if (mode === "include") {
-      tool.addIncludePoint(x, y);
-    } else {
-      tool.addExcludePoint(x, y);
-    }
-
-    status.textContent = "AIで範囲を調整しています…";
-
-    try {
-      const preview = await tool.preview();
-
-      context.clearRect(
-        0,
-        0,
-        canvas.width,
-        canvas.height
-      );
-
-      context.drawImage(preview, 0, 0);
+      if (mode === "include") {
+        tool.addIncludePoint(x, y);
+      } else {
+        tool.addExcludePoint(x, y);
+      }
 
       status.textContent =
-        "タップで追加・除外できます";
-    } catch (error) {
-      console.error(error);
-      status.textContent =
-        "範囲の認識に失敗しました";
-    }
-  });
-
-  modal.querySelector("#aiIncludeButton")
-    .addEventListener("click", () => {
-      mode = "include";
-      status.textContent =
-        "含めたい場所をタップしてね";
-    });
-
-  modal.querySelector("#aiExcludeButton")
-    .addEventListener("click", () => {
-      mode = "exclude";
-      status.textContent =
-        "除外したい場所をタップしてね";
-    });
-
-  modal.querySelector("#aiPreviewButton")
-    .addEventListener("click", async () => {
-      if (!tool) return;
-
-      status.textContent = "プレビューを作成中…";
+        "AIで範囲を調整しています…";
 
       try {
         const preview = await tool.preview();
@@ -303,11 +311,73 @@ function drawImage(image) {
           canvas.height
         );
 
-        context.drawImage(preview, 0, 0);
+        context.drawImage(
+          preview,
+          0,
+          0,
+          canvas.width,
+          canvas.height
+        );
 
-        status.textContent = "プレビューできたよ";
+        status.textContent =
+          "タップで追加・除外できます";
+
       } catch (error) {
         console.error(error);
+
+        status.textContent =
+          "範囲の認識に失敗しました";
+      }
+    }
+  );
+
+  modal.querySelector("#aiIncludeButton")
+    .addEventListener("click", () => {
+      mode = "include";
+
+      status.textContent =
+        "含めたい場所をタップしてね";
+    });
+
+  modal.querySelector("#aiExcludeButton")
+    .addEventListener("click", () => {
+      mode = "exclude";
+
+      status.textContent =
+        "除外したい場所をタップしてね";
+    });
+
+  modal.querySelector("#aiPreviewButton")
+    .addEventListener("click", async () => {
+      if (!tool) return;
+
+      status.textContent =
+        "プレビューを作成中…";
+
+      try {
+        const preview = await tool.preview();
+
+        context.clearRect(
+          0,
+          0,
+          canvas.width,
+          canvas.height
+        );
+
+        context.drawImage(
+          preview,
+          0,
+          0,
+          canvas.width,
+          canvas.height
+        );
+
+        status.textContent =
+          "プレビューできたよ";
+
+      } catch (error) {
+        console.error(error);
+
         status.textContent =
           "プレビューに失敗しました";
       }
@@ -345,8 +415,10 @@ function drawImage(image) {
         await closeModal();
 
         alert("パーツを追加したよ！");
+
       } catch (error) {
         console.error(error);
+
         alert("パーツの追加に失敗しました");
       }
     });
