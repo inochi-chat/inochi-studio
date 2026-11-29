@@ -7,6 +7,8 @@ import {
   createPart
 } from "../parts/part-manager.js";
 
+import { createSelectionTools } from "./selection-tools.js";
+
 export function initializeSegmentationUI(state) {
   const importButton = document.getElementById("importImageButton");
   if (!importButton) return;
@@ -21,7 +23,8 @@ export function initializeSegmentationUI(state) {
   let source = null;
   let mode = "include";
   let isProcessing = false;
-
+  const selectionTools = createSelectionTools();
+  let selectionMode = "ai";
   let zoomScale = 1;
   let fitScale = 1;
 
