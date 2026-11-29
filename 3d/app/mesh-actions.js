@@ -218,6 +218,26 @@ export function createMeshActionController({
       return;
     }
 
+    
+if (action.startsWith("inset:")) {
+  if (selection.faces.length === 0) {
+    alert("Insetする面を選択してください");
+    return;
+  }
+
+  const amount = Number(action.slice("inset:".length));
+
+  if (!Number.isFinite(amount) || amount <= 0) {
+    alert("Inset距離は0より大きい数値にしてください");
+    return;
+  }
+
+  meshHistory.save();
+  meshEditCommands.insetSelectedFaces(amount);
+  return;
+}
+
+    
     if (action === "delete") {
       meshHistory.save();
       meshEditCommands.deleteSelection();
