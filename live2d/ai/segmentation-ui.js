@@ -1023,17 +1023,34 @@ export function initializeSegmentationUI(state) {
 
       renderCreatedParts();
 
-      tool.dispose();
-      tool = await createSegmentationTool(source.image);
-
       selectionTools.clear();
       zoomScale = 1;
 
-      updateSelectionMode("ai");
+      if (selectionMode === "ai") {
+        if (tool) {
+          tool.dispose();
+          tool = null;
+        }
 
-      status.textContent =
-        "パーツを追加したよ。次の部分も切り抜けるよ";
+        try {
+          tool = await createSegmentationTool(source.image);
+          updateSelectionMode("ai");
 
+          status.textContent =
+            "パーツを追加したよ。次の部分も切り抜けるよ";
+
+        } catch (error) {
+          console.error(error);
+          status.textContent =
+            "パーツは追加できたよ。AIの再準備には失敗したよ";
+        }
+
+      } else {
+        renderSelection();
+
+        status.textContent =
+          "パーツを追加したよ。次の部分も囲めるよ";
+      }
     } catch (error) {
       console.error(error);
 
