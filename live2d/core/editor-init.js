@@ -1,26 +1,30 @@
 
 import { initializeCanvas } from "../canvas/canvas-manager.js";
 import { initializePartManager } from "../parts/part-manager.js";
+import { initializeImageManager } from "../assets/image-manager.js";
 import { initializeEditorEvents } from "./event-manager.js";
+import { initializeGrid } from "../canvas/canvas-grid.js";
+import { renderCanvas } from "../canvas/canvas-renderer.js";
 
 export function initializeEditor(state) {
-  if (state.initialized) {
-    return;
-  }
+  if (state.initialized) return state;
 
   console.log("Inochi Live2D Editor: Initializing...");
 
-  // キャンバス初期化
   initializeCanvas(state);
-
-  // パーツ管理初期化
+  initializeImageManager(state);
   initializePartManager(state);
+  initializeGrid(state);
 
-  // イベント初期化
   initializeEditorEvents(state);
 
-  // 初期化完了
+  state.requestRender = () => {
+    renderCanvas(state);
+  };
+
   state.initialized = true;
+
+  renderCanvas(state);
 
   console.log("Inochi Live2D Editor: Ready");
 
