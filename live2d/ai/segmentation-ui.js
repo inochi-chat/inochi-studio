@@ -62,17 +62,22 @@ export function initializeSegmentationUI(state) {
         含めたい部分をタップしてね
       </p>
 
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button id="aiIncludeButton"
-          style="padding:10px;background:#245d83;color:white;border:2px solid #65caff;border-radius:8px;">
-          ＋ 含める
-        </button>
+<div style="display:flex;gap:8px;flex-wrap:wrap;">
+  <button id="aiIncludeButton"
+    style="padding:10px;background:#245d83;color:white;border:2px solid #65caff;border-radius:8px;">
+    ＋ 含める
+  </button>
 
-        <button id="aiUndoPointButton"
-          style="padding:10px;background:#55516f;color:white;border:2px solid transparent;border-radius:8px;">
-          ↩ 1つ戻す
-        </button>
-      </div>
+  <button id="aiExcludeButton"
+    style="padding:10px;background:#713b49;color:white;border:2px solid transparent;border-radius:8px;">
+    － 除外する
+  </button>
+
+  <button id="aiUndoPointButton"
+    style="padding:10px;background:#55516f;color:white;border:2px solid transparent;border-radius:8px;">
+    ↩ 1つ戻す
+  </button>
+</div>
 
       <p style="font-size:11px;color:#bfc2d8;margin-bottom:0;">
         青く光っている部分が切り抜き対象だよ
