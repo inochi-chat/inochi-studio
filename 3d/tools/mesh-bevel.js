@@ -463,6 +463,7 @@ function createBevelStripTriangles(
 // Complete bevel geometry
 // -------------------------
 
+
 export function createBeveledTriangles(
   triangles,
   topology,
@@ -476,59 +477,68 @@ export function createBeveledTriangles(
     amount
   );
 
-  // 最初は辺1本だけに対応
-  if (bevels.length !== 1) return null;
+  if (bevels.length === 0) return null;
 
-  const bevel = bevels[0];
+  const replacedFaces = new Set();
+  const patches = [];
+  const strips = [];
 
-  const patchA = createClippedRegion(
-    topology,
-    bevel.adjacentFaces[0],
-    bevel.faceA.normal,
-    bevel
-  );
+  for (const bevel of bevels) {
+    const patchA = createClippedRegion(
+      topology,
+      bevel.adjacentFaces[0],
+      bevel.faceA.normal,
+      bevel
+    );
 
-  const patchB = createClippedRegion(
-    topology,
-    bevel.adjacentFaces[1],
-    bevel.faceB.normal,
-    bevel
-  );
+    const patchB = createClippedRegion(
+      topology,
+      bevel.adjacentFaces[1],
+      bevel.faceB.normal,
+      bevel
+    );
 
-  if (!patchA || !patchB) return null;
+    if (!patchA || !patchB) return null;
 
-  const strip = createBevelStripTriangles(
-    patchA.cutSegment,
-    patchB.cutSegment,
-    bevel.inwardA,
-    bevel.inwardB
-  );
+    const strip = createBevelStripTriangles(
+      patchA.cutSegment,
+      patchB.cutSegment,
+      bevel.inwardA,
+      bevel.inwardB
+    );
 
-  if (!strip) return null;
+    if (!strip) return null;
 
-  // 置き換える面領域をまとめる
-  const replacedFaces = new Set([
-    ...patchA.region,
-    ...patchB.region
-  ]);
+    const bevelFaces = new Set([
+      ...patchA.region,
+      ...patchB.region
+    ]);
+
+    for (const faceId of bevelFaces) {
+      if (replacedFaces.has(faceId)) return null;
+    }
+
+    for (const faceId of bevelFaces) {
+      replacedFaces.add(faceId);
+    }
+
+    patches.push(patchA, patchB);
+    strips.push(...strip);
+  }
 
   const result = [];
 
-  // 元の面領域以外はそのまま残す
   for (let i = 0; i < triangles.length; i++) {
     if (!replacedFaces.has(i)) {
       result.push(triangles[i]);
     }
   }
 
-  // 切り取った面を再三角形化
-  result.push(
-    ...triangulatePolygon(patchA.polygon),
-    ...triangulatePolygon(patchB.polygon)
-  );
+  for (const patch of patches) {
+    result.push(...triangulatePolygon(patch.polygon));
+  }
 
-  // 2つの面の間にベベル面を追加
-  result.push(...strip);
+  result.push(...strips);
 
   return result.length > 0 ? result : null;
 }
