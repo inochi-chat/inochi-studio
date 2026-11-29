@@ -1,34 +1,6 @@
 import * as THREE from "three";
 
 // -------------------------
-// Vector helpers
-// -------------------------
-
-function getVertexKey(position, precision = 5) {
-  return [
-    position.x.toFixed(precision),
-    position.y.toFixed(precision),
-    position.z.toFixed(precision)
-  ].join(",");
-}
-
-function getEdgeKey(a, b) {
-  const keyA = getVertexKey(a);
-  const keyB = getVertexKey(b);
-
-  return keyA < keyB
-    ? `${keyA}|${keyB}`
-    : `${keyB}|${keyA}`;
-}
-
-function getTriangleNormal(a, b, c) {
-  return new THREE.Vector3()
-    .subVectors(b, a)
-    .cross(new THREE.Vector3().subVectors(c, a))
-    .normalize();
-}
-
-// -------------------------
 // Face information
 // -------------------------
 
@@ -36,10 +8,15 @@ function getFaceInformation(triangles) {
   return triangles.map((triangle, index) => {
     const [a, b, c] = triangle;
 
+    const normal = new THREE.Vector3()
+      .subVectors(b, a)
+      .cross(new THREE.Vector3().subVectors(c, a))
+      .normalize();
+
     return {
       id: index,
       vertices: triangle,
-      normal: getTriangleNormal(a, b, c),
+      normal,
       center: a.clone()
         .add(b)
         .add(c)
@@ -49,41 +26,15 @@ function getFaceInformation(triangles) {
 }
 
 // -------------------------
-// Edge information
-// -------------------------
-
-function getEdgeInformation(faces) {
-  const edges = new Map();
-
-  for (const face of faces) {
-    const vertices = face.vertices;
-
-    for (let i = 0; i < 3; i++) {
-      const a = vertices[i];
-      const b = vertices[(i + 1) % 3];
-      const key = getEdgeKey(a, b);
-
-      if (!edges.has(key)) {
-        edges.set(key, {
-          key,
-          vertices: [a.clone(), b.clone()],
-          faces: []
-        });
-      }
-
-      edges.get(key).faces.push(face.id);
-    }
-  }
-
-  return [...edges.values()];
-}
-
-// -------------------------
 // Bevel edge validation
 // -------------------------
 
-function isBevelableEdge(edge, faces, normalThreshold = 0.9999) {
-  if (edge.faces.length !== 2) {
+function isBevelableEdge(
+  edge,
+  faces,
+  normalThreshold = 0.9999
+) {
+  if (!edge || edge.faces.length !== 2) {
     return false;
   }
 
@@ -94,10 +45,8 @@ function isBevelableEdge(edge, faces, normalThreshold = 0.9999) {
     return false;
   }
 
-  const normalDot = faceA.normal.dot(faceB.normal);
-
-  // Ignore triangulation diagonals on flat surfaces.
-  if (normalDot >= normalThreshold) {
+  // 同じ平面上の三角形分割線は対象外
+  if (faceA.normal.dot(faceB.normal) >= normalThreshold) {
     return false;
   }
 
@@ -108,16 +57,34 @@ function isBevelableEdge(edge, faces, normalThreshold = 0.9999) {
 // Bevel edge calculation
 // -------------------------
 
-function calculateBevelEdge(edge, faces, amount) {
+function calculateBevelEdge(
+  edge,
+  topology,
+  faces,
+  amount
+) {
   if (!isBevelableEdge(edge, faces)) {
     return null;
   }
 
-  const [start, end] = edge.vertices;
+  const vertexA = topology.getVertex(edge.vertices[0]);
+  const vertexB = topology.getVertex(edge.vertices[1]);
 
-  const direction = end.clone()
-    .sub(start)
-    .normalize();
+  if (!vertexA || !vertexB) {
+    return null;
+  }
+
+  const start = new THREE.Vector3(
+    vertexA.position.x,
+    vertexA.position.y,
+    vertexA.position.z
+  );
+
+  const end = new THREE.Vector3(
+    vertexB.position.x,
+    vertexB.position.y,
+    vertexB.position.z
+  );
 
   const faceA = faces[edge.faces[0]];
   const faceB = faces[edge.faces[1]];
@@ -125,47 +92,42 @@ function calculateBevelEdge(edge, faces, amount) {
   const normalA = faceA.normal.clone();
   const normalB = faceB.normal.clone();
 
-  const midpoint = start.clone()
-    .add(end)
-    .multiplyScalar(0.5);
-
-  const offsetA = normalA.clone()
-    .multiplyScalar(amount);
-
-  const offsetB = normalB.clone()
-    .multiplyScalar(amount);
-
   return {
-    edge: edge.key,
+    edgeId: edge.id,
+    vertices: edge.vertices.slice(),
+    adjacentFaces: edge.faces.slice(),
     start,
     end,
-    direction,
-    midpoint,
     normalA,
     normalB,
-    offsetA,
-    offsetB,
-    bevelStartA: start.clone().add(offsetA),
-    bevelEndA: end.clone().add(offsetA),
-    bevelStartB: start.clone().add(offsetB),
-    bevelEndB: end.clone().add(offsetB)
+    offsetA: normalA.clone().multiplyScalar(amount),
+    offsetB: normalB.clone().multiplyScalar(amount),
+    bevelStartA: start.clone().addScaledVector(normalA, amount),
+    bevelEndA: end.clone().addScaledVector(normalA, amount),
+    bevelStartB: start.clone().addScaledVector(normalB, amount),
+    bevelEndB: end.clone().addScaledVector(normalB, amount)
   };
 }
 
 // -------------------------
-// Public API
+// Public calculation API
 // -------------------------
 
 export function calculateBevelEdges(
   triangles,
-  selectedEdgeKeys,
+  topology,
+  selectedEdgeIds,
   amount = 0.1
 ) {
   if (!Array.isArray(triangles)) {
     throw new Error("三角形データが必要です。");
   }
 
-  if (!Array.isArray(selectedEdgeKeys)) {
+  if (!topology?.edges || typeof topology.getVertex !== "function") {
+    throw new Error("メッシュトポロジーが必要です。");
+  }
+
+  if (!Array.isArray(selectedEdgeIds)) {
     throw new Error("ベベル対象の辺が必要です。");
   }
 
@@ -174,16 +136,15 @@ export function calculateBevelEdges(
   }
 
   const faces = getFaceInformation(triangles);
-  const edges = getEdgeInformation(faces);
-
-  const selectedKeys = new Set(selectedEdgeKeys);
+  const selectedIds = new Set(selectedEdgeIds);
   const results = [];
 
-  for (const edge of edges) {
-    if (!selectedKeys.has(edge.key)) continue;
+  for (const edge of topology.edges) {
+    if (!selectedIds.has(edge.id)) continue;
 
     const result = calculateBevelEdge(
       edge,
+      topology,
       faces,
       amount
     );
