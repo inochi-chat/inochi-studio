@@ -7,7 +7,9 @@ import {
   createPart
 } from "../parts/part-manager.js";
 
-import { createSelectionTools } from "./selection-tools.js";
+import {
+  createSelectionTools
+} from "./selection-tools.js";
 
 export function initializeSegmentationUI(state) {
   const importButton = document.getElementById("importImageButton");
@@ -23,10 +25,13 @@ export function initializeSegmentationUI(state) {
   let source = null;
   let mode = "include";
   let isProcessing = false;
-  const selectionTools = createSelectionTools();
-  let selectionMode = "ai";
+
   let zoomScale = 1;
   let fitScale = 1;
+
+  let selectionMode = "ai";
+
+  const selectionTools = createSelectionTools();
 
   const MIN_ZOOM = 0.5;
   const MAX_ZOOM = 4;
@@ -60,53 +65,63 @@ export function initializeSegmentationUI(state) {
       background:#252638;
       margin-bottom:12px;
     ">
-      <strong>① 切り抜きたい場所をタップ</strong>
+      <strong>① 切り抜き方法を選択</strong>
 
-<div style="
-  display:flex;
-  gap:8px;
-  flex-wrap:wrap;
-  margin:10px 0;
-">
-  <button id="aiModeButton"
-    style="padding:10px;background:#245d83;color:white;border:2px solid #65caff;border-radius:8px;">
-    AI切り抜き
-  </button>
+      <div style="
+        display:flex;
+        gap:8px;
+        flex-wrap:wrap;
+        margin:10px 0;
+      ">
+        <button id="aiModeButton"
+          style="padding:10px;background:#245d83;color:white;border:2px solid #65caff;border-radius:8px;">
+          AI切り抜き
+        </button>
 
-  <button id="freehandModeButton"
-    style="padding:10px;background:#55516f;color:white;border:2px solid transparent;border-radius:8px;">
-    ✏️ フリーハンド
-  </button>
+        <button id="freehandModeButton"
+          style="padding:10px;background:#55516f;color:white;border:2px solid transparent;border-radius:8px;">
+          ✏️ フリーハンド
+        </button>
 
-  <button id="polygonModeButton"
-    style="padding:10px;background:#55516f;color:white;border:2px solid transparent;border-radius:8px;">
-    ◇ 多角形
-  </button>
-</div>
-      
+        <button id="polygonModeButton"
+          style="padding:10px;background:#55516f;color:white;border:2px solid transparent;border-radius:8px;">
+          ◇ 多角形
+        </button>
+      </div>
+
       <p id="aiCutStatus" style="font-size:13px;">
         含めたい部分をタップしてね
       </p>
 
-<div style="display:flex;gap:8px;flex-wrap:wrap;">
-  <button id="aiIncludeButton"
-    style="padding:10px;background:#245d83;color:white;border:2px solid #65caff;border-radius:8px;">
-    ＋ 含める
-  </button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button id="aiIncludeButton"
+          style="padding:10px;background:#245d83;color:white;border:2px solid #65caff;border-radius:8px;">
+          ＋ 含める
+        </button>
 
-  <button id="aiExcludeButton"
-    style="padding:10px;background:#713b49;color:white;border:2px solid transparent;border-radius:8px;">
-    － 除外する
-  </button>
+        <button id="aiExcludeButton"
+          style="padding:10px;background:#713b49;color:white;border:2px solid transparent;border-radius:8px;">
+          － 除外する
+        </button>
 
-  <button id="aiUndoPointButton"
-    style="padding:10px;background:#55516f;color:white;border:2px solid transparent;border-radius:8px;">
-    ↩ 1つ戻す
-  </button>
-</div>
+        <button id="aiUndoPointButton"
+          style="padding:10px;background:#55516f;color:white;border:2px solid transparent;border-radius:8px;">
+          ↩ 1つ戻す
+        </button>
+
+        <button id="selectionUndoButton"
+          style="padding:10px;background:#55516f;color:white;border-radius:8px;">
+          ↩ 線を戻す
+        </button>
+
+        <button id="polygonCloseButton"
+          style="padding:10px;background:#356c54;color:white;border-radius:8px;">
+          ✓ 範囲を閉じる
+        </button>
+      </div>
 
       <p style="font-size:11px;color:#bfc2d8;margin-bottom:0;">
-        青く光っている部分が切り抜き対象だよ
+        フリーハンドは指でなぞってね。多角形は順番に点を置いて、範囲を閉じてね。
       </p>
     </div>
 
@@ -242,6 +257,9 @@ export function initializeSegmentationUI(state) {
   const partCount = modal.querySelector("#aiPartCount");
   const zoomLabel = modal.querySelector("#aiZoomLabel");
   const imageFrame = modal.querySelector("#aiCutImageFrame");
+
+  let touchStart = null;
+  let pinchStart = null;
 
   function applyZoom() {
     if (!source) return;
@@ -400,6 +418,63 @@ export function initializeSegmentationUI(state) {
     context.restore();
   }
 
+  function getCanvasPoint(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+
+    return {
+      x: (clientX - rect.left) * canvas.width / rect.width,
+      y: (clientY - rect.top) * canvas.height / rect.height
+    };
+  }
+
+  function renderSelection() {
+    if (!source) return;
+
+    drawImage(source.image);
+    selectionTools.draw(context);
+  }
+
+  function updateSelectionMode(nextMode) {
+    selectionMode = nextMode;
+
+    const buttons = {
+      ai: modal.querySelector("#aiModeButton"),
+      freehand: modal.querySelector("#freehandModeButton"),
+      polygon: modal.querySelector("#polygonModeButton")
+    };
+
+    Object.entries(buttons).forEach(([key, button]) => {
+      const active = key === nextMode;
+
+      button.style.borderColor = active
+        ? "#65caff"
+        : "transparent";
+
+      button.style.background = active
+        ? "#245d83"
+        : "#55516f";
+    });
+
+    if (nextMode === "freehand") {
+      selectionTools.setMode("freehand");
+      status.textContent = "指でなぞって切り抜き範囲を描いてね";
+    } else if (nextMode === "polygon") {
+      selectionTools.setMode("polygon");
+      status.textContent = "切り抜きたい場所を順番にタップしてね";
+    } else {
+      selectionTools.clear();
+      status.textContent = "含めたい部分をタップしてね";
+    }
+
+    if (source) {
+      if (nextMode === "ai") {
+        drawImage(source.image);
+      } else {
+        renderSelection();
+      }
+    }
+  }
+
   function renderCreatedParts() {
     createdPartsList.innerHTML = "";
 
@@ -458,6 +533,7 @@ export function initializeSegmentationUI(state) {
       tool = null;
     }
 
+    selectionTools.clear();
     touchStart = null;
     pinchStart = null;
 
@@ -503,13 +579,6 @@ export function initializeSegmentationUI(state) {
 
   modal.querySelector("#aiZoomReset").addEventListener("click", resetZoom);
 
-  // iPhone向けタッチ操作
-  // 1本指：画像移動・タップ
-  // 2本指：拡大・縮小
-
-  let touchStart = null;
-  let pinchStart = null;
-
   function getTouchDistance(touches) {
     const dx = touches[0].clientX - touches[1].clientX;
     const dy = touches[0].clientY - touches[1].clientY;
@@ -526,18 +595,13 @@ export function initializeSegmentationUI(state) {
 
   function startPinch(touches) {
     const center = getTouchCenter(touches);
-    const frameRect = imageFrame.getBoundingClientRect();
     const rect = canvas.getBoundingClientRect();
 
     pinchStart = {
       distance: getTouchDistance(touches),
       zoom: zoomScale,
-
-      anchorX:
-        (center.x - rect.left) / Math.max(1, rect.width),
-
-      anchorY:
-        (center.y - rect.top) / Math.max(1, rect.height)
+      anchorX: (center.x - rect.left) / Math.max(1, rect.width),
+      anchorY: (center.y - rect.top) / Math.max(1, rect.height)
     };
 
     touchStart = null;
@@ -593,6 +657,16 @@ export function initializeSegmentationUI(state) {
       lastY: touch.clientY,
       moved: false
     };
+
+    if (selectionMode === "freehand") {
+      const point = getCanvasPoint(
+        touch.clientX,
+        touch.clientY
+      );
+
+      selectionTools.start(point.x, point.y);
+      renderSelection();
+    }
   }
 
   function handleTouchMove(event) {
@@ -612,6 +686,19 @@ export function initializeSegmentationUI(state) {
     if (!touchStart) return;
 
     const touch = event.touches[0];
+
+    if (selectionMode === "freehand") {
+      const point = getCanvasPoint(
+        touch.clientX,
+        touch.clientY
+      );
+
+      selectionTools.move(point.x, point.y);
+      renderSelection();
+      return;
+    }
+
+    if (selectionMode !== "ai") return;
 
     const dx = touch.clientX - touchStart.x;
     const dy = touch.clientY - touchStart.y;
@@ -655,30 +742,48 @@ export function initializeSegmentationUI(state) {
       return;
     }
 
+    const changedTouch = event.changedTouches[0];
+
+    if (!changedTouch) {
+      touchStart = null;
+      return;
+    }
+
+    if (selectionMode === "freehand") {
+      selectionTools.finish();
+      touchStart = null;
+      renderSelection();
+      return;
+    }
+
+    if (selectionMode === "polygon") {
+      const point = getCanvasPoint(
+        changedTouch.clientX,
+        changedTouch.clientY
+      );
+
+      selectionTools.start(point.x, point.y);
+      touchStart = null;
+      renderSelection();
+      return;
+    }
+
     const wasTap =
       touchStart && !touchStart.moved && !pinchStart;
 
-    const changedTouch = event.changedTouches[0];
-
-    if (wasTap && changedTouch) {
-      const rect = canvas.getBoundingClientRect();
-
-      const x =
-        (changedTouch.clientX - rect.left) *
-        canvas.width / rect.width;
-
-      const y =
-        (changedTouch.clientY - rect.top) *
-        canvas.height / rect.height;
+    if (wasTap) {
+      const point = getCanvasPoint(
+        changedTouch.clientX,
+        changedTouch.clientY
+      );
 
       if (mode === "include") {
-        tool.addIncludePoint(x, y);
+        tool.addIncludePoint(point.x, point.y);
       } else {
-        tool.addExcludePoint(x, y);
+        tool.addExcludePoint(point.x, point.y);
       }
 
       touchStart = null;
-
       await showMaskPreview();
       return;
     }
@@ -725,6 +830,9 @@ export function initializeSegmentationUI(state) {
     }
 
     zoomScale = 1;
+    selectionTools.clear();
+    selectionMode = "ai";
+
     modal.style.display = "flex";
     status.textContent = "AIモデルを準備しています…";
 
@@ -735,6 +843,7 @@ export function initializeSegmentationUI(state) {
 
       tool = await createSegmentationTool(source.image);
 
+      updateSelectionMode("ai");
       status.textContent = "含めたい部分をタップしてね";
 
     } catch (error) {
@@ -745,6 +854,21 @@ export function initializeSegmentationUI(state) {
       alert("AIモデルを読み込めませんでした。通信環境を確認してね。");
     }
   });
+
+  modal.querySelector("#aiModeButton").addEventListener(
+    "click",
+    () => updateSelectionMode("ai")
+  );
+
+  modal.querySelector("#freehandModeButton").addEventListener(
+    "click",
+    () => updateSelectionMode("freehand")
+  );
+
+  modal.querySelector("#polygonModeButton").addEventListener(
+    "click",
+    () => updateSelectionMode("polygon")
+  );
 
   modal.querySelector("#aiIncludeButton").addEventListener("click", () => {
     mode = "include";
@@ -765,41 +889,73 @@ export function initializeSegmentationUI(state) {
   });
 
   modal.querySelector("#aiUndoPointButton").addEventListener("click", async () => {
-  if (!tool || isProcessing) return;
+    if (!tool || isProcessing) return;
 
-  if (tool.getPointCount() === 0) {
-    status.textContent = "取り消せるタップはありません";
-    return;
-  }
+    if (tool.getPointCount() === 0) {
+      status.textContent = "取り消せるタップはありません";
+      return;
+    }
 
-  isProcessing = true;
-  status.textContent = "直前のタップを取り消しています…";
+    isProcessing = true;
+    status.textContent = "直前のタップを取り消しています…";
 
-  try {
-    await tool.undoLastPoint();
+    try {
+      await tool.undoLastPoint();
+      isProcessing = false;
+      await showMaskPreview();
+      status.textContent = "直前のタップを取り消したよ";
 
-    isProcessing = false;
+    } catch (error) {
+      console.error(error);
+      status.textContent = "取り消しに失敗しました";
 
-    await showMaskPreview();
+    } finally {
+      isProcessing = false;
+    }
+  });
 
-    status.textContent = "直前のタップを取り消したよ";
+  modal.querySelector("#selectionUndoButton").addEventListener("click", () => {
+    if (selectionMode === "ai") return;
 
-  } catch (error) {
-    console.error(error);
-    status.textContent = "取り消しに失敗しました";
+    selectionTools.undo();
+    renderSelection();
+    status.textContent = "最後の線または点を取り消したよ";
+  });
 
-  } finally {
-    isProcessing = false;
-  }
-});
-  
+  modal.querySelector("#polygonCloseButton").addEventListener("click", () => {
+    if (selectionMode !== "polygon") {
+      status.textContent = "多角形モードで使ってね";
+      return;
+    }
+
+    if (!selectionTools.closePolygon()) {
+      status.textContent = "3つ以上の点を置いてね";
+      return;
+    }
+
+    renderSelection();
+    status.textContent = "範囲を閉じたよ";
+  });
+
   modal.querySelector("#aiPreviewButton").addEventListener(
     "click",
-    showMaskPreview
+    () => {
+      if (selectionMode === "ai") {
+        showMaskPreview();
+      } else {
+        renderSelection();
+      }
+    }
   );
 
   modal.querySelector("#aiAcceptButton").addEventListener("click", async () => {
     if (!tool || !source || isProcessing) return;
+
+    if (selectionMode !== "ai") {
+      status.textContent =
+        "手動選択の切り抜き処理は次の段階で接続するよ";
+      return;
+    }
 
     const mask = tool.getMask();
 
@@ -858,15 +1014,12 @@ export function initializeSegmentationUI(state) {
       renderCreatedParts();
 
       tool.dispose();
-
       tool = await createSegmentationTool(source.image);
 
       drawImage(source.image);
+      selectionTools.clear();
 
-      mode = "include";
-
-      modal.querySelector("#aiIncludeButton").style.borderColor = "#65caff";
-      modal.querySelector("#aiExcludeButton").style.borderColor = "transparent";
+      updateSelectionMode("ai");
 
       status.textContent =
         "次のパーツを切り抜けるよ。青い部分が切り抜き対象だよ";
@@ -887,58 +1040,5 @@ export function initializeSegmentationUI(state) {
     closeModal
   );
 
-    function updateSelectionMode(nextMode) {
-    selectionMode = nextMode;
-
-    const buttons = {
-      ai: modal.querySelector("#aiModeButton"),
-      freehand: modal.querySelector("#freehandModeButton"),
-      polygon: modal.querySelector("#polygonModeButton")
-    };
-
-    Object.entries(buttons).forEach(([key, button]) => {
-      const active = key === nextMode;
-
-      button.style.borderColor = active
-        ? "#65caff"
-        : "transparent";
-
-      button.style.background = active
-        ? "#245d83"
-        : "#55516f";
-    });
-
-    selectionTools.setMode(
-      nextMode === "freehand"
-        ? "freehand"
-        : "polygon"
-    );
-
-    if (nextMode === "ai") {
-      status.textContent = "AI切り抜きモードだよ。含める場所をタップしてね";
-    } else if (nextMode === "freehand") {
-      status.textContent = "指でなぞって切り抜き範囲を描いてね";
-    } else {
-      status.textContent = "切り抜きたい場所を順番にタップしてね";
-    }
-
-    drawImage(source.image);
-  }
-
-  modal.querySelector("#aiModeButton").addEventListener(
-    "click",
-    () => updateSelectionMode("ai")
-  );
-
-  modal.querySelector("#freehandModeButton").addEventListener(
-    "click",
-    () => updateSelectionMode("freehand")
-  );
-
-  modal.querySelector("#polygonModeButton").addEventListener(
-    "click",
-    () => updateSelectionMode("polygon")
-  );
-  
   console.log("AI Segmentation UI: Ready");
 }
