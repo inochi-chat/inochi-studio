@@ -29,6 +29,12 @@ export function createProjectSerializer() {
     const loader = new THREE.ObjectLoader();
     const loadedScene = loader.parse(data.scene);
 
+    if (!objectManager) {
+      throw new Error("オブジェクト管理情報がありません。");
+    }
+
+    objectManager.clear();
+
     while (loadedScene.children.length > 0) {
       scene.add(loadedScene.children[0]);
     }
