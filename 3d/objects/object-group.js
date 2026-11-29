@@ -202,6 +202,7 @@ export function createObjectGroup(scene, objectManager) {
     ungroup,
     deleteGroup,
     restoreGroup,
+    registerGroup,
     isGroup,
     getGroupObjects,
     getAllGroups,
