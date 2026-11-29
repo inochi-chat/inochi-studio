@@ -1,4 +1,3 @@
-
 let segmentationModule = null;
 let initializationPromise = null;
 
@@ -14,7 +13,7 @@ export async function initializeSegmentation() {
   initializationPromise = (async () => {
     try {
       const module = await import(
-        "https://cdn.jsdelivr.net/npm/minisam/+esm"
+        "https://cdn.jsdelivr.net/npm/minisam@0.2.0/+esm"
       );
 
       await module.initSegmentation();
