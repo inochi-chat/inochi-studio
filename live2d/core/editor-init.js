@@ -17,7 +17,6 @@ export function initializeEditor(state) {
   initializeImageManager(state);
   initializePartManager(state);
   initializeGrid(state);
-  initializeEditorEvents(state);
 
   state.requestRender = () => {
     renderCanvas(state);
@@ -25,6 +24,7 @@ export function initializeEditor(state) {
 
   initializeImageImportUI(state);
   initializeEditorToolbar(state);
+  initializeEditorEvents(state);
 
   state.initialized = true;
 
