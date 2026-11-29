@@ -5,6 +5,7 @@ import { initializeImageManager } from "../assets/image-manager.js";
 import { initializeEditorEvents } from "./event-manager.js";
 import { initializeGrid } from "../canvas/canvas-grid.js";
 import { initializeImageImportUI } from "./image-import-ui.js";
+import { initializeEditorToolbar } from "./editor-toolbar.js";
 import { renderCanvas } from "../canvas/canvas-renderer.js";
 
 export function initializeEditor(state) {
@@ -18,11 +19,12 @@ export function initializeEditor(state) {
   initializeGrid(state);
   initializeEditorEvents(state);
 
-  initializeImageImportUI(state);
-
   state.requestRender = () => {
     renderCanvas(state);
   };
+
+  initializeImageImportUI(state);
+  initializeEditorToolbar(state);
 
   state.initialized = true;
 
