@@ -896,7 +896,63 @@ export function createMeshToolbar({
 
   editContent.appendChild(insetPanel);
 
+    // Bevel
+  const bevelPanel = document.createElement("div");
+  bevelPanel.className = "mesh-transform-panel";
 
+  const bevelLabel = document.createElement("label");
+  bevelLabel.textContent = "ベベル幅";
+  bevelLabel.style.color = "#c0c8d8";
+
+  const bevelAmountInput = document.createElement("input");
+  bevelAmountInput.type = "number";
+  bevelAmountInput.min = "0.001";
+  bevelAmountInput.step = "0.05";
+  bevelAmountInput.inputMode = "decimal";
+  bevelAmountInput.value = "0.1";
+  bevelAmountInput.style.width = "100%";
+  bevelAmountInput.style.height = "40px";
+  bevelAmountInput.style.boxSizing = "border-box";
+  bevelAmountInput.style.background = "#303642";
+  bevelAmountInput.style.color = "white";
+  bevelAmountInput.style.border = "1px solid #50596b";
+  bevelAmountInput.style.borderRadius = "7px";
+  bevelAmountInput.style.padding = "6px";
+
+  const bevelApplyButton = createButton(
+    bevelPanel,
+    "◇ ベベルを適用",
+    null,
+    {
+      className: "mesh-transform-apply",
+      callback: () => {
+        const amount = Number(bevelAmountInput.value);
+
+        if (!Number.isFinite(amount) || amount <= 0) {
+          statusElement.textContent =
+            "ベベル幅は0より大きい数値にしてください";
+          return;
+        }
+
+        onAction?.(`bevel:${amount}`);
+      }
+    }
+  );
+
+  const bevelHint = document.createElement("div");
+  bevelHint.className = "mesh-transform-hint";
+  bevelHint.textContent =
+    "Edgeモードでベベルしたい辺を1本選択してね。";
+
+  bevelPanel.append(
+    bevelLabel,
+    bevelAmountInput,
+    bevelApplyButton,
+    bevelHint
+  );
+
+  editContent.appendChild(bevelPanel);
+  
   createButton(editContent, "＋ 頂点追加", "addVertex", {
     disabled: true
   });
