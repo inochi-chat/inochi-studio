@@ -309,6 +309,97 @@ function clipFaceRegion(
 }
 
 // -------------------------
+// Clip a face by multiple bevel planes
+// -------------------------
+
+function clipFaceRegionByPlanes(positions, planes) {
+  if (!positions || positions.length < 3) return null;
+  if (!Array.isArray(planes) || planes.length === 0) return null;
+
+  const tolerance = 1e-7;
+  let polygon = positions.map(point => point.clone());
+
+  for (const plane of planes) {
+    const clipped = [];
+
+    const distance = point =>
+      point.clone()
+        .sub(plane.midpoint)
+        .dot(plane.inward) - plane.amount;
+
+    for (let i = 0; i < polygon.length; i++) {
+      const current = polygon[i];
+      const next = polygon[(i + 1) % polygon.length];
+
+      const d1 = distance(current);
+      const d2 = distance(next);
+
+      const inside1 = d1 >= -tolerance;
+      const inside2 = d2 >= -tolerance;
+
+      if (inside1 && inside2) {
+        clipped.push(next.clone());
+      } else if (inside1 && !inside2) {
+        const t = d1 / (d1 - d2);
+        clipped.push(current.clone().lerp(next, t));
+      } else if (!inside1 && inside2) {
+        const t = d1 / (d1 - d2);
+        clipped.push(current.clone().lerp(next, t));
+        clipped.push(next.clone());
+      }
+    }
+
+    polygon = clipped;
+
+    if (polygon.length < 3) return null;
+  }
+
+  const cutSegments = [];
+
+  for (const plane of planes) {
+    const onPlane = polygon.filter(point => {
+      const distance = point.clone()
+        .sub(plane.midpoint)
+        .dot(plane.inward) - plane.amount;
+
+      return Math.abs(distance) <= tolerance * 10;
+    });
+
+    if (onPlane.length < 2) return null;
+
+    let bestA = null;
+    let bestB = null;
+    let bestDistance = 0;
+
+    for (let i = 0; i < onPlane.length; i++) {
+      for (let j = i + 1; j < onPlane.length; j++) {
+        const distance = onPlane[i].distanceToSquared(onPlane[j]);
+
+        if (distance > bestDistance) {
+          bestDistance = distance;
+          bestA = onPlane[i];
+          bestB = onPlane[j];
+        }
+      }
+    }
+
+    if (!bestA || bestDistance < tolerance * tolerance) {
+      return null;
+    }
+
+    cutSegments.push({
+      edgeId: plane.edgeId,
+      points: [bestA.clone(), bestB.clone()]
+    });
+  }
+
+  return {
+    polygon,
+    cutSegments
+  };
+}
+
+// -------------------------
 // Build a planar face region
 // -------------------------
 
