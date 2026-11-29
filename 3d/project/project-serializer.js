@@ -17,7 +17,7 @@ export function createProjectSerializer() {
     };
   }
 
-  function deserialize(data, scene) {
+  function deserialize(data, scene, objectManager) {
     if (!data || data.format !== "inochi") {
       throw new Error("イノチプロジェクトではありません。");
     }
