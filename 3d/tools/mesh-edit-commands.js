@@ -1,6 +1,13 @@
 
 import * as THREE from "three";
 
+import {
+  getSelectedFaceBoundary,
+  buildBoundaryLoops,
+  getBoundaryPositions,
+  createInsetGeometry
+} from "./mesh-inset.js";
+
 export function createMeshEditCommands({
   mesh,
   getTopology,
@@ -209,7 +216,6 @@ export function createMeshEditCommands({
 
     if (selectedFaces.size === 0) return false;
 
-    // 選択面ごとの法線を集める
     const vertexNormals = new Map();
 
     for (const faceId of selectedFaces) {
@@ -242,7 +248,6 @@ export function createMeshEditCommands({
 
     if (vertexNormals.size === 0) return false;
 
-    // 選択範囲内の頂点を移動させる
     for (const normal of vertexNormals.values()) {
       normal.normalize();
     }
@@ -262,8 +267,6 @@ export function createMeshEditCommands({
 
     const result = [];
 
-    // 選択されていない面はそのまま残す
-    // 選択された面は移動後の位置に作り直す
     for (let i = 0; i < triangles.length; i++) {
       const triangle = triangles[i];
 
@@ -286,7 +289,6 @@ export function createMeshEditCommands({
       result.push(moved);
     }
 
-    // 選択範囲の外周だけ側面を作る
     for (const faceId of selectedFaces) {
       const face = topology.getFace(faceId);
 
@@ -302,7 +304,6 @@ export function createMeshEditCommands({
           id => selectedFaces.has(id)
         );
 
-        // 選択面が2つ以上接している辺には壁を作らない
         if (selectedAdjacentFaces.length !== 1) {
           continue;
         }
@@ -337,7 +338,6 @@ export function createMeshEditCommands({
           end.position.z
         );
 
-        // 外周の側面を2枚の三角形で作る
         result.push([
           a.clone(),
           b.clone(),
@@ -351,6 +351,325 @@ export function createMeshEditCommands({
         ]);
       }
     }
+
+    rebuildGeometry(result);
+    return true;
+  }
+
+  // 面の法線を取得
+  function getFaceNormal(topology, faceId) {
+    const face = topology.getFace(faceId);
+
+    if (!face) return null;
+
+    if (face.normal) {
+      const normal = new THREE.Vector3(
+        face.normal.x,
+        face.normal.y,
+        face.normal.z
+      );
+
+      if (normal.lengthSq() > 1e-12) {
+        return normal.normalize();
+      }
+    }
+
+    const vertices = face.vertices.map(id => topology.getVertex(id));
+
+    if (vertices.some(vertex => !vertex)) return null;
+
+    const a = new THREE.Vector3(
+      vertices[0].position.x,
+      vertices[0].position.y,
+      vertices[0].position.z
+    );
+
+    const b = new THREE.Vector3(
+      vertices[1].position.x,
+      vertices[1].position.y,
+      vertices[1].position.z
+    );
+
+    const c = new THREE.Vector3(
+      vertices[2].position.x,
+      vertices[2].position.y,
+      vertices[2].position.z
+    );
+
+    const normal = b.sub(a).cross(c.sub(a));
+
+    if (normal.lengthSq() < 1e-12) return null;
+
+    return normal.normalize();
+  }
+
+  // 面の中心を取得
+  function getFaceCenter(topology, faceId) {
+    const face = topology.getFace(faceId);
+
+    if (!face) return null;
+
+    if (face.center) {
+      return new THREE.Vector3(
+        face.center.x,
+        face.center.y,
+        face.center.z
+      );
+    }
+
+    const vertices = face.vertices.map(id => topology.getVertex(id));
+
+    if (vertices.some(vertex => !vertex)) return null;
+
+    const center = new THREE.Vector3();
+
+    for (const vertex of vertices) {
+      center.add(new THREE.Vector3(
+        vertex.position.x,
+        vertex.position.y,
+        vertex.position.z
+      ));
+    }
+
+    return center.divideScalar(vertices.length);
+  }
+
+  // 同じ平面上でつながっている三角形をひとつの面領域として集める
+  function getCoplanarRegion(topology, seedFaceId, faceCount) {
+    const seedNormal = getFaceNormal(topology, seedFaceId);
+    const seedCenter = getFaceCenter(topology, seedFaceId);
+
+    if (!seedNormal || !seedCenter) return [];
+
+    const visited = new Set();
+    const queue = [seedFaceId];
+
+    const normalThreshold = 0.9999;
+    const planeTolerance = 0.0001;
+
+    while (queue.length > 0) {
+      const faceId = queue.shift();
+
+      if (
+        visited.has(faceId) ||
+        faceId < 0 ||
+        faceId >= faceCount
+      ) {
+        continue;
+      }
+
+      const face = topology.getFace(faceId);
+      const normal = getFaceNormal(topology, faceId);
+      const center = getFaceCenter(topology, faceId);
+
+      if (!face || !normal || !center) continue;
+
+      if (normal.dot(seedNormal) < normalThreshold) {
+        continue;
+      }
+
+      const planeDistance = Math.abs(
+        center.clone().sub(seedCenter).dot(seedNormal)
+      );
+
+      if (planeDistance > planeTolerance) {
+        continue;
+      }
+
+      visited.add(faceId);
+
+      for (const edgeId of face.edges) {
+        const edge = topology.getEdge(edgeId);
+
+        if (!edge) continue;
+
+        for (const adjacentFaceId of edge.faces) {
+          if (!visited.has(adjacentFaceId)) {
+            queue.push(adjacentFaceId);
+          }
+        }
+      }
+    }
+
+    return [...visited];
+  }
+
+  // ループの向きを面の法線に合わせる
+  function orientBoundaryLoop(positions, referenceNormal) {
+    if (positions.length < 3) return null;
+
+    const normal = new THREE.Vector3();
+
+    for (let i = 0; i < positions.length; i++) {
+      const current = positions[i];
+      const next = positions[(i + 1) % positions.length];
+
+      normal.x += (current.y - next.y) * (current.z + next.z);
+      normal.y += (current.z - next.z) * (current.x + next.x);
+      normal.z += (current.x - next.x) * (current.y + next.y);
+    }
+
+    if (normal.lengthSq() < 1e-12) return null;
+
+    normal.normalize();
+
+    if (normal.dot(referenceNormal) < 0) {
+      return [...positions].reverse();
+    }
+
+    return positions;
+  }
+
+  // 選択した面を内側へ差し込む
+  function insetSelectedFaces(amount = 0.1) {
+    const data = getData();
+
+    if (
+      !data ||
+      !Number.isFinite(amount) ||
+      amount <= 0
+    ) {
+      return false;
+    }
+
+    const { topology, selection } = data;
+    const triangles = getTriangles();
+
+    const selectedFaceIds = [
+      ...new Set(
+        (selection.faces || []).filter(
+          id =>
+            Number.isInteger(id) &&
+            id >= 0 &&
+            id < triangles.length &&
+            topology.getFace(id)
+        )
+      )
+    ];
+
+    if (selectedFaceIds.length === 0) return false;
+
+    // 選択された三角形を、同一平面の面領域へまとめる
+    const processedFaces = new Set();
+    const regions = [];
+
+    for (const faceId of selectedFaceIds) {
+      if (processedFaces.has(faceId)) continue;
+
+      const region = getCoplanarRegion(
+        topology,
+        faceId,
+        triangles.length
+      );
+
+      if (region.length === 0) return false;
+
+      for (const id of region) {
+        processedFaces.add(id);
+      }
+
+      regions.push(region);
+    }
+
+    const patches = [];
+
+    // 各面領域のInset形状を先にすべて計算する
+    for (const region of regions) {
+      const boundaryEdges = getSelectedFaceBoundary(
+        topology,
+        region
+      );
+
+      const loops = buildBoundaryLoops(boundaryEdges);
+
+      // 現段階では穴のない単一ループのみ対応
+      if (loops.length !== 1) return false;
+
+      let positions = getBoundaryPositions(
+        topology,
+        loops[0]
+      );
+
+      if (positions.length !== loops[0].length) {
+        return false;
+      }
+
+      const referenceNormal = getFaceNormal(
+        topology,
+        region[0]
+      );
+
+      if (!referenceNormal) return false;
+
+      positions = orientBoundaryLoop(
+        positions,
+        referenceNormal
+      );
+
+      if (!positions) return false;
+
+      const patchGeometry = createInsetGeometry(
+        positions,
+        amount
+      );
+
+      if (!patchGeometry) return false;
+
+      const attribute = patchGeometry.getAttribute("position");
+      const patchTriangles = [];
+
+      for (let i = 0; i + 2 < attribute.count; i += 3) {
+        patchTriangles.push([
+          new THREE.Vector3(
+            attribute.getX(i),
+            attribute.getY(i),
+            attribute.getZ(i)
+          ),
+          new THREE.Vector3(
+            attribute.getX(i + 1),
+            attribute.getY(i + 1),
+            attribute.getZ(i + 1)
+          ),
+          new THREE.Vector3(
+            attribute.getX(i + 2),
+            attribute.getY(i + 2),
+            attribute.getZ(i + 2)
+          )
+        ]);
+      }
+
+      patchGeometry.dispose();
+
+      if (patchTriangles.length === 0) return false;
+
+      patches.push({
+        region: new Set(region),
+        triangles: patchTriangles
+      });
+    }
+
+    // 元の面領域を取り除き、Inset形状に置き換える
+    const replacedFaces = new Set();
+
+    for (const patch of patches) {
+      for (const faceId of patch.region) {
+        replacedFaces.add(faceId);
+      }
+    }
+
+    const result = [];
+
+    for (let i = 0; i < triangles.length; i++) {
+      if (!replacedFaces.has(i)) {
+        result.push(triangles[i]);
+      }
+    }
+
+    for (const patch of patches) {
+      result.push(...patch.triangles);
+    }
+
+    if (result.length === 0) return false;
 
     rebuildGeometry(result);
     return true;
@@ -409,6 +728,7 @@ export function createMeshEditCommands({
   return {
     subdivideSelectedEdges,
     extrudeSelectedFaces,
+    insetSelectedFaces,
     deleteSelection
   };
 }
