@@ -1,6 +1,7 @@
 
 import * as THREE from "three";
 
+// 選択面の外周辺を取得
 export function getSelectedFaceBoundary(topology, selectedFaceIds) {
   if (!topology || !Array.isArray(selectedFaceIds)) return [];
 
@@ -33,6 +34,7 @@ export function getSelectedFaceBoundary(topology, selectedFaceIds) {
   return boundary;
 }
 
+// 外周辺から閉じた頂点ループを作る
 export function buildBoundaryLoops(boundaryEdges) {
   if (!Array.isArray(boundaryEdges) || boundaryEdges.length === 0) {
     return [];
@@ -48,6 +50,11 @@ export function buildBoundaryLoops(boundaryEdges) {
 
     adjacency.get(a).push(b);
     adjacency.get(b).push(a);
+  }
+
+  // Inset対象は、各頂点につながる外周辺が2本のループに限定
+  for (const neighbors of adjacency.values()) {
+    if (neighbors.length !== 2) return [];
   }
 
   const unused = new Set(
@@ -69,10 +76,14 @@ export function buildBoundaryLoops(boundaryEdges) {
 
     unused.delete(firstKey);
 
+    let closed = false;
     let guard = boundaryEdges.length + 1;
 
     while (guard-- > 0) {
-      if (current === loop[0]) break;
+      if (current === loop[0]) {
+        closed = true;
+        break;
+      }
 
       loop.push(current);
 
@@ -95,7 +106,7 @@ export function buildBoundaryLoops(boundaryEdges) {
       current = next;
     }
 
-    if (current === loop[0] && loop.length >= 3) {
+    if (closed && loop.length >= 3) {
       loops.push(loop);
     }
   }
@@ -103,6 +114,7 @@ export function buildBoundaryLoops(boundaryEdges) {
   return loops;
 }
 
+// 頂点IDから3D座標を取得
 export function getBoundaryPositions(topology, loop) {
   return loop
     .map(id => topology.getVertex(id))
@@ -114,6 +126,111 @@ export function getBoundaryPositions(topology, loop) {
     ));
 }
 
+// 2Dベクトルの外積
+function cross2D(a, b) {
+  return a.x * b.y - a.y * b.x;
+}
+
+// ポリゴンの符号付き面積
+function getSignedArea(points) {
+  let area = 0;
+
+  for (let i = 0; i < points.length; i++) {
+    const next = (i + 1) % points.length;
+
+    area +=
+      points[i].x * points[next].y -
+      points[next].x * points[i].y;
+  }
+
+  return area * 0.5;
+}
+
+// 3D頂点を平面上の2D座標に変換
+function projectTo2D(positions) {
+  if (!Array.isArray(positions) || positions.length < 3) {
+    return null;
+  }
+
+  const points = positions.map(point => {
+    if (
+      !point ||
+      !Number.isFinite(point.x) ||
+      !Number.isFinite(point.y) ||
+      !Number.isFinite(point.z)
+    ) {
+      return null;
+    }
+
+    return new THREE.Vector3(point.x, point.y, point.z);
+  });
+
+  if (points.some(point => !point)) return null;
+
+  const origin = points[0].clone();
+
+  // Newell法でポリゴン法線を計算
+  const normal = new THREE.Vector3();
+
+  for (let i = 0; i < points.length; i++) {
+    const current = points[i];
+    const next = points[(i + 1) % points.length];
+
+    normal.x += (current.y - next.y) * (current.z + next.z);
+    normal.y += (current.z - next.z) * (current.x + next.x);
+    normal.z += (current.x - next.x) * (current.y + next.y);
+  }
+
+  if (normal.lengthSq() < 1e-12) return null;
+
+  normal.normalize();
+
+  const firstEdge = points[1].clone().sub(origin);
+
+  if (firstEdge.lengthSq() < 1e-12) return null;
+
+  const u = firstEdge.normalize();
+  const v = normal.clone().cross(u).normalize();
+
+  if (v.lengthSq() < 1e-12) return null;
+
+  const projected = points.map(point => {
+    const relative = point.clone().sub(origin);
+
+    return new THREE.Vector2(
+      relative.dot(u),
+      relative.dot(v)
+    );
+  });
+
+  // 平面から大きく外れているポリゴンは対象外
+  const scale = Math.max(
+    1,
+    ...points.map(point => point.distanceTo(origin))
+  );
+
+  const planarityTolerance = scale * 0.0001;
+
+  for (const point of points) {
+    const distance = Math.abs(
+      point.clone().sub(origin).dot(normal)
+    );
+
+    if (distance > planarityTolerance) return null;
+  }
+
+  return {
+    points,
+    projected,
+    origin,
+    u,
+    v,
+    normal,
+    scale
+  };
+}
+
+// 各辺を内側へ平行移動し、隣り合う辺の交点を求める
 export function calculateInsetLoop(positions, amount = 0.1) {
   if (
     !Array.isArray(positions) ||
@@ -124,31 +241,143 @@ export function calculateInsetLoop(positions, amount = 0.1) {
     return [];
   }
 
-  const center = new THREE.Vector3();
+  const plane = projectTo2D(positions);
+  if (!plane) return [];
 
-  for (const point of positions) {
-    center.add(point);
+  const points = plane.projected;
+  const count = points.length;
+
+  const area = getSignedArea(points);
+
+  if (Math.abs(area) < 1e-10) return [];
+
+  // CCWなら+1、CWなら-1
+  const orientation = area > 0 ? 1 : -1;
+
+  const edges = [];
+
+  for (let i = 0; i < count; i++) {
+    const start = points[i];
+    const end = points[(i + 1) % count];
+
+    const direction = end.clone().sub(start);
+
+    if (direction.lengthSq() < 1e-12) return [];
+
+    direction.normalize();
+
+    // ポリゴンの内側を向く法線
+    const inward = new THREE.Vector2(
+      -direction.y * orientation,
+      direction.x * orientation
+    );
+
+    const shiftedStart = start.clone().addScaledVector(
+      inward,
+      amount
+    );
+
+    edges.push({
+      start: shiftedStart,
+      direction
+    });
   }
 
-  center.divideScalar(positions.length);
+  // 凸ポリゴン以外は現在のInset対象外
+  let turnSign = 0;
 
-  return positions.map(point => {
-    const direction = center.clone().sub(point);
-    const distance = direction.length();
+  for (let i = 0; i < count; i++) {
+    const previous = points[i];
+    const current = points[(i + 1) % count];
+    const next = points[(i + 2) % count];
 
-    if (distance < 0.000001) return point.clone();
+    const a = current.clone().sub(previous);
+    const b = next.clone().sub(current);
 
-    const moveDistance = Math.min(amount, distance * 0.8);
+    const turn = cross2D(a, b);
 
-    return point.clone().add(
-      direction.normalize().multiplyScalar(moveDistance)
+    if (Math.abs(turn) < 1e-10) continue;
+
+    const sign = Math.sign(turn);
+
+    if (turnSign !== 0 && sign !== turnSign) {
+      return [];
+    }
+
+    turnSign = sign;
+  }
+
+  if (turnSign === 0 || turnSign !== orientation) {
+    return [];
+  }
+
+  const inner2D = [];
+
+  for (let i = 0; i < count; i++) {
+    const previousEdge = edges[(i - 1 + count) % count];
+    const currentEdge = edges[i];
+
+    const denominator = cross2D(
+      previousEdge.direction,
+      currentEdge.direction
     );
+
+    if (Math.abs(denominator) < 1e-8) {
+      return [];
+    }
+
+    const difference = currentEdge.start
+      .clone()
+      .sub(previousEdge.start);
+
+    const t = cross2D(
+      difference,
+      currentEdge.direction
+    ) / denominator;
+
+    const intersection = previousEdge.start
+      .clone()
+      .addScaledVector(previousEdge.direction, t);
+
+    if (
+      !Number.isFinite(intersection.x) ||
+      !Number.isFinite(intersection.y)
+    ) {
+      return [];
+    }
+
+    inner2D.push(intersection);
+  }
+
+  // 内側の頂点が、すべてのオフセット辺の内側にあるか確認
+  const tolerance = plane.scale * 1e-6;
+
+  for (const point of inner2D) {
+    for (const edge of edges) {
+      const relative = point.clone().sub(edge.start);
+
+      const side = cross2D(
+        edge.direction,
+        relative
+      ) * orientation;
+
+      if (side < -tolerance) {
+        return [];
+      }
+    }
+  }
+
+  // 2D座標を元の3D平面へ戻す
+  return inner2D.map(point => {
+    return plane.origin.clone()
+      .addScaledVector(plane.u, point.x)
+      .addScaledVector(plane.v, point.y);
   });
 }
 
 /**
- * 内側の面と周囲の枠を作るGeometryを生成する
- * 現段階では、単一の閉じたループを対象とする。
+ * 内側の面と周囲の枠を作るGeometryを生成する。
+ * 単一の凸な閉じた平面ポリゴンを対象とする。
  */
 export function createInsetGeometry(positions, amount = 0.1) {
   if (!Array.isArray(positions) || positions.length < 3) {
@@ -163,7 +392,7 @@ export function createInsetGeometry(positions, amount = 0.1) {
 
   const triangles = [];
 
-  // 内側の面を三角形に分割
+  // 内側の面
   for (let i = 1; i < inner.length - 1; i++) {
     triangles.push([
       inner[0].clone(),
@@ -176,21 +405,21 @@ export function createInsetGeometry(positions, amount = 0.1) {
   for (let i = 0; i < positions.length; i++) {
     const next = (i + 1) % positions.length;
 
-    const outerA = positions[i];
-    const outerB = positions[next];
-    const innerA = inner[i];
-    const innerB = inner[next];
+    const outerA = positions[i].clone();
+    const outerB = positions[next].clone();
+    const innerA = inner[i].clone();
+    const innerB = inner[next].clone();
 
     triangles.push([
-      outerA.clone(),
-      outerB.clone(),
-      innerB.clone()
+      outerA,
+      outerB,
+      innerB
     ]);
 
     triangles.push([
       outerA.clone(),
       innerB.clone(),
-      innerA.clone()
+      innerA
     ]);
   }
 
