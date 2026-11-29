@@ -1,15 +1,8 @@
 
-import {
-  createSegmentationTool
-} from "./segmentation-tool.js";
-
-import {
-  createPart
-} from "../parts/part-manager.js";
-
-import {
-  createSelectionTools
-} from "./selection-tools.js";
+import { createSegmentationTool } from "./segmentation-tool.js";
+import { createPart } from "../parts/part-manager.js";
+import { createSelectionTools } from "./selection-tools.js";
+import { createManualCutout } from "./manual-cutout.js";
 
 export function initializeSegmentationUI(state) {
   const importButton = document.getElementById("importImageButton");
@@ -948,20 +941,29 @@ export function initializeSegmentationUI(state) {
     }
   );
 
+  // AI・手動選択の両方をパーツに追加する
   modal.querySelector("#aiAcceptButton").addEventListener("click", async () => {
     if (!tool || !source || isProcessing) return;
 
     if (selectionMode !== "ai") {
-      status.textContent =
-        "手動選択の切り抜き処理は次の段階で接続するよ";
-      return;
-    }
+      if (!selectionTools.isSelectionClosed()) {
+        status.textContent = "先に切り抜き範囲を閉じてね";
+        return;
+      }
 
-    const mask = tool.getMask();
+      const points = selectionTools.getPoints();
 
-    if (!mask) {
-      alert("先に画像の切り抜きたい部分をタップしてね");
-      return;
+      if (points.length < 3) {
+        status.textContent = "3点以上で範囲を囲んでね";
+        return;
+      }
+    } else {
+      const mask = tool.getMask();
+
+      if (!mask) {
+        alert("先に画像の切り抜きたい部分をタップしてね");
+        return;
+      }
     }
 
     const presetName =
@@ -988,7 +990,16 @@ export function initializeSegmentationUI(state) {
     status.textContent = "パーツを作成しています…";
 
     try {
-      const cutout = await tool.preview();
+      let cutout;
+
+      if (selectionMode === "ai") {
+        cutout = await tool.preview();
+      } else {
+        cutout = createManualCutout(
+          source.image,
+          selectionTools.getPoints()
+        );
+      }
 
       const part = createPart(state, {
         name: partName,
@@ -1016,13 +1027,13 @@ export function initializeSegmentationUI(state) {
       tool.dispose();
       tool = await createSegmentationTool(source.image);
 
-      drawImage(source.image);
       selectionTools.clear();
+      zoomScale = 1;
 
       updateSelectionMode("ai");
 
       status.textContent =
-        "次のパーツを切り抜けるよ。青い部分が切り抜き対象だよ";
+        "パーツを追加したよ。次の部分も切り抜けるよ";
 
     } catch (error) {
       console.error(error);
