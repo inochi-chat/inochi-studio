@@ -125,6 +125,18 @@ export function createObjectManager(scene) {
     dispose(object);
   }
 
+    function clear() {
+    for (const object of objects) {
+      if (object.parent) {
+        object.parent.remove(object);
+      }
+    }
+
+    objects.length = 0;
+    selectedObject = null;
+    detachedInfo.clear();
+  }
+  
   function select(object) {
     if (object && !objects.includes(object)) return;
     selectedObject = object || null;
@@ -152,6 +164,7 @@ export function createObjectManager(scene) {
     add,
     register,
     remove,
+    clear,
     detach,
     restore,
     dispose,
