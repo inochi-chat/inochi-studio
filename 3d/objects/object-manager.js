@@ -33,6 +33,23 @@ export function createObjectManager(scene) {
     return object;
   }
 
+    function register(object, index) {
+    if (!object || objects.includes(object)) return false;
+
+    const safeIndex = Math.max(
+      0,
+      Math.min(index ?? objects.length, objects.length)
+    );
+
+    objects.splice(safeIndex, 0, object);
+
+    if (!object.parent) {
+      scene.add(object);
+    }
+
+    return true;
+  }
+  
   function detach(object) {
     if (!object) return;
 
@@ -133,6 +150,7 @@ export function createObjectManager(scene) {
 
   return {
     add,
+    register,
     remove,
     detach,
     restore,
