@@ -632,7 +632,7 @@ export function initializeSegmentationUI(state) {
   }
 
   function handleTouchStart(event) {
-    if (!tool || !source || isProcessing) return;
+    if (!source || isProcessing || (selectionMode === "ai" && !tool)) return;
 
     event.preventDefault();
 
@@ -663,7 +663,7 @@ export function initializeSegmentationUI(state) {
   }
 
   function handleTouchMove(event) {
-    if (!tool || !source || isProcessing) return;
+    if (!source || isProcessing || (selectionMode === "ai" && !tool)) return;
 
     event.preventDefault();
 
@@ -713,8 +713,7 @@ export function initializeSegmentationUI(state) {
   }
 
   async function handleTouchEnd(event) {
-    if (!tool || !source || isProcessing) return;
-
+    if (!source || isProcessing || (selectionMode === "ai" && !tool)) return;
     event.preventDefault();
 
     if (event.touches.length < 2) {
@@ -943,7 +942,7 @@ export function initializeSegmentationUI(state) {
 
   // AI・手動選択の両方をパーツに追加する
   modal.querySelector("#aiAcceptButton").addEventListener("click", async () => {
-    if (!tool || !source || isProcessing) return;
+    if (!source || isProcessing || (selectionMode === "ai" && !tool)) return;
 
     if (selectionMode !== "ai") {
       if (!selectionTools.isSelectionClosed()) {
