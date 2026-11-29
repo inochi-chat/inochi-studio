@@ -137,6 +137,37 @@ export function initializeSegmentationUI(state) {
       "></canvas>
     </div>
 
+    
+<div style="
+  width:100%;
+  max-width:600px;
+  padding:12px;
+  background:#252638;
+  border-radius:10px;
+  margin-top:10px;
+">
+  <strong>③ パーツの名前</strong>
+
+  <select id="aiPartPreset" style="
+    width:100%;
+    padding:12px;
+    margin-top:8px;
+    border-radius:8px;
+    font-size:16px;
+  ">
+    <option value="右目">右目</option>
+    <option value="左目">左目</option>
+    <option value="右眉">右眉</option>
+    <option value="左眉">左眉</option>
+    <option value="口">口</option>
+    <option value="前髪">前髪</option>
+    <option value="後ろ髪">後ろ髪</option>
+    <option value="顔">顔</option>
+    <option value="その他">その他</option>
+  </select>
+</div>
+
+
     <div style="
       display:flex;
       gap:8px;
