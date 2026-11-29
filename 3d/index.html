@@ -700,10 +700,15 @@
     <button id="addCylinder">＋ 円柱</button>
 
     <h3>操作履歴</h3>
-    <div class="history-buttons">
-      <button id="undoButton">↶ Undo</button>
-      <button id="redoButton">↷ Redo</button>
-    </div>
+    <h3>プロジェクト</h3>
+    <button id="saveProject">💾 保存（.inochi）</button>
+    <button id="loadProjectButton">📂 読み込み</button>
+    <input
+      type="file"
+      id="loadProjectInput"
+      accept=".inochi,application/json"
+      hidden
+    >
 
     <h3>編集ツール</h3>
     <button id="moveTool">移動</button>
