@@ -14,7 +14,6 @@ export function initializeSegmentationUI(state) {
   if (!importButton) return;
 
   const aiButton = document.createElement("button");
-
   aiButton.textContent = "✂️ AIでパーツを切り抜く";
   aiButton.className = "wide-button";
   aiButton.style.marginTop = "8px";
@@ -24,6 +23,9 @@ export function initializeSegmentationUI(state) {
   let tool = null;
   let source = null;
   let mode = "include";
+  let isProcessing = false;
+
+  const createdParts = [];
 
   const modal = document.createElement("div");
 
@@ -31,7 +33,7 @@ export function initializeSegmentationUI(state) {
     position: fixed;
     inset: 0;
     z-index: 9999;
-    background: rgba(0,0,0,0.92);
+    background: rgba(15,15,25,0.97);
     display: none;
     flex-direction: column;
     align-items: center;
@@ -41,51 +43,98 @@ export function initializeSegmentationUI(state) {
   `;
 
   modal.innerHTML = `
-    <h2>AIパーツ切り抜き</h2>
+    <h2>✂️ AIパーツ切り抜き</h2>
 
-    <p id="aiCutStatus">
-      切り抜きたい場所をタップしてね
-    </p>
+    <div style="
+      width:100%;
+      max-width:600px;
+      padding:12px;
+      border-radius:10px;
+      background:#252638;
+      margin-bottom:12px;
+    ">
+      <strong>① 切り抜きたい場所をタップ</strong>
+      <p id="aiCutStatus" style="font-size:13px;">
+        含めたい部分をタップしてね
+      </p>
+      <div style="
+        display:flex;
+        gap:8px;
+        flex-wrap:wrap;
+      ">
+        <button id="aiIncludeButton"
+          style="padding:10px;background:#245d83;color:white;border:2px solid #65caff;border-radius:8px;">
+          ＋ 含める
+        </button>
+        <button id="aiExcludeButton"
+          style="padding:10px;background:#713b49;color:white;border:2px solid transparent;border-radius:8px;">
+          － 除外する
+        </button>
+      </div>
+      <p style="font-size:11px;color:#bfc2d8;margin-bottom:0;">
+        青く光っている部分が、切り抜き対象だよ
+      </p>
+    </div>
 
     <div id="aiCutImageFrame" style="
-      width: 100%;
-      max-width: 600px;
-      max-height: 55vh;
-      flex: 0 0 auto;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      overflow: auto;
-      background:
-        linear-gradient(45deg,#555 25%,transparent 25%),
-        linear-gradient(-45deg,#555 25%,transparent 25%),
-        linear-gradient(45deg,transparent 75%,#555 75%),
-        linear-gradient(-45deg,transparent 75%,#555 75%);
-      background-size: 20px 20px;
-      background-position: 0 0,0 10px,10px -10px,-10px 0;
+      width:100%;
+      max-width:600px;
+      max-height:50vh;
+      flex:0 0 auto;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      overflow:auto;
+      background-color:#444;
+      background-image:
+        linear-gradient(45deg,#666 25%,transparent 25%),
+        linear-gradient(-45deg,#666 25%,transparent 25%),
+        linear-gradient(45deg,transparent 75%,#666 75%),
+        linear-gradient(-45deg,transparent 75%,#666 75%);
+      background-size:20px 20px;
+      background-position:0 0,0 10px,10px -10px,-10px 0;
     ">
       <canvas id="aiCutCanvas" style="
-        display: block;
-        flex: 0 0 auto;
-        max-width: none;
-        max-height: none;
-        height: auto;
-        touch-action: pan-y;
+        display:block;
+        flex:0 0 auto;
+        max-width:none;
+        max-height:none;
+        touch-action:pan-y;
       "></canvas>
     </div>
 
     <div style="
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      justify-content: center;
-      margin-top: 14px;
+      display:flex;
+      gap:8px;
+      flex-wrap:wrap;
+      justify-content:center;
+      margin:14px 0;
     ">
-      <button id="aiIncludeButton">＋ 含める</button>
-      <button id="aiExcludeButton">－ 除外する</button>
-      <button id="aiPreviewButton">プレビュー</button>
-      <button id="aiAcceptButton">パーツに追加</button>
+      <button id="aiPreviewButton">範囲を再確認</button>
+      <button id="aiAcceptButton"
+        style="background:#356c54;color:white;padding:10px 16px;">
+        この部分をパーツに追加
+      </button>
       <button id="aiCancelButton">閉じる</button>
+    </div>
+
+    <div style="
+      width:100%;
+      max-width:600px;
+      padding:12px;
+      border-radius:10px;
+      background:#252638;
+      margin-bottom:20px;
+    ">
+      <strong>② 今回作成したパーツ</strong>
+      <p id="aiPartCount" style="font-size:12px;color:#bfc2d8;">
+        まだパーツはありません
+      </p>
+      <div id="aiCreatedParts" style="
+        display:grid;
+        grid-template-columns:repeat(2,minmax(0,1fr));
+        gap:10px;
+      "></div>
     </div>
   `;
 
@@ -98,6 +147,12 @@ export function initializeSegmentationUI(state) {
 
   const status =
     modal.querySelector("#aiCutStatus");
+
+  const createdPartsList =
+    modal.querySelector("#aiCreatedParts");
+
+  const partCount =
+    modal.querySelector("#aiPartCount");
 
   function findSource() {
     const selectedImageId =
@@ -166,7 +221,7 @@ export function initializeSegmentationUI(state) {
     );
 
     const maxHeight =
-      window.innerHeight * 0.55;
+      window.innerHeight * 0.50;
 
     const scale = Math.min(
       maxWidth / width,
@@ -174,18 +229,15 @@ export function initializeSegmentationUI(state) {
       1
     );
 
-    const displayWidth = width * scale;
-    const displayHeight = height * scale;
-
     canvas.style.setProperty(
       "width",
-      `${displayWidth}px`,
+      `${width * scale}px`,
       "important"
     );
 
     canvas.style.setProperty(
       "height",
-      `${displayHeight}px`,
+      `${height * scale}px`,
       "important"
     );
 
@@ -215,12 +267,7 @@ export function initializeSegmentationUI(state) {
 
     canvas.style.display = "block";
 
-    context.clearRect(
-      0,
-      0,
-      width,
-      height
-    );
+    context.clearRect(0, 0, width, height);
 
     context.drawImage(
       image,
@@ -231,6 +278,129 @@ export function initializeSegmentationUI(state) {
     );
   }
 
+  // 元画像の上に、切り抜き対象を青く重ねる
+  function drawMaskOverlay(mask) {
+    if (!source || !mask) return;
+
+    const width =
+      source.image.naturalWidth || source.image.width;
+
+    const height =
+      source.image.naturalHeight || source.image.height;
+
+    drawImage(source.image);
+
+    const maskCanvas =
+      document.createElement("canvas");
+
+    maskCanvas.width = mask.width;
+    maskCanvas.height = mask.height;
+
+    const maskContext =
+      maskCanvas.getContext("2d");
+
+    maskContext.putImageData(mask, 0, 0);
+
+    const tintCanvas =
+      document.createElement("canvas");
+
+    tintCanvas.width = width;
+    tintCanvas.height = height;
+
+    const tintContext =
+      tintCanvas.getContext("2d");
+
+    tintContext.fillStyle = "#00aaff";
+    tintContext.fillRect(0, 0, width, height);
+
+    tintContext.globalCompositeOperation =
+      "destination-in";
+
+    tintContext.drawImage(
+      maskCanvas,
+      0,
+      0,
+      width,
+      height
+    );
+
+    tintContext.globalCompositeOperation =
+      "source-over";
+
+    context.save();
+    context.globalAlpha = 0.65;
+
+    context.drawImage(
+      tintCanvas,
+      0,
+      0,
+      width,
+      height
+    );
+
+    context.restore();
+  }
+
+  function renderCreatedParts() {
+    createdPartsList.innerHTML = "";
+
+    partCount.textContent =
+      createdParts.length === 0
+        ? "まだパーツはありません"
+        : `${createdParts.length}個のパーツを作成したよ`;
+
+    createdParts.forEach((item, index) => {
+      const card = document.createElement("div");
+
+      card.style.cssText = `
+        background:#34364b;
+        border:1px solid #555a78;
+        border-radius:8px;
+        padding:8px;
+        min-width:0;
+      `;
+
+      const preview = document.createElement("img");
+
+      preview.src = item.image.toDataURL("image/png");
+
+      preview.style.cssText = `
+        width:100%;
+        height:100px;
+        object-fit:contain;
+        background-color:#555;
+        border-radius:5px;
+      `;
+
+      const name = document.createElement("div");
+
+      name.textContent =
+        `パーツ ${index + 1}`;
+
+      name.style.cssText = `
+        font-size:13px;
+        font-weight:bold;
+        margin-top:7px;
+      `;
+
+      const result = document.createElement("div");
+
+      result.textContent = "✓ 追加済み";
+
+      result.style.cssText = `
+        color:#82e5a7;
+        font-size:11px;
+        margin-top:4px;
+      `;
+
+      card.appendChild(preview);
+      card.appendChild(name);
+      card.appendChild(result);
+
+      createdPartsList.appendChild(card);
+    });
+  }
+
   async function closeModal() {
     if (tool) {
       tool.dispose();
@@ -239,6 +409,38 @@ export function initializeSegmentationUI(state) {
 
     modal.style.display = "none";
     source = null;
+    isProcessing = false;
+  }
+
+  async function showMaskPreview() {
+    if (!tool || isProcessing) return;
+
+    isProcessing = true;
+    status.textContent = "AIが範囲を確認中…";
+
+    try {
+      await tool.preview();
+
+      const mask = tool.getMask();
+
+      if (!mask) {
+        throw new Error("マスクがありません");
+      }
+
+      drawMaskOverlay(mask);
+
+      status.textContent =
+        "青い部分が切り抜き対象だよ";
+
+    } catch (error) {
+      console.error(error);
+
+      status.textContent =
+        "範囲の認識に失敗しました";
+
+    } finally {
+      isProcessing = false;
+    }
   }
 
   aiButton.addEventListener("click", async () => {
@@ -252,6 +454,8 @@ export function initializeSegmentationUI(state) {
     modal.style.display = "flex";
     status.textContent = "AIモデルを準備しています…";
 
+    renderCreatedParts();
+
     try {
       drawImage(source.image);
 
@@ -260,7 +464,7 @@ export function initializeSegmentationUI(state) {
       );
 
       status.textContent =
-        "切り抜きたい部分をタップしてね";
+        "含めたい部分をタップしてね";
 
     } catch (error) {
       console.error(error);
@@ -274,131 +478,83 @@ export function initializeSegmentationUI(state) {
     }
   });
 
-  canvas.addEventListener(
-    "pointerdown",
-    async event => {
-      if (!tool || !source) return;
+  canvas.addEventListener("pointerdown", async event => {
+    if (!tool || !source || isProcessing) return;
 
-      event.preventDefault();
+    event.preventDefault();
 
-      const rect =
-        canvas.getBoundingClientRect();
+    const rect =
+      canvas.getBoundingClientRect();
 
-      const x =
-        (event.clientX - rect.left) *
-        canvas.width / rect.width;
+    const x =
+      (event.clientX - rect.left) *
+      canvas.width / rect.width;
 
-      const y =
-        (event.clientY - rect.top) *
-        canvas.height / rect.height;
+    const y =
+      (event.clientY - rect.top) *
+      canvas.height / rect.height;
 
-      if (mode === "include") {
-        tool.addIncludePoint(x, y);
-      } else {
-        tool.addExcludePoint(x, y);
-      }
-
-      status.textContent =
-        "AIで範囲を調整しています…";
-
-      try {
-        const preview = await tool.preview();
-
-        context.clearRect(
-          0,
-          0,
-          canvas.width,
-          canvas.height
-        );
-
-        context.drawImage(
-          preview,
-          0,
-          0,
-          canvas.width,
-          canvas.height
-        );
-
-        status.textContent =
-          "タップで追加・除外できます";
-
-      } catch (error) {
-        console.error(error);
-
-        status.textContent =
-          "範囲の認識に失敗しました";
-      }
+    if (mode === "include") {
+      tool.addIncludePoint(x, y);
+    } else {
+      tool.addExcludePoint(x, y);
     }
-  );
+
+    await showMaskPreview();
+  });
 
   modal.querySelector("#aiIncludeButton")
     .addEventListener("click", () => {
       mode = "include";
 
+      modal.querySelector("#aiIncludeButton")
+        .style.borderColor = "#65caff";
+
+      modal.querySelector("#aiExcludeButton")
+        .style.borderColor = "transparent";
+
       status.textContent =
-        "含めたい場所をタップしてね";
+        "含めたい部分をタップしてね";
     });
 
   modal.querySelector("#aiExcludeButton")
     .addEventListener("click", () => {
       mode = "exclude";
 
+      modal.querySelector("#aiExcludeButton")
+        .style.borderColor = "#ff9aaa";
+
+      modal.querySelector("#aiIncludeButton")
+        .style.borderColor = "transparent";
+
       status.textContent =
-        "除外したい場所をタップしてね";
+        "除外したい部分をタップしてね";
     });
 
   modal.querySelector("#aiPreviewButton")
-    .addEventListener("click", async () => {
-      if (!tool) return;
-
-      status.textContent =
-        "プレビューを作成中…";
-
-      try {
-        const preview = await tool.preview();
-
-        context.clearRect(
-          0,
-          0,
-          canvas.width,
-          canvas.height
-        );
-
-        context.drawImage(
-          preview,
-          0,
-          0,
-          canvas.width,
-          canvas.height
-        );
-
-        status.textContent =
-          "プレビューできたよ";
-
-      } catch (error) {
-        console.error(error);
-
-        status.textContent =
-          "プレビューに失敗しました";
-      }
-    });
+    .addEventListener("click", showMaskPreview);
 
   modal.querySelector("#aiAcceptButton")
     .addEventListener("click", async () => {
-      if (!tool || !source) return;
+      if (!tool || !source || isProcessing) return;
 
       const mask = tool.getMask();
 
       if (!mask) {
-        alert("先に切り抜き範囲を選んでね");
+        alert("先に画像の切り抜きたい部分をタップしてね");
         return;
       }
+
+      isProcessing = true;
+
+      status.textContent =
+        "パーツを作成しています…";
 
       try {
         const cutout = await tool.preview();
 
         const part = createPart(state, {
-          name: "AI切り抜きパーツ",
+          name: `AI切り抜きパーツ ${createdParts.length + 1}`,
           image: cutout,
           x: source.part.x,
           y: source.part.y,
@@ -406,20 +562,51 @@ export function initializeSegmentationUI(state) {
           height: cutout.height
         });
 
-        if (part) {
-          source.part.visible = false;
+        if (!part) {
+          throw new Error("パーツを作成できませんでした");
         }
+
+        createdParts.push({
+          image: cutout,
+          part
+        });
+
+        source.part.visible = false;
 
         state.requestRender?.();
 
-        await closeModal();
+        renderCreatedParts();
 
-        alert("パーツを追加したよ！");
+        // 次のパーツを切り抜けるようにAIを初期化
+        tool.dispose();
+
+        tool = await createSegmentationTool(
+          source.image
+        );
+
+        drawImage(source.image);
+
+        mode = "include";
+
+        modal.querySelector("#aiIncludeButton")
+          .style.borderColor = "#65caff";
+
+        modal.querySelector("#aiExcludeButton")
+          .style.borderColor = "transparent";
+
+        status.textContent =
+          "次のパーツを切り抜けるよ。青い部分が切り抜き対象だよ";
 
       } catch (error) {
         console.error(error);
 
+        status.textContent =
+          "パーツの追加に失敗しました";
+
         alert("パーツの追加に失敗しました");
+
+      } finally {
+        isProcessing = false;
       }
     });
 
