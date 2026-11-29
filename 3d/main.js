@@ -70,6 +70,7 @@ const { scene, camera, renderer } = initializeEditor(canvas);
 // =====================================================
 
 const objectManager = createObjectManager(scene);
+const projectSerializer = createProjectSerializer();
 const hierarchy = createObjectHierarchy(scene, objectManager);
 const objectGroup = createObjectGroup(scene, objectManager);
 
