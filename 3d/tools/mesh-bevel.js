@@ -689,7 +689,6 @@ export function createBeveledTriangles(
 
   if (bevels.length === 0) return null;
 
-  // 同じ平面領域をまとめる
   const groups = new Map();
   const bevelGroups = new Map();
 
@@ -719,7 +718,6 @@ export function createBeveledTriangles(
       }
 
       const key = getRegionKey(region);
-
       let group = groups.get(key);
 
       if (!group) {
@@ -733,10 +731,7 @@ export function createBeveledTriangles(
         groups.set(key, group);
       }
 
-      // 同じ領域に異なる向きの面が混ざる場合は対象外
-      if (
-        group.referenceNormal.dot(side.normal) < 0.9999
-      ) {
+      if (group.referenceNormal.dot(side.normal) < 0.9999) {
         return null;
       }
 
@@ -754,7 +749,6 @@ export function createBeveledTriangles(
   const replacedFaces = new Set();
   const patches = new Map();
 
-  // 各平面領域を一度だけ切り取る
   for (const [key, group] of groups) {
     const patch = createClippedRegionForPlanes(
       topology,
@@ -776,8 +770,9 @@ export function createBeveledTriangles(
     patches.set(key, patch);
   }
 
-  // 各辺のベベルストリップを作る
+  const result = [];
   const strips = [];
+  const edgeData = [];
 
   for (const bevel of bevels) {
     const sideGroups = bevelGroups.get(bevel.edgeId);
@@ -791,17 +786,10 @@ export function createBeveledTriangles(
 
     if (!patchA || !patchB) return null;
 
-    const segmentA = patchA.cutSegments.get(
-      bevel.edgeId
-    );
+    const segmentA = patchA.cutSegments.get(bevel.edgeId);
+    const segmentB = patchB.cutSegments.get(bevel.edgeId);
 
-    const segmentB = patchB.cutSegments.get(
-      bevel.edgeId
-    );
-
-    if (!segmentA || !segmentB) {
-      return null;
-    }
+    if (!segmentA || !segmentB) return null;
 
     const strip = createBevelStripTriangles(
       segmentA,
@@ -813,24 +801,167 @@ export function createBeveledTriangles(
     if (!strip) return null;
 
     strips.push(...strip);
+
+    edgeData.push({
+      bevel,
+      sideGroups,
+      segmentA,
+      segmentB
+    });
   }
 
-  // 元の面のうち、切り取られていない面を残す
-  const result = [];
+  // 3本のベベル辺が集まる頂点を集計
+  const cornerGroups = new Map();
 
+  for (const data of edgeData) {
+    const {
+      bevel,
+      sideGroups,
+      segmentA,
+      segmentB
+    } = data;
+
+    for (let endpoint = 0; endpoint < 2; endpoint++) {
+      const vertexId = bevel.vertices[endpoint];
+      const vertex = topology.getVertex(vertexId);
+
+      if (!vertex) continue;
+
+      const position = new THREE.Vector3(
+        vertex.position.x,
+        vertex.position.y,
+        vertex.position.z
+      );
+
+      const pointA = segmentA[0].distanceToSquared(position) <
+        segmentA[1].distanceToSquared(position)
+        ? segmentA[0]
+        : segmentA[1];
+
+      const pointB = segmentB[0].distanceToSquared(position) <
+        segmentB[1].distanceToSquared(position)
+        ? segmentB[0]
+        : segmentB[1];
+
+      let corner = cornerGroups.get(vertexId);
+
+      if (!corner) {
+        corner = {
+          edges: new Set(),
+          regions: new Map()
+        };
+
+        cornerGroups.set(vertexId, corner);
+      }
+
+      corner.edges.add(bevel.edgeId);
+
+      const samples = [
+        {
+          key: sideGroups[0],
+          point: pointA,
+          normal: bevel.faceA.normal
+        },
+        {
+          key: sideGroups[1],
+          point: pointB,
+          normal: bevel.faceB.normal
+        }
+      ];
+
+      for (const sample of samples) {
+        let region = corner.regions.get(sample.key);
+
+        if (!region) {
+          region = {
+            points: [],
+            normal: sample.normal.clone()
+          };
+
+          corner.regions.set(sample.key, region);
+        }
+
+        region.points.push(sample.point.clone());
+      }
+    }
+  }
+
+  // 3つの面領域を結ぶコーナー三角形を作成
+  const cornerTriangles = [];
+
+  for (const corner of cornerGroups.values()) {
+    if (
+      corner.edges.size !== 3 ||
+      corner.regions.size !== 3
+    ) {
+      continue;
+    }
+
+    const points = [];
+    const targetNormal = new THREE.Vector3();
+
+    let valid = true;
+
+    for (const region of corner.regions.values()) {
+      if (region.points.length !== 2) {
+        valid = false;
+        break;
+      }
+
+      const center = region.points[0].clone()
+        .add(region.points[1])
+        .multiplyScalar(0.5);
+
+      points.push(center);
+      targetNormal.add(region.normal);
+    }
+
+    if (!valid || points.length !== 3) continue;
+
+    const normal = points[1].clone()
+      .sub(points[0])
+      .cross(
+        points[2].clone().sub(points[0])
+      );
+
+    if (
+      normal.lengthSq() < 1e-12 ||
+      targetNormal.lengthSq() < 1e-12
+    ) {
+      continue;
+    }
+
+    if (normal.dot(targetNormal) < 0) {
+      [points[1], points[2]] = [
+        points[2],
+        points[1]
+      ];
+    }
+
+    cornerTriangles.push([
+      points[0].clone(),
+      points[1].clone(),
+      points[2].clone()
+    ]);
+  }
+
+  // 元の面を残す
   for (let i = 0; i < triangles.length; i++) {
     if (!replacedFaces.has(i)) {
       result.push(triangles[i]);
     }
   }
 
-  // 切り取った平面領域を追加
+  // 切り取った面を追加
   for (const patch of patches.values()) {
     result.push(...triangulatePolygon(patch.polygon));
   }
 
   // ベベル面を追加
   result.push(...strips);
+
+  // コーナー面を追加
+  result.push(...cornerTriangles);
 
   return result.length > 0 ? result : null;
 }
