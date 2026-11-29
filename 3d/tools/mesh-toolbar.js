@@ -838,6 +838,65 @@ export function createMeshToolbar({
 
   editContent.appendChild(extrudePanel);
 
+  
+  // Inset
+  const insetPanel = document.createElement("div");
+  insetPanel.className = "mesh-transform-panel";
+
+  const insetLabel = document.createElement("label");
+  insetLabel.textContent = "Inset距離";
+  insetLabel.style.color = "#c0c8d8";
+
+  const insetDistanceInput = document.createElement("input");
+  insetDistanceInput.type = "number";
+  insetDistanceInput.min = "0.001";
+  insetDistanceInput.step = "0.05";
+  insetDistanceInput.inputMode = "decimal";
+  insetDistanceInput.value = "0.1";
+  insetDistanceInput.style.width = "100%";
+  insetDistanceInput.style.height = "40px";
+  insetDistanceInput.style.boxSizing = "border-box";
+  insetDistanceInput.style.background = "#303642";
+  insetDistanceInput.style.color = "white";
+  insetDistanceInput.style.border = "1px solid #50596b";
+  insetDistanceInput.style.borderRadius = "7px";
+  insetDistanceInput.style.padding = "6px";
+
+  const insetApplyButton = createButton(
+    insetPanel,
+    "▣ Insetを適用",
+    null,
+    {
+      className: "mesh-transform-apply",
+      callback: () => {
+        const amount = Number(insetDistanceInput.value);
+
+        if (!Number.isFinite(amount) || amount <= 0) {
+          statusElement.textContent =
+            "Inset距離は0より大きい数値にしてください";
+          return;
+        }
+
+        onAction?.(`inset:${amount}`);
+      }
+    }
+  );
+
+  const insetHint = document.createElement("div");
+  insetHint.className = "mesh-transform-hint";
+  insetHint.textContent =
+    "選択した面の内側に枠を作ります。";
+
+  insetPanel.append(
+    insetLabel,
+    insetDistanceInput,
+    insetApplyButton,
+    insetHint
+  );
+
+  editContent.appendChild(insetPanel);
+
+
   createButton(editContent, "＋ 頂点追加", "addVertex", {
     disabled: true
   });
