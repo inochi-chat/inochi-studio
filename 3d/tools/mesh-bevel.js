@@ -1,3 +1,4 @@
+
 import * as THREE from "three";
 
 // -------------------------
@@ -10,8 +11,11 @@ function getFaceInformation(triangles) {
 
     const normal = new THREE.Vector3()
       .subVectors(b, a)
-      .cross(new THREE.Vector3().subVectors(c, a))
-      .normalize();
+      .cross(new THREE.Vector3().subVectors(c, a));
+
+    if (normal.lengthSq() > 1e-12) {
+      normal.normalize();
+    }
 
     return {
       id: index,
@@ -45,12 +49,50 @@ function isBevelableEdge(
     return false;
   }
 
-  // 同じ平面上の三角形分割線は対象外
+  if (
+    faceA.normal.lengthSq() < 1e-12 ||
+    faceB.normal.lengthSq() < 1e-12
+  ) {
+    return false;
+  }
+
+  // 同一平面上の三角形分割線は除外
   if (faceA.normal.dot(faceB.normal) >= normalThreshold) {
     return false;
   }
 
   return true;
+}
+
+// -------------------------
+// Face inward direction
+// -------------------------
+
+function getFaceInwardDirection(
+  edgeDirection,
+  edgeMidpoint,
+  face
+) {
+  const direction = face.center.clone()
+    .sub(edgeMidpoint);
+
+  // 辺と平行な成分を除去
+  direction.addScaledVector(
+    edgeDirection,
+    -direction.dot(edgeDirection)
+  );
+
+  // 面の法線方向の成分を除去
+  direction.addScaledVector(
+    face.normal,
+    -direction.dot(face.normal)
+  );
+
+  if (direction.lengthSq() < 1e-12) {
+    return null;
+  }
+
+  return direction.normalize();
 }
 
 // -------------------------
@@ -86,26 +128,67 @@ function calculateBevelEdge(
     vertexB.position.z
   );
 
+  const edgeDirection = end.clone().sub(start);
+
+  if (edgeDirection.lengthSq() < 1e-12) {
+    return null;
+  }
+
+  edgeDirection.normalize();
+
+  const midpoint = start.clone()
+    .add(end)
+    .multiplyScalar(0.5);
+
   const faceA = faces[edge.faces[0]];
   const faceB = faces[edge.faces[1]];
 
-  const normalA = faceA.normal.clone();
-  const normalB = faceB.normal.clone();
+  // それぞれの面の内側へ向かう方向
+  const inwardA = getFaceInwardDirection(
+    edgeDirection,
+    midpoint,
+    faceA
+  );
+
+  const inwardB = getFaceInwardDirection(
+    edgeDirection,
+    midpoint,
+    faceB
+  );
+
+  if (!inwardA || !inwardB) {
+    return null;
+  }
+
+  // 元の辺から面の内側へ移動した切断位置
+  const bevelStartA = start.clone()
+    .addScaledVector(inwardA, amount);
+
+  const bevelEndA = end.clone()
+    .addScaledVector(inwardA, amount);
+
+  const bevelStartB = start.clone()
+    .addScaledVector(inwardB, amount);
+
+  const bevelEndB = end.clone()
+    .addScaledVector(inwardB, amount);
 
   return {
     edgeId: edge.id,
     vertices: edge.vertices.slice(),
     adjacentFaces: edge.faces.slice(),
+
     start,
     end,
-    normalA,
-    normalB,
-    offsetA: normalA.clone().multiplyScalar(amount),
-    offsetB: normalB.clone().multiplyScalar(amount),
-    bevelStartA: start.clone().addScaledVector(normalA, amount),
-    bevelEndA: end.clone().addScaledVector(normalA, amount),
-    bevelStartB: start.clone().addScaledVector(normalB, amount),
-    bevelEndB: end.clone().addScaledVector(normalB, amount)
+    edgeDirection,
+
+    inwardA,
+    inwardB,
+
+    bevelStartA,
+    bevelEndA,
+    bevelStartB,
+    bevelEndB
   };
 }
 
@@ -123,7 +206,10 @@ export function calculateBevelEdges(
     throw new Error("三角形データが必要です。");
   }
 
-  if (!topology?.edges || typeof topology.getVertex !== "function") {
+  if (
+    !topology?.edges ||
+    typeof topology.getVertex !== "function"
+  ) {
     throw new Error("メッシュトポロジーが必要です。");
   }
 
@@ -132,7 +218,9 @@ export function calculateBevelEdges(
   }
 
   if (!Number.isFinite(amount) || amount <= 0) {
-    throw new Error("ベベル幅は0より大きい数値にしてください。");
+    throw new Error(
+      "ベベル幅は0より大きい数値にしてください。"
+    );
   }
 
   const faces = getFaceInformation(triangles);
