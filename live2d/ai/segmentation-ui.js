@@ -68,9 +68,9 @@ export function initializeSegmentationUI(state) {
           ＋ 含める
         </button>
 
-        <button id="aiExcludeButton"
-          style="padding:10px;background:#713b49;color:white;border:2px solid transparent;border-radius:8px;">
-          － 除外する
+        <button id="aiUndoPointButton"
+          style="padding:10px;background:#55516f;color:white;border:2px solid transparent;border-radius:8px;">
+          ↩ 1つ戻す
         </button>
       </div>
 
