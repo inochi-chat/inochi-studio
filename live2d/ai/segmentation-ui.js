@@ -747,6 +747,8 @@ export function initializeSegmentationUI(state) {
   try {
     await tool.undoLastPoint();
 
+    isProcessing = false;
+
     await showMaskPreview();
 
     status.textContent = "直前のタップを取り消したよ";
