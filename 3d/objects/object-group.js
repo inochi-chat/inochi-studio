@@ -110,6 +110,28 @@ export function createObjectGroup(scene, objectManager) {
     return true;
   }
 
+    function registerGroup(group, children, visible = true, locked = false) {
+    if (!group || groups.has(group)) return false;
+
+    const validChildren = (children || []).filter(child =>
+      objectManager.getAll().includes(child)
+    );
+
+    if (validChildren.length === 0) return false;
+
+    if (!group.parent) {
+      scene.add(group);
+    }
+
+    groups.set(group, [...validChildren]);
+    groupVisibility.set(group, Boolean(visible));
+    groupLocks.set(group, Boolean(locked));
+
+    group.visible = Boolean(visible);
+
+    return true;
+  }
+  
   function isGroup(object) {
     return groups.has(object);
   }
