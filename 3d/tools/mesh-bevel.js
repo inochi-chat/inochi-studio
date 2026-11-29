@@ -1,6 +1,12 @@
 
 import * as THREE from "three";
 
+import {
+  getSelectedFaceBoundary,
+  buildBoundaryLoops,
+  getBoundaryPositions
+} from "./mesh-inset.js";
+
 // -------------------------
 // Face information
 // -------------------------
@@ -33,11 +39,7 @@ function getFaceInformation(triangles) {
 // Bevel edge validation
 // -------------------------
 
-function isBevelableEdge(
-  edge,
-  faces,
-  normalThreshold = 0.9999
-) {
+function isBevelableEdge(edge, faces) {
   if (!edge || edge.faces.length !== 2) {
     return false;
   }
@@ -45,9 +47,7 @@ function isBevelableEdge(
   const faceA = faces[edge.faces[0]];
   const faceB = faces[edge.faces[1]];
 
-  if (!faceA || !faceB) {
-    return false;
-  }
+  if (!faceA || !faceB) return false;
 
   if (
     faceA.normal.lengthSq() < 1e-12 ||
@@ -56,12 +56,8 @@ function isBevelableEdge(
     return false;
   }
 
-  // 同一平面上の三角形分割線は除外
-  if (faceA.normal.dot(faceB.normal) >= normalThreshold) {
-    return false;
-  }
-
-  return true;
+  // 同じ平面上の三角形分割線は除外
+  return faceA.normal.dot(faceB.normal) < 0.9999;
 }
 
 // -------------------------
@@ -76,13 +72,11 @@ function getFaceInwardDirection(
   const direction = face.center.clone()
     .sub(edgeMidpoint);
 
-  // 辺と平行な成分を除去
   direction.addScaledVector(
     edgeDirection,
     -direction.dot(edgeDirection)
   );
 
-  // 面の法線方向の成分を除去
   direction.addScaledVector(
     face.normal,
     -direction.dot(face.normal)
@@ -97,103 +91,6 @@ function getFaceInwardDirection(
 
 // -------------------------
 // Bevel edge calculation
-// -------------------------
-
-function calculateBevelEdge(
-  edge,
-  topology,
-  faces,
-  amount
-) {
-  if (!isBevelableEdge(edge, faces)) {
-    return null;
-  }
-
-  const vertexA = topology.getVertex(edge.vertices[0]);
-  const vertexB = topology.getVertex(edge.vertices[1]);
-
-  if (!vertexA || !vertexB) {
-    return null;
-  }
-
-  const start = new THREE.Vector3(
-    vertexA.position.x,
-    vertexA.position.y,
-    vertexA.position.z
-  );
-
-  const end = new THREE.Vector3(
-    vertexB.position.x,
-    vertexB.position.y,
-    vertexB.position.z
-  );
-
-  const edgeDirection = end.clone().sub(start);
-
-  if (edgeDirection.lengthSq() < 1e-12) {
-    return null;
-  }
-
-  edgeDirection.normalize();
-
-  const midpoint = start.clone()
-    .add(end)
-    .multiplyScalar(0.5);
-
-  const faceA = faces[edge.faces[0]];
-  const faceB = faces[edge.faces[1]];
-
-  // それぞれの面の内側へ向かう方向
-  const inwardA = getFaceInwardDirection(
-    edgeDirection,
-    midpoint,
-    faceA
-  );
-
-  const inwardB = getFaceInwardDirection(
-    edgeDirection,
-    midpoint,
-    faceB
-  );
-
-  if (!inwardA || !inwardB) {
-    return null;
-  }
-
-  // 元の辺から面の内側へ移動した切断位置
-  const bevelStartA = start.clone()
-    .addScaledVector(inwardA, amount);
-
-  const bevelEndA = end.clone()
-    .addScaledVector(inwardA, amount);
-
-  const bevelStartB = start.clone()
-    .addScaledVector(inwardB, amount);
-
-  const bevelEndB = end.clone()
-    .addScaledVector(inwardB, amount);
-
-  return {
-    edgeId: edge.id,
-    vertices: edge.vertices.slice(),
-    adjacentFaces: edge.faces.slice(),
-
-    start,
-    end,
-    edgeDirection,
-
-    inwardA,
-    inwardB,
-
-    bevelStartA,
-    bevelEndA,
-    bevelStartB,
-    bevelEndB
-  };
-}
-
-// -------------------------
-// Public calculation API
 // -------------------------
 
 export function calculateBevelEdges(
@@ -218,9 +115,7 @@ export function calculateBevelEdges(
   }
 
   if (!Number.isFinite(amount) || amount <= 0) {
-    throw new Error(
-      "ベベル幅は0より大きい数値にしてください。"
-    );
+    throw new Error("ベベル幅は0より大きくしてください。");
   }
 
   const faces = getFaceInformation(triangles);
@@ -229,57 +124,411 @@ export function calculateBevelEdges(
 
   for (const edge of topology.edges) {
     if (!selectedIds.has(edge.id)) continue;
+    if (!isBevelableEdge(edge, faces)) continue;
 
-    const result = calculateBevelEdge(
-      edge,
-      topology,
-      faces,
-      amount
+    const vertexA = topology.getVertex(edge.vertices[0]);
+    const vertexB = topology.getVertex(edge.vertices[1]);
+
+    if (!vertexA || !vertexB) continue;
+
+    const start = new THREE.Vector3(
+      vertexA.position.x,
+      vertexA.position.y,
+      vertexA.position.z
     );
 
-    if (result) {
-      results.push(result);
-    }
+    const end = new THREE.Vector3(
+      vertexB.position.x,
+      vertexB.position.y,
+      vertexB.position.z
+    );
+
+    const edgeDirection = end.clone().sub(start);
+
+    if (edgeDirection.lengthSq() < 1e-12) continue;
+
+    edgeDirection.normalize();
+
+    const midpoint = start.clone()
+      .add(end)
+      .multiplyScalar(0.5);
+
+    const faceA = faces[edge.faces[0]];
+    const faceB = faces[edge.faces[1]];
+
+    const inwardA = getFaceInwardDirection(
+      edgeDirection,
+      midpoint,
+      faceA
+    );
+
+    const inwardB = getFaceInwardDirection(
+      edgeDirection,
+      midpoint,
+      faceB
+    );
+
+    if (!inwardA || !inwardB) continue;
+
+    results.push({
+      edgeId: edge.id,
+      vertices: edge.vertices.slice(),
+      adjacentFaces: edge.faces.slice(),
+      start,
+      end,
+      edgeDirection,
+      midpoint,
+      inwardA,
+      inwardB,
+      faceA,
+      faceB,
+      amount
+    });
   }
 
   return results;
 }
 
 // -------------------------
-// Geometry creation
+// Boundary orientation
 // -------------------------
 
-export function createBevelStrip(
-  startA,
-  endA,
-  startB,
-  endB
-) {
-  const positions = [
-    startA, endA, endB,
-    startA, endB, startB
-  ];
+function orientBoundaryLoop(positions, referenceNormal) {
+  if (positions.length < 3) return null;
 
-  const values = [];
+  const normal = new THREE.Vector3();
 
-  for (const position of positions) {
-    values.push(
-      position.x,
-      position.y,
-      position.z
-    );
+  for (let i = 0; i < positions.length; i++) {
+    const current = positions[i];
+    const next = positions[(i + 1) % positions.length];
+
+    normal.x += (current.y - next.y) * (current.z + next.z);
+    normal.y += (current.z - next.z) * (current.x + next.x);
+    normal.z += (current.x - next.x) * (current.y + next.y);
   }
 
-  const geometry = new THREE.BufferGeometry();
+  if (normal.lengthSq() < 1e-12) return null;
 
-  geometry.setAttribute(
-    "position",
-    new THREE.Float32BufferAttribute(values, 3)
+  if (normal.dot(referenceNormal) < 0) {
+    return [...positions].reverse();
+  }
+
+  return positions;
+}
+
+// -------------------------
+// Clip a face by bevel plane
+// -------------------------
+
+function clipFaceRegion(
+  positions,
+  midpoint,
+  inward,
+  amount
+) {
+  if (positions.length < 3) return null;
+
+  const tolerance = 1e-7;
+
+  const distance = point =>
+    point.clone()
+      .sub(midpoint)
+      .dot(inward) - amount;
+
+  const clipped = [];
+  const intersections = [];
+
+  for (let i = 0; i < positions.length; i++) {
+    const current = positions[i];
+    const next = positions[(i + 1) % positions.length];
+
+    const d1 = distance(current);
+    const d2 = distance(next);
+
+    const inside1 = d1 >= -tolerance;
+    const inside2 = d2 >= -tolerance;
+
+    if (inside1 && inside2) {
+      clipped.push(next.clone());
+      continue;
+    }
+
+    if (inside1 && !inside2) {
+      const t = d1 / (d1 - d2);
+
+      const intersection = current.clone()
+        .lerp(next, t);
+
+      clipped.push(intersection.clone());
+      intersections.push(intersection);
+      continue;
+    }
+
+    if (!inside1 && inside2) {
+      const t = d1 / (d1 - d2);
+
+      const intersection = current.clone()
+        .lerp(next, t);
+
+      clipped.push(intersection.clone());
+      clipped.push(next.clone());
+      intersections.push(intersection);
+    }
+  }
+
+  // 今回は1本の辺を切るため、交点は2つ必要
+  if (intersections.length !== 2 || clipped.length < 3) {
+    return null;
+  }
+
+  // 隣接する重複頂点を除去
+  const clean = [];
+
+  for (const point of clipped) {
+    if (
+      clean.length === 0 ||
+      clean[clean.length - 1].distanceTo(point) > tolerance
+    ) {
+      clean.push(point);
+    }
+  }
+
+  if (
+    clean.length > 2 &&
+    clean[0].distanceTo(clean[clean.length - 1]) <= tolerance
+  ) {
+    clean.pop();
+  }
+
+  if (clean.length < 3) return null;
+
+  return {
+    polygon: clean,
+    cutSegment: intersections
+  };
+}
+
+// -------------------------
+// Build a planar face region
+// -------------------------
+
+function createClippedRegion(
+  topology,
+  seedFaceId,
+  referenceNormal,
+  bevel
+) {
+  const region = topology.getCoplanarFaceRegion
+    ? topology.getCoplanarFaceRegion([seedFaceId])
+    : [seedFaceId];
+
+  if (!region || region.length === 0) return null;
+
+  const boundary = getSelectedFaceBoundary(
+    topology,
+    region
   );
 
-  geometry.computeVertexNormals();
-  geometry.computeBoundingBox();
-  geometry.computeBoundingSphere();
+  const loops = buildBoundaryLoops(boundary);
 
-  return geometry;
+  // 穴のない単一ループのみ対応
+  if (loops.length !== 1) return null;
+
+  let positions = getBoundaryPositions(
+    topology,
+    loops[0]
+  );
+
+  if (positions.length !== loops[0].length) {
+    return null;
+  }
+
+  positions = orientBoundaryLoop(
+    positions,
+    referenceNormal
+  );
+
+  if (!positions) return null;
+
+  const clipped = clipFaceRegion(
+    positions,
+    bevel.midpoint,
+    referenceNormal === bevel.faceA.normal
+      ? bevel.inwardA
+      : bevel.inwardB,
+    bevel.amount
+  );
+
+  if (!clipped) return null;
+
+  // 切断線の両端を辺の方向に沿って並べる
+  clipped.cutSegment.sort((a, b) => {
+    const ta = a.clone()
+      .sub(bevel.start)
+      .dot(bevel.edgeDirection);
+
+    const tb = b.clone()
+      .sub(bevel.start)
+      .dot(bevel.edgeDirection);
+
+    return ta - tb;
+  });
+
+  return {
+    region: new Set(region),
+    polygon: clipped.polygon,
+    cutSegment: clipped.cutSegment
+  };
+}
+
+// -------------------------
+// Triangulate clipped polygon
+// -------------------------
+
+function triangulatePolygon(polygon) {
+  if (!polygon || polygon.length < 3) return [];
+
+  const triangles = [];
+
+  for (let i = 1; i < polygon.length - 1; i++) {
+    triangles.push([
+      polygon[0].clone(),
+      polygon[i].clone(),
+      polygon[i + 1].clone()
+    ]);
+  }
+
+  return triangles;
+}
+
+// -------------------------
+// Create bevel strip
+// -------------------------
+
+function createBevelStripTriangles(
+  segmentA,
+  segmentB,
+  inwardA,
+  inwardB
+) {
+  if (
+    segmentA.length !== 2 ||
+    segmentB.length !== 2
+  ) {
+    return null;
+  }
+
+  const targetNormal = inwardA.clone()
+    .add(inwardB)
+    .negate();
+
+  if (targetNormal.lengthSq() < 1e-12) {
+    return null;
+  }
+
+  targetNormal.normalize();
+
+  const triangles = [
+    [
+      segmentA[0].clone(),
+      segmentA[1].clone(),
+      segmentB[1].clone()
+    ],
+    [
+      segmentA[0].clone(),
+      segmentB[1].clone(),
+      segmentB[0].clone()
+    ]
+  ];
+
+  for (const triangle of triangles) {
+    const normal = triangle[1].clone()
+      .sub(triangle[0])
+      .cross(
+        triangle[2].clone().sub(triangle[0])
+      );
+
+    if (normal.dot(targetNormal) < 0) {
+      [triangle[1], triangle[2]] = [
+        triangle[2],
+        triangle[1]
+      ];
+    }
+  }
+
+  return triangles;
+}
+
+// -------------------------
+// Complete bevel geometry
+// -------------------------
+
+export function createBeveledTriangles(
+  triangles,
+  topology,
+  selectedEdgeIds,
+  amount = 0.1
+) {
+  const bevels = calculateBevelEdges(
+    triangles,
+    topology,
+    selectedEdgeIds,
+    amount
+  );
+
+  // 最初は辺1本だけに対応
+  if (bevels.length !== 1) return null;
+
+  const bevel = bevels[0];
+
+  const patchA = createClippedRegion(
+    topology,
+    bevel.adjacentFaces[0],
+    bevel.faceA.normal,
+    bevel
+  );
+
+  const patchB = createClippedRegion(
+    topology,
+    bevel.adjacentFaces[1],
+    bevel.faceB.normal,
+    bevel
+  );
+
+  if (!patchA || !patchB) return null;
+
+  const strip = createBevelStripTriangles(
+    patchA.cutSegment,
+    patchB.cutSegment,
+    bevel.inwardA,
+    bevel.inwardB
+  );
+
+  if (!strip) return null;
+
+  // 置き換える面領域をまとめる
+  const replacedFaces = new Set([
+    ...patchA.region,
+    ...patchB.region
+  ]);
+
+  const result = [];
+
+  // 元の面領域以外はそのまま残す
+  for (let i = 0; i < triangles.length; i++) {
+    if (!replacedFaces.has(i)) {
+      result.push(triangles[i]);
+    }
+  }
+
+  // 切り取った面を再三角形化
+  result.push(
+    ...triangulatePolygon(patchA.polygon),
+    ...triangulatePolygon(patchB.polygon)
+  );
+
+  // 2つの面の間にベベル面を追加
+  result.push(...strip);
+
+  return result.length > 0 ? result : null;
 }
