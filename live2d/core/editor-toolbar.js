@@ -1,42 +1,36 @@
 
 export function initializeEditorToolbar(state) {
-  const toolbar = document.querySelector(".toolbar");
+  const importButton = document.getElementById("importImageButton");
+  const canvasImportButton = document.getElementById("canvasImportButton");
+  const controls = document.querySelector(".canvas-controls");
 
-  if (!toolbar) {
-    console.warn("ツールバーが見つかりません");
-    return;
+  function openImagePicker() {
+    state.openImagePicker?.();
   }
 
-  const importButton = document.createElement("button");
+  importButton?.addEventListener("click", openImagePicker);
+  canvasImportButton?.addEventListener("click", openImagePicker);
 
-  importButton.type = "button";
-  importButton.textContent = "画像を読み込む";
-  importButton.className = "toolbar-button";
+  let resetButton = document.getElementById("resetCameraButton");
 
-  importButton.addEventListener("click", () => {
-    state.openImagePicker?.();
-  });
+  if (!resetButton && controls) {
+    resetButton = document.createElement("button");
+    resetButton.id = "resetCameraButton";
+    resetButton.type = "button";
+    resetButton.textContent = "表示リセット";
+    controls.appendChild(resetButton);
+  }
 
-  toolbar.appendChild(importButton);
-
-  const resetButton = document.createElement("button");
-
-  resetButton.type = "button";
-  resetButton.textContent = "表示をリセット";
-  resetButton.className = "toolbar-button";
-
-  resetButton.addEventListener("click", () => {
+  resetButton?.addEventListener("click", () => {
     state.zoom = 1;
     state.panX = 0;
     state.panY = 0;
-
     state.requestRender?.();
   });
 
-  toolbar.appendChild(resetButton);
-
   return {
     importButton,
+    canvasImportButton,
     resetButton
   };
 }
