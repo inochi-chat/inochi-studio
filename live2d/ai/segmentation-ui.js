@@ -58,6 +58,29 @@ export function initializeSegmentationUI(state) {
       margin-bottom:12px;
     ">
       <strong>① 切り抜きたい場所をタップ</strong>
+
+<div style="
+  display:flex;
+  gap:8px;
+  flex-wrap:wrap;
+  margin:10px 0;
+">
+  <button id="aiModeButton"
+    style="padding:10px;background:#245d83;color:white;border:2px solid #65caff;border-radius:8px;">
+    AI切り抜き
+  </button>
+
+  <button id="freehandModeButton"
+    style="padding:10px;background:#55516f;color:white;border:2px solid transparent;border-radius:8px;">
+    ✏️ フリーハンド
+  </button>
+
+  <button id="polygonModeButton"
+    style="padding:10px;background:#55516f;color:white;border:2px solid transparent;border-radius:8px;">
+    ◇ 多角形
+  </button>
+</div>
+      
       <p id="aiCutStatus" style="font-size:13px;">
         含めたい部分をタップしてね
       </p>
