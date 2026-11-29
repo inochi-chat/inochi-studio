@@ -35,9 +35,19 @@ export function createProjectSerializer() {
       scene.add(loadedScene.children[0]);
     }
 
-    return {
-      objectOrder: data.objectOrder || []
-    };
+    const loadedObjects = [];
+
+for (const uuid of data.objectOrder || []) {
+  const object = scene.getObjectByProperty("uuid", uuid);
+
+  if (object) {
+    loadedObjects.push(object);
+  }
+}
+
+return {
+  objects: loadedObjects
+};
   }
 
   return {
