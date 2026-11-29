@@ -188,7 +188,7 @@ export function createMeshActionController({
       meshEditCommands.subdivideSelectedEdges();
       return;
     }
-
+    
     if (action.startsWith("extrude:")) {
       if (selection.faces.length === 0) {
         alert("押し出す面を選択してください。");
@@ -237,6 +237,35 @@ if (action.startsWith("inset:")) {
   return;
 }
 
+        // 選択した辺をベベル
+    if (action.startsWith("bevel:")) {
+      if (selection.edges.length === 0) {
+        alert("ベベルする辺を選択してください。");
+        return;
+      }
+
+      const amount = Number(
+        action.slice("bevel:".length)
+      );
+
+      if (!Number.isFinite(amount) || amount <= 0) {
+        alert("ベベル幅は0より大きい数値にしてください。");
+        return;
+      }
+
+      meshHistory.save();
+
+      const success =
+        meshEditCommands.bevelSelectedEdges(amount);
+
+      if (!success) {
+        meshHistory.undo();
+        alert("この辺にはベベルを適用できませんでした。");
+      }
+
+      return;
+    }
+    
     
     if (action === "delete") {
       meshHistory.save();
