@@ -139,26 +139,53 @@ export function initializeSegmentationUI(state) {
     return null;
   }
 
-  function drawImage(image) {
-    const width =
-      image.naturalWidth || image.width;
+  
+function drawImage(image) {
+  const width =
+    image.naturalWidth || image.width;
 
-    const height =
-      image.naturalHeight || image.height;
+  const height =
+    image.naturalHeight || image.height;
 
-    canvas.width = width;
-    canvas.height = height;
+  canvas.width = width;
+  canvas.height = height;
 
-    context.clearRect(0, 0, width, height);
+  // 画面内に収まる倍率を計算
+  const maxWidth = Math.min(
+    600,
+    window.innerWidth - 48
+  );
 
-    context.drawImage(
-      image,
-      0,
-      0,
-      width,
-      height
-    );
-  }
+  const maxHeight =
+    window.innerHeight * 0.55;
+
+  const scale = Math.min(
+    maxWidth / width,
+    maxHeight / height,
+    1
+  );
+
+  // 元画像の縦横比を維持
+  canvas.style.width =
+    `${width * scale}px`;
+
+  canvas.style.height =
+    `${height * scale}px`;
+
+  canvas.style.display = "block";
+  canvas.style.flex = "none";
+
+  context.clearRect(0, 0, width, height);
+
+  context.drawImage(
+    image,
+    0,
+    0,
+    width,
+    height
+  );
+}
+
 
   async function closeModal() {
     if (tool) {
