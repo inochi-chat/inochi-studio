@@ -32,10 +32,21 @@ export function createObjectLock() {
     return lockedObjects.has(object);
   }
 
-  return {
+    function registerLocked(objects) {
+    lockedObjects.clear();
+
+    for (const object of objects || []) {
+      if (object) {
+        lockedObjects.add(object);
+      }
+    }
+  }
+  
+    return {
     lock,
     unlock,
     toggle,
-    isLocked
+    isLocked,
+    registerLocked
   };
 }
