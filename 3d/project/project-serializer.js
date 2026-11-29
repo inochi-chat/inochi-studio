@@ -84,9 +84,13 @@ for (const uuid of data.objectOrder || []) {
   }
 }
 
-return {
-  objects: loadedObjects
-};
+    loadedObjects.forEach((object, index) => {
+      objectManager.register(object, index);
+    });
+
+    return {
+      objects: loadedObjects
+    };
   }
 
   return {
