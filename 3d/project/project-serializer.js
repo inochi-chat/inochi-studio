@@ -1,19 +1,54 @@
 import * as THREE from "three";
 
 export function createProjectSerializer() {
-  function serialize(scene, objectManager) {
+    function serialize(scene, objectManager) {
     if (!scene || !objectManager) {
       throw new Error("保存に必要な情報がありません。");
     }
 
     const objects = objectManager.getAll();
+    const projectScene = new THREE.Scene();
+    const cloneMap = new Map();
+
+    function mapClones(original, clone) {
+      if (objects.includes(original)) {
+        cloneMap.set(original, clone);
+      }
+
+      for (let i = 0; i < original.children.length; i++) {
+        mapClones(original.children[i], clone.children[i]);
+      }
+    }
+
+    const objectSet = new Set(objects);
+
+    for (const object of objects) {
+      let parent = object.parent;
+      let hasManagedParent = false;
+
+      while (parent) {
+        if (objectSet.has(parent)) {
+          hasManagedParent = true;
+          break;
+        }
+        parent = parent.parent;
+      }
+
+      if (hasManagedParent) continue;
+
+      const clone = object.clone(true);
+      mapClones(object, clone);
+      projectScene.add(clone);
+    }
 
     return {
       format: "inochi",
       version: 1,
       createdAt: new Date().toISOString(),
-      scene: scene.toJSON(),
-      objectOrder: objects.map(object => object.uuid)
+      scene: projectScene.toJSON(),
+      objectOrder: objects
+        .map(object => cloneMap.get(object)?.uuid)
+        .filter(Boolean)
     };
   }
 
