@@ -30,9 +30,6 @@ export function initializeSegmentationUI(state) {
   const ZOOM_STEP = 0.25;
 
   const createdParts = [];
-  const activePointers = new Map();
-
-  let gesture = null;
 
   const modal = document.createElement("div");
 
@@ -137,36 +134,34 @@ export function initializeSegmentationUI(state) {
       "></canvas>
     </div>
 
-    
-<div style="
-  width:100%;
-  max-width:600px;
-  padding:12px;
-  background:#252638;
-  border-radius:10px;
-  margin-top:10px;
-">
-  <strong>③ パーツの名前</strong>
+    <div style="
+      width:100%;
+      max-width:600px;
+      padding:12px;
+      background:#252638;
+      border-radius:10px;
+      margin-top:10px;
+    ">
+      <strong>③ パーツの名前</strong>
 
-  <select id="aiPartPreset" style="
-    width:100%;
-    padding:12px;
-    margin-top:8px;
-    border-radius:8px;
-    font-size:16px;
-  ">
-    <option value="右目">右目</option>
-    <option value="左目">左目</option>
-    <option value="右眉">右眉</option>
-    <option value="左眉">左眉</option>
-    <option value="口">口</option>
-    <option value="前髪">前髪</option>
-    <option value="後ろ髪">後ろ髪</option>
-    <option value="顔">顔</option>
-    <option value="その他">その他</option>
-  </select>
-</div>
-
+      <select id="aiPartPreset" style="
+        width:100%;
+        padding:12px;
+        margin-top:8px;
+        border-radius:8px;
+        font-size:16px;
+      ">
+        <option value="右目">右目</option>
+        <option value="左目">左目</option>
+        <option value="右眉">右眉</option>
+        <option value="左眉">左眉</option>
+        <option value="口">口</option>
+        <option value="前髪">前髪</option>
+        <option value="後ろ髪">後ろ髪</option>
+        <option value="顔">顔</option>
+        <option value="その他">その他</option>
+      </select>
+    </div>
 
     <div style="
       display:flex;
@@ -432,8 +427,9 @@ export function initializeSegmentationUI(state) {
       tool = null;
     }
 
-    activePointers.clear();
-    gesture = null;
+    touchStart = null;
+    pinchStart = null;
+
     modal.style.display = "none";
     source = null;
     isProcessing = false;
@@ -466,7 +462,6 @@ export function initializeSegmentationUI(state) {
     }
   }
 
-  // 拡大・縮小ボタン
   modal.querySelector("#aiZoomIn").addEventListener("click", () => {
     changeZoom(ZOOM_STEP);
   });
@@ -477,7 +472,6 @@ export function initializeSegmentationUI(state) {
 
   modal.querySelector("#aiZoomReset").addEventListener("click", resetZoom);
 
- 
   // iPhone向けタッチ操作
   // 1本指：画像移動・タップ
   // 2本指：拡大・縮小
@@ -502,7 +496,6 @@ export function initializeSegmentationUI(state) {
   function startPinch(touches) {
     const center = getTouchCenter(touches);
     const frameRect = imageFrame.getBoundingClientRect();
-
     const rect = canvas.getBoundingClientRect();
 
     pinchStart = {
@@ -513,10 +506,7 @@ export function initializeSegmentationUI(state) {
         (center.x - rect.left) / Math.max(1, rect.width),
 
       anchorY:
-        (center.y - rect.top) / Math.max(1, rect.height),
-
-      centerX: center.x,
-      centerY: center.y
+        (center.y - rect.top) / Math.max(1, rect.height)
     };
 
     touchStart = null;
@@ -543,11 +533,8 @@ export function initializeSegmentationUI(state) {
 
     const rect = canvas.getBoundingClientRect();
 
-    const targetX =
-      pinchStart.anchorX * rect.width;
-
-    const targetY =
-      pinchStart.anchorY * rect.height;
+    const targetX = pinchStart.anchorX * rect.width;
+    const targetY = pinchStart.anchorY * rect.height;
 
     imageFrame.scrollLeft =
       targetX - (center.x - frameRect.left);
@@ -619,12 +606,10 @@ export function initializeSegmentationUI(state) {
 
     event.preventDefault();
 
-    // 2本指の操作が終わった
     if (event.touches.length < 2) {
       pinchStart = null;
     }
 
-    // まだ指が残っている場合
     if (event.touches.length > 0) {
       const touch = event.touches[0];
 
@@ -700,7 +685,6 @@ export function initializeSegmentationUI(state) {
     { passive: false }
   );
 
-
   aiButton.addEventListener("click", async () => {
     source = findSource();
 
@@ -749,7 +733,10 @@ export function initializeSegmentationUI(state) {
     status.textContent = "除外したい部分をタップしてね";
   });
 
-  modal.querySelector("#aiPreviewButton").addEventListener("click", showMaskPreview);
+  modal.querySelector("#aiPreviewButton").addEventListener(
+    "click",
+    showMaskPreview
+  );
 
   modal.querySelector("#aiAcceptButton").addEventListener("click", async () => {
     if (!tool || !source || isProcessing) return;
@@ -761,27 +748,34 @@ export function initializeSegmentationUI(state) {
       return;
     }
 
-const defaultName =
-  `パーツ ${createdParts.length + 1}`;
+    const presetName =
+      modal.querySelector("#aiPartPreset").value;
 
-const enteredName = window.prompt(
-  "このパーツの名前を入力してね",
-  defaultName
-);
+    const baseName =
+      presetName === "その他"
+        ? "パーツ"
+        : presetName;
 
-if (enteredName === null) return;
+    const usedNames = new Set(
+      state.parts.map(part => part.name)
+    );
 
-const partName =
-  enteredName.trim() || defaultName;
+    let partName = baseName;
+    let number = 2;
 
-isProcessing = true;
-status.textContent = "パーツを作成しています…";
+    while (usedNames.has(partName)) {
+      partName = `${baseName} ${number}`;
+      number++;
+    }
 
-try {
-  const cutout = await tool.preview();
+    isProcessing = true;
+    status.textContent = "パーツを作成しています…";
+
+    try {
+      const cutout = await tool.preview();
 
       const part = createPart(state, {
-        name: `AI切り抜きパーツ ${createdParts.length + 1}`,
+        name: partName,
         image: cutout,
         x: source.part.x,
         y: source.part.y,
@@ -828,7 +822,10 @@ try {
     }
   });
 
-  modal.querySelector("#aiCancelButton").addEventListener("click", closeModal);
+  modal.querySelector("#aiCancelButton").addEventListener(
+    "click",
+    closeModal
+  );
 
   console.log("AI Segmentation UI: Ready");
 }
