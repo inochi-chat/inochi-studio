@@ -550,10 +550,129 @@ function createBevelStripTriangles(
   return triangles;
 }
 
+
 // -------------------------
 // Complete bevel geometry
 // -------------------------
 
+function getRegionKey(region) {
+  return [...region]
+    .sort((a, b) => a - b)
+    .join(",");
+}
+
+// 同じ平面領域にある複数のベベル平面で面を切り取る
+function createClippedRegionForPlanes(topology, group) {
+  const region = topology.getCoplanarFaceRegion
+    ? topology.getCoplanarFaceRegion([group.seedFaceId])
+    : [group.seedFaceId];
+
+  if (!region || region.length === 0) return null;
+
+  const boundary = getSelectedFaceBoundary(
+    topology,
+    region
+  );
+
+  const loops = buildBoundaryLoops(boundary);
+
+  // 穴のない単一ループのみ対応
+  if (loops.length !== 1) return null;
+
+  let positions = getBoundaryPositions(
+    topology,
+    loops[0]
+  );
+
+  if (positions.length !== loops[0].length) {
+    return null;
+  }
+
+  positions = orientBoundaryLoop(
+    positions,
+    group.referenceNormal
+  );
+
+  if (!positions) return null;
+
+  const planes = group.entries.map(entry => ({
+    edgeId: entry.bevel.edgeId,
+    midpoint: entry.bevel.midpoint,
+    inward: entry.inward,
+    amount: entry.bevel.amount,
+    edgeDirection: entry.bevel.edgeDirection
+  }));
+
+  const clipped = clipFaceRegionByPlanes(
+    positions,
+    planes
+  );
+
+  if (!clipped) return null;
+
+  // 隣接する重複頂点を除去
+  const tolerance = 1e-7;
+  const clean = [];
+
+  for (const point of clipped.polygon) {
+    if (
+      clean.length === 0 ||
+      clean[clean.length - 1].distanceTo(point) > tolerance
+    ) {
+      clean.push(point.clone());
+    }
+  }
+
+  if (
+    clean.length > 2 &&
+    clean[0].distanceTo(clean[clean.length - 1]) <= tolerance
+  ) {
+    clean.pop();
+  }
+
+  if (clean.length < 3) return null;
+
+  const cutSegments = new Map();
+
+  for (const segment of clipped.cutSegments) {
+    const entry = group.entries.find(
+      item => item.bevel.edgeId === segment.edgeId
+    );
+
+    if (!entry || segment.points.length !== 2) {
+      return null;
+    }
+
+    const points = segment.points.map(
+      point => point.clone()
+    );
+
+    // 辺の方向に沿って交点を並べる
+    points.sort((a, b) => {
+      const ta = a.clone()
+        .sub(entry.bevel.start)
+        .dot(entry.bevel.edgeDirection);
+
+      const tb = b.clone()
+        .sub(entry.bevel.start)
+        .dot(entry.bevel.edgeDirection);
+
+      return ta - tb;
+    });
+
+    cutSegments.set(segment.edgeId, points);
+  }
+
+  return {
+    region: new Set(region),
+    polygon: clean,
+    cutSegments
+  };
+}
+
+// -------------------------
+// Complete bevel geometry
+// -------------------------
 
 export function createBeveledTriangles(
   triangles,
@@ -570,53 +689,133 @@ export function createBeveledTriangles(
 
   if (bevels.length === 0) return null;
 
+  // 同じ平面領域をまとめる
+  const groups = new Map();
+  const bevelGroups = new Map();
+
+  for (const bevel of bevels) {
+    const sideGroups = [];
+
+    const sides = [
+      {
+        faceId: bevel.adjacentFaces[0],
+        normal: bevel.faceA.normal,
+        inward: bevel.inwardA
+      },
+      {
+        faceId: bevel.adjacentFaces[1],
+        normal: bevel.faceB.normal,
+        inward: bevel.inwardB
+      }
+    ];
+
+    for (const side of sides) {
+      const region = topology.getCoplanarFaceRegion
+        ? topology.getCoplanarFaceRegion([side.faceId])
+        : [side.faceId];
+
+      if (!region || region.length === 0) {
+        return null;
+      }
+
+      const key = getRegionKey(region);
+
+      let group = groups.get(key);
+
+      if (!group) {
+        group = {
+          key,
+          seedFaceId: side.faceId,
+          referenceNormal: side.normal.clone(),
+          entries: []
+        };
+
+        groups.set(key, group);
+      }
+
+      // 同じ領域に異なる向きの面が混ざる場合は対象外
+      if (
+        group.referenceNormal.dot(side.normal) < 0.9999
+      ) {
+        return null;
+      }
+
+      group.entries.push({
+        bevel,
+        inward: side.inward.clone()
+      });
+
+      sideGroups.push(key);
+    }
+
+    bevelGroups.set(bevel.edgeId, sideGroups);
+  }
+
   const replacedFaces = new Set();
-  const patches = [];
+  const patches = new Map();
+
+  // 各平面領域を一度だけ切り取る
+  for (const [key, group] of groups) {
+    const patch = createClippedRegionForPlanes(
+      topology,
+      group
+    );
+
+    if (!patch) return null;
+
+    for (const faceId of patch.region) {
+      if (replacedFaces.has(faceId)) {
+        return null;
+      }
+    }
+
+    for (const faceId of patch.region) {
+      replacedFaces.add(faceId);
+    }
+
+    patches.set(key, patch);
+  }
+
+  // 各辺のベベルストリップを作る
   const strips = [];
 
   for (const bevel of bevels) {
-    const patchA = createClippedRegion(
-      topology,
-      bevel.adjacentFaces[0],
-      bevel.faceA.normal,
-      bevel
-    );
+    const sideGroups = bevelGroups.get(bevel.edgeId);
 
-    const patchB = createClippedRegion(
-      topology,
-      bevel.adjacentFaces[1],
-      bevel.faceB.normal,
-      bevel
-    );
+    if (!sideGroups || sideGroups.length !== 2) {
+      return null;
+    }
+
+    const patchA = patches.get(sideGroups[0]);
+    const patchB = patches.get(sideGroups[1]);
 
     if (!patchA || !patchB) return null;
 
+    const segmentA = patchA.cutSegments.get(
+      bevel.edgeId
+    );
+
+    const segmentB = patchB.cutSegments.get(
+      bevel.edgeId
+    );
+
+    if (!segmentA || !segmentB) {
+      return null;
+    }
+
     const strip = createBevelStripTriangles(
-      patchA.cutSegment,
-      patchB.cutSegment,
+      segmentA,
+      segmentB,
       bevel.inwardA,
       bevel.inwardB
     );
 
     if (!strip) return null;
 
-    const bevelFaces = new Set([
-      ...patchA.region,
-      ...patchB.region
-    ]);
-
-    for (const faceId of bevelFaces) {
-      if (replacedFaces.has(faceId)) return null;
-    }
-
-    for (const faceId of bevelFaces) {
-      replacedFaces.add(faceId);
-    }
-
-    patches.push(patchA, patchB);
     strips.push(...strip);
   }
 
+  // 元の面のうち、切り取られていない面を残す
   const result = [];
 
   for (let i = 0; i < triangles.length; i++) {
@@ -625,10 +824,12 @@ export function createBeveledTriangles(
     }
   }
 
-  for (const patch of patches) {
+  // 切り取った平面領域を追加
+  for (const patch of patches.values()) {
     result.push(...triangulatePolygon(patch.polygon));
   }
 
+  // ベベル面を追加
   result.push(...strips);
 
   return result.length > 0 ? result : null;
