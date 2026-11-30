@@ -146,6 +146,12 @@ export function createObjectGroup(scene, objectManager) {
     return [...groups.keys()];
   }
 
+  function clear() {
+  groups.clear();
+  groupVisibility.clear();
+  groupLocks.clear();
+  }
+  
   // 表示・非表示
   function setGroupVisible(group, visible) {
     if (!groups.has(group)) return false;
@@ -206,7 +212,7 @@ export function createObjectGroup(scene, objectManager) {
     isGroup,
     getGroupObjects,
     getAllGroups,
-
+    clear,
     setGroupVisible,
     isGroupVisible,
     toggleGroupVisibility,
