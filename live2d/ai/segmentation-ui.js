@@ -1275,5 +1275,41 @@ colorToleranceSlider.addEventListener("input", () => {
   }
 });
 
+const maskAdjustmentSlider =
+  modal.querySelector("#maskAdjustmentSlider");
+
+const maskAdjustmentValue =
+  modal.querySelector("#maskAdjustmentValue");
+
+maskAdjustmentSlider.addEventListener("input", () => {
+  const value = Number(maskAdjustmentSlider.value);
+
+  maskAdjustmentValue.textContent = String(value);
+
+  if (!source || !originalColorSelection || selectionMode !== "color") {
+    return;
+  }
+
+  try {
+    const adjusted = adjustSelectionMask(
+      source.image,
+      originalColorSelection.maskCanvas,
+      value
+    );
+
+    colorSelection = {
+      ...originalColorSelection,
+      ...adjusted
+    };
+
+    drawColorSelectionOverlay(colorSelection);
+    status.textContent = "選択範囲を調整したよ";
+
+  } catch (error) {
+    console.error(error);
+    status.textContent = "選択範囲の調整に失敗したよ";
+  }
+});
+  
   console.log("AI Segmentation UI: Ready");
 }
