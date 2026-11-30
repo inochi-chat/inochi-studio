@@ -73,6 +73,36 @@ const { scene, camera, renderer } = initializeEditor(canvas);
 const objectManager = createObjectManager(scene);
 const projectSerializer = createProjectSerializer();
 
+function exportGLB() {
+  const exporter = new GLTFExporter();
+
+  exporter.parse(
+    scene,
+    result => {
+      const blob = new Blob(
+        [result],
+        { type: "model/gltf-binary" }
+      );
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+
+      link.href = url;
+      link.download = "character.glb";
+      link.click();
+
+      URL.revokeObjectURL(url);
+    },
+    error => {
+      console.error("GLB書き出し失敗:", error);
+      alert("GLBを書き出せませんでした。");
+    },
+    {
+      binary: true
+    }
+  );
+}
+
 function saveProject() {
   try {
 const data = projectSerializer.serialize(
