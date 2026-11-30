@@ -814,6 +814,21 @@ document.querySelector("#saveProject")
 document.querySelector("#exportGLBButton")
   ?.addEventListener("click", exportGLB);
 
+document.querySelector("#importGLBButton")
+  ?.addEventListener("click", () => {
+    document.querySelector("#importGLBInput")?.click();
+  });
+
+document.querySelector("#importGLBInput")
+  ?.addEventListener("change", event => {
+    const file = event.target.files?.[0];
+
+    if (file) {
+      importGLB(file);
+      event.target.value = "";
+    }
+  });
+
 document.querySelector("#loadProjectButton")
   ?.addEventListener("click", () => {
     document.querySelector("#loadProjectInput")?.click();
