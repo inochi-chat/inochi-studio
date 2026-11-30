@@ -765,6 +765,9 @@ document.querySelector("#undoButton")
 document.querySelector("#saveProject")
   ?.addEventListener("click", saveProject);
 
+document.querySelector("#exportGLBButton")
+  ?.addEventListener("click", exportGLB);
+
 document.querySelector("#loadProjectButton")
   ?.addEventListener("click", () => {
     document.querySelector("#loadProjectInput")?.click();
