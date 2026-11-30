@@ -1,6 +1,7 @@
 
 import { createSegmentationTool } from "./segmentation-tool.js";
 import { createPart } from "../parts/part-manager.js";
+import { createColorSelection } from "./color-selection.js";
 import { createSelectionTools } from "./selection-tools.js";
 import { createManualCutout } from "./manual-cutout.js";
 
@@ -25,7 +26,8 @@ export function initializeSegmentationUI(state) {
   let selectionMode = "ai";
 
   const selectionTools = createSelectionTools();
-
+  let colorSelection = null;
+  
   const MIN_ZOOM = 0.5;
   const MAX_ZOOM = 4;
   const ZOOM_STEP = 0.25;
