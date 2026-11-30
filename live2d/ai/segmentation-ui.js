@@ -92,6 +92,32 @@ export function initializeSegmentationUI(state) {
         含めたい部分をタップしてね
       </p>
 
+<div id="colorSettingsPanel" style="
+  display:none;
+  margin:10px 0;
+  padding:10px;
+  border-radius:8px;
+  background:#34364b;
+">
+  <label for="colorToleranceSlider" style="display:block;font-size:13px;">
+    色の許容範囲：<span id="colorToleranceValue">36</span>
+  </label>
+
+  <input
+    id="colorToleranceSlider"
+    type="range"
+    min="1"
+    max="100"
+    value="36"
+    style="width:100%;margin-top:8px;"
+  >
+
+  <p style="font-size:11px;color:#bfc2d8;margin:6px 0 0;">
+    小さくすると似た色だけ、大きくすると少し違う色も選択するよ。
+    変更後は画像をもう一度タップしてね。
+  </p>
+</div>
+
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button id="aiIncludeButton"
           style="padding:10px;background:#245d83;color:white;border:2px solid #65caff;border-radius:8px;">
