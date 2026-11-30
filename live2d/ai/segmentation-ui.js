@@ -1,4 +1,3 @@
-
 import { createSegmentationTool } from "./segmentation-tool.js";
 import { createPart } from "../parts/part-manager.js";
 import { createColorSelection } from "./color-selection.js";
@@ -22,12 +21,11 @@ export function initializeSegmentationUI(state) {
 
   let zoomScale = 1;
   let fitScale = 1;
-
   let selectionMode = "ai";
 
   const selectionTools = createSelectionTools();
   let colorSelection = null;
-  
+
   const MIN_ZOOM = 0.5;
   const MAX_ZOOM = 4;
   const ZOOM_STEP = 0.25;
@@ -81,6 +79,11 @@ export function initializeSegmentationUI(state) {
         <button id="polygonModeButton"
           style="padding:10px;background:#55516f;color:white;border:2px solid transparent;border-radius:8px;">
           ◇ 多角形
+        </button>
+
+        <button id="colorModeButton"
+          style="padding:10px;background:#55516f;color:white;border:2px solid transparent;border-radius:8px;">
+          🪄 自動選択
         </button>
       </div>
 
@@ -413,6 +416,33 @@ export function initializeSegmentationUI(state) {
     context.restore();
   }
 
+  function drawColorSelectionOverlay(selection) {
+    if (!source || !selection) return;
+
+    const width = source.image.naturalWidth || source.image.width;
+    const height = source.image.naturalHeight || source.image.height;
+
+    drawImage(source.image);
+
+    const tintCanvas = document.createElement("canvas");
+    tintCanvas.width = width;
+    tintCanvas.height = height;
+
+    const tintContext = tintCanvas.getContext("2d");
+    if (!tintContext) return;
+
+    tintContext.fillStyle = "#00aaff";
+    tintContext.fillRect(0, 0, width, height);
+
+    tintContext.globalCompositeOperation = "destination-in";
+    tintContext.drawImage(selection.maskCanvas, 0, 0);
+
+    context.save();
+    context.globalAlpha = 0.6;
+    context.drawImage(tintCanvas, 0, 0);
+    context.restore();
+  }
+
   function getCanvasPoint(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
 
@@ -435,7 +465,8 @@ export function initializeSegmentationUI(state) {
     const buttons = {
       ai: modal.querySelector("#aiModeButton"),
       freehand: modal.querySelector("#freehandModeButton"),
-      polygon: modal.querySelector("#polygonModeButton")
+      polygon: modal.querySelector("#polygonModeButton"),
+      color: modal.querySelector("#colorModeButton")
     };
 
     Object.entries(buttons).forEach(([key, button]) => {
@@ -450,12 +481,20 @@ export function initializeSegmentationUI(state) {
         : "#55516f";
     });
 
+    colorSelection = null;
+
     if (nextMode === "freehand") {
       selectionTools.setMode("freehand");
       status.textContent = "指でなぞって切り抜き範囲を描いてね";
+
     } else if (nextMode === "polygon") {
       selectionTools.setMode("polygon");
       status.textContent = "切り抜きたい場所を順番にタップしてね";
+
+    } else if (nextMode === "color") {
+      selectionTools.clear();
+      status.textContent = "切り抜きたい場所を1回タップしてね";
+
     } else {
       selectionTools.clear();
       status.textContent = "含めたい部分をタップしてね";
@@ -529,6 +568,7 @@ export function initializeSegmentationUI(state) {
     }
 
     selectionTools.clear();
+    colorSelection = null;
     touchStart = null;
     pinchStart = null;
 
@@ -716,6 +756,7 @@ export function initializeSegmentationUI(state) {
 
   async function handleTouchEnd(event) {
     if (!source || isProcessing || (selectionMode === "ai" && !tool)) return;
+
     event.preventDefault();
 
     if (event.touches.length < 2) {
@@ -759,6 +800,47 @@ export function initializeSegmentationUI(state) {
       selectionTools.start(point.x, point.y);
       touchStart = null;
       renderSelection();
+      return;
+    }
+
+    if (selectionMode === "color") {
+      const wasColorTap =
+        touchStart && !touchStart.moved && !pinchStart;
+
+      if (!wasColorTap) {
+        touchStart = null;
+        return;
+      }
+
+      const point = getCanvasPoint(
+        changedTouch.clientX,
+        changedTouch.clientY
+      );
+
+      touchStart = null;
+
+      try {
+        status.textContent = "色のつながりを調べているよ…";
+
+        colorSelection = createColorSelection(
+          source.image,
+          point.x,
+          point.y
+        );
+
+        drawColorSelectionOverlay(colorSelection);
+
+        status.textContent =
+          "青い部分が自動選択されたよ。よければパーツに追加してね";
+
+      } catch (error) {
+        console.error(error);
+        colorSelection = null;
+        drawImage(source.image);
+        status.textContent =
+          error.message || "自動選択できなかったよ";
+      }
+
       return;
     }
 
@@ -825,6 +907,7 @@ export function initializeSegmentationUI(state) {
 
     zoomScale = 1;
     selectionTools.clear();
+    colorSelection = null;
     selectionMode = "ai";
 
     modal.style.display = "flex";
@@ -862,6 +945,11 @@ export function initializeSegmentationUI(state) {
   modal.querySelector("#polygonModeButton").addEventListener(
     "click",
     () => updateSelectionMode("polygon")
+  );
+
+  modal.querySelector("#colorModeButton").addEventListener(
+    "click",
+    () => updateSelectionMode("color")
   );
 
   modal.querySelector("#aiIncludeButton").addEventListener("click", () => {
@@ -936,17 +1024,20 @@ export function initializeSegmentationUI(state) {
     () => {
       if (selectionMode === "ai") {
         showMaskPreview();
+
+      } else if (selectionMode === "color" && colorSelection) {
+        drawColorSelectionOverlay(colorSelection);
+
       } else {
         renderSelection();
       }
     }
   );
 
-  // AI・手動選択の両方をパーツに追加する
   modal.querySelector("#aiAcceptButton").addEventListener("click", async () => {
     if (!source || isProcessing || (selectionMode === "ai" && !tool)) return;
 
-    if (selectionMode !== "ai") {
+    if (selectionMode === "freehand" || selectionMode === "polygon") {
       if (!selectionTools.isSelectionClosed()) {
         status.textContent = "先に切り抜き範囲を閉じてね";
         return;
@@ -958,6 +1049,13 @@ export function initializeSegmentationUI(state) {
         status.textContent = "3点以上で範囲を囲んでね";
         return;
       }
+
+    } else if (selectionMode === "color") {
+      if (!colorSelection) {
+        status.textContent = "先に画像をタップして自動選択してね";
+        return;
+      }
+
     } else {
       const mask = tool.getMask();
 
@@ -995,6 +1093,10 @@ export function initializeSegmentationUI(state) {
 
       if (selectionMode === "ai") {
         cutout = await tool.preview();
+
+      } else if (selectionMode === "color") {
+        cutout = colorSelection.cutoutCanvas;
+
       } else {
         cutout = createManualCutout(
           source.image,
@@ -1043,9 +1145,17 @@ export function initializeSegmentationUI(state) {
 
         } catch (error) {
           console.error(error);
+
           status.textContent =
             "パーツは追加できたよ。AIの再準備には失敗したよ";
         }
+
+      } else if (selectionMode === "color") {
+        colorSelection = null;
+        drawImage(source.image);
+
+        status.textContent =
+          "パーツを追加したよ。次の場所もタップできるよ";
 
       } else {
         renderSelection();
@@ -1053,6 +1163,7 @@ export function initializeSegmentationUI(state) {
         status.textContent =
           "パーツを追加したよ。次の部分も囲めるよ";
       }
+
     } catch (error) {
       console.error(error);
 
