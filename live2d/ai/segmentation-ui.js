@@ -1,3 +1,4 @@
+
 import { createSegmentationTool } from "./segmentation-tool.js";
 import { createPart } from "../parts/part-manager.js";
 import { createColorSelection } from "./color-selection.js";
@@ -27,6 +28,7 @@ export function initializeSegmentationUI(state) {
 
   const selectionTools = createSelectionTools();
   const colorSettings = createColorSelectionSettings();
+
   let colorSelection = null;
   let originalColorSelection = null;
 
@@ -95,59 +97,60 @@ export function initializeSegmentationUI(state) {
         含めたい部分をタップしてね
       </p>
 
-<div id="colorSettingsPanel" style="
-  display:none;
-  margin:10px 0;
-  padding:10px;
-  border-radius:8px;
-  background:#34364b;
-">
-  <label for="colorToleranceSlider" style="display:block;font-size:13px;">
-    色の許容範囲：<span id="colorToleranceValue">36</span>
-  </label>
+      <div id="colorSettingsPanel" style="
+        display:none;
+        margin:10px 0;
+        padding:10px;
+        border-radius:8px;
+        background:#34364b;
+      ">
+        <label for="colorToleranceSlider" style="display:block;font-size:13px;">
+          色の許容範囲：
+          <span id="colorToleranceValue">36</span>
+        </label>
 
-  <input
-    id="colorToleranceSlider"
-    type="range"
-    min="1"
-    max="100"
-    value="36"
-    style="width:100%;margin-top:8px;"
-  >
+        <input
+          id="colorToleranceSlider"
+          type="range"
+          min="1"
+          max="100"
+          value="36"
+          style="width:100%;margin-top:8px;"
+        >
 
-  <p style="font-size:11px;color:#bfc2d8;margin:6px 0 0;">
-    小さくすると似た色だけ、大きくすると少し違う色も選択するよ。
-    変更後は画像をもう一度タップしてね。
-  </p>
-</div>
+        <p style="font-size:11px;color:#bfc2d8;margin:6px 0 0;">
+          小さくすると似た色だけ、大きくすると少し違う色も選択するよ。
+          変更後は画像をもう一度タップしてね。
+        </p>
+      </div>
 
-<div id="maskAdjustmentPanel" style="
-  display:none;
-  margin:10px 0;
-  padding:10px;
-  border-radius:8px;
-  background:#34364b;
-">
-  <label for="maskAdjustmentSlider" style="display:block;font-size:13px;">
-    選択範囲の広さ：
-    <span id="maskAdjustmentValue">0</span>
-  </label>
+      <div id="maskAdjustmentPanel" style="
+        display:none;
+        margin:10px 0;
+        padding:10px;
+        border-radius:8px;
+        background:#34364b;
+      ">
+        <label for="maskAdjustmentSlider" style="display:block;font-size:13px;">
+          選択範囲の広さ：
+          <span id="maskAdjustmentValue">0</span>
+        </label>
 
-  <input
-    id="maskAdjustmentSlider"
-    type="range"
-    min="-10"
-    max="10"
-    value="0"
-    step="1"
-    style="width:100%;margin-top:8px;"
-  >
+        <input
+          id="maskAdjustmentSlider"
+          type="range"
+          min="-10"
+          max="10"
+          value="0"
+          step="1"
+          style="width:100%;margin-top:8px;"
+        >
 
-  <p style="font-size:11px;color:#bfc2d8;margin:6px 0 0;">
-    マイナスで範囲を狭く、プラスで範囲を広くするよ。
-    0に戻すと元の範囲になるよ。
-  </p>
-</div>
+        <p style="font-size:11px;color:#bfc2d8;margin:6px 0 0;">
+          マイナスで範囲を狭く、プラスで範囲を広くするよ。
+          0に戻すと元の範囲になるよ。
+        </p>
+      </div>
 
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button id="aiIncludeButton"
@@ -314,8 +317,28 @@ export function initializeSegmentationUI(state) {
   const zoomLabel = modal.querySelector("#aiZoomLabel");
   const imageFrame = modal.querySelector("#aiCutImageFrame");
 
+  const colorToleranceSlider =
+    modal.querySelector("#colorToleranceSlider");
+
+  const colorToleranceValue =
+    modal.querySelector("#colorToleranceValue");
+
+  const maskAdjustmentSlider =
+    modal.querySelector("#maskAdjustmentSlider");
+
+  const maskAdjustmentValue =
+    modal.querySelector("#maskAdjustmentValue");
+
   let touchStart = null;
   let pinchStart = null;
+
+  function resetColorSelection() {
+    colorSelection = null;
+    originalColorSelection = null;
+
+    maskAdjustmentSlider.value = "0";
+    maskAdjustmentValue.textContent = "0";
+  }
 
   function applyZoom() {
     if (!source) return;
@@ -519,27 +542,27 @@ export function initializeSegmentationUI(state) {
 
   function updateSelectionMode(nextMode) {
     selectionMode = nextMode;
+    resetColorSelection();
 
-  const colorPanel = modal.querySelector("#colorSettingsPanel");
+    const colorPanel = modal.querySelector("#colorSettingsPanel");
+    const maskPanel = modal.querySelector("#maskAdjustmentPanel");
 
-if (colorPanel) {
-  colorPanel.style.setProperty(
-    "display",
-    nextMode === "color" ? "block" : "none",
-    "important"
-  );
-}
+    if (colorPanel) {
+      colorPanel.style.setProperty(
+        "display",
+        nextMode === "color" ? "block" : "none",
+        "important"
+      );
+    }
 
-const maskPanel = modal.querySelector("#maskAdjustmentPanel");
+    if (maskPanel) {
+      maskPanel.style.setProperty(
+        "display",
+        nextMode === "color" ? "block" : "none",
+        "important"
+      );
+    }
 
-if (maskPanel) {
-  maskPanel.style.setProperty(
-    "display",
-    nextMode === "color" ? "block" : "none",
-    "important"
-  );
-}
-    
     const buttons = {
       ai: modal.querySelector("#aiModeButton"),
       freehand: modal.querySelector("#freehandModeButton"),
@@ -558,8 +581,6 @@ if (maskPanel) {
         ? "#245d83"
         : "#55516f";
     });
-
-    colorSelection = null;
 
     if (nextMode === "freehand") {
       selectionTools.setMode("freehand");
@@ -646,7 +667,8 @@ if (maskPanel) {
     }
 
     selectionTools.clear();
-    colorSelection = null;
+    resetColorSelection();
+
     touchStart = null;
     pinchStart = null;
 
@@ -900,13 +922,18 @@ if (maskPanel) {
       try {
         status.textContent = "色のつながりを調べているよ…";
 
-        colorSelection = createColorSelection(
+        const selection = createColorSelection(
           source.image,
           point.x,
           point.y,
           colorSettings.getTolerance()
         );
-        originalColorSelection = colorSelection;
+
+        originalColorSelection = selection;
+        colorSelection = selection;
+
+        maskAdjustmentSlider.value = "0";
+        maskAdjustmentValue.textContent = "0";
 
         drawColorSelectionOverlay(colorSelection);
 
@@ -915,8 +942,10 @@ if (maskPanel) {
 
       } catch (error) {
         console.error(error);
-        colorSelection = null;
+
+        resetColorSelection();
         drawImage(source.image);
+
         status.textContent =
           error.message || "自動選択できなかったよ";
       }
@@ -987,7 +1016,7 @@ if (maskPanel) {
 
     zoomScale = 1;
     selectionTools.clear();
-    colorSelection = null;
+    resetColorSelection();
     selectionMode = "ai";
 
     modal.style.display = "flex";
@@ -1231,7 +1260,7 @@ if (maskPanel) {
         }
 
       } else if (selectionMode === "color") {
-        colorSelection = null;
+        resetColorSelection();
         drawImage(source.image);
 
         status.textContent =
@@ -1259,57 +1288,56 @@ if (maskPanel) {
     "click",
     closeModal
   );
-  
-const colorToleranceSlider = modal.querySelector("#colorToleranceSlider");
-const colorToleranceValue = modal.querySelector("#colorToleranceValue");
 
-colorToleranceSlider.addEventListener("input", () => {
-  const value = colorSettings.setTolerance(colorToleranceSlider.value);
-
-  colorToleranceValue.textContent = String(value);
-  colorSelection = null;
-
-  if (selectionMode === "color" && source) {
-    drawImage(source.image);
-    status.textContent = "設定を変えたよ。画像をもう一度タップしてね";
-  }
-});
-
-const maskAdjustmentSlider =
-  modal.querySelector("#maskAdjustmentSlider");
-
-const maskAdjustmentValue =
-  modal.querySelector("#maskAdjustmentValue");
-
-maskAdjustmentSlider.addEventListener("input", () => {
-  const value = Number(maskAdjustmentSlider.value);
-
-  maskAdjustmentValue.textContent = String(value);
-
-  if (!source || !originalColorSelection || selectionMode !== "color") {
-    return;
-  }
-
-  try {
-    const adjusted = adjustSelectionMask(
-      source.image,
-      originalColorSelection.maskCanvas,
-      value
+  colorToleranceSlider.addEventListener("input", () => {
+    const value = colorSettings.setTolerance(
+      colorToleranceSlider.value
     );
 
-    colorSelection = {
-      ...originalColorSelection,
-      ...adjusted
-    };
+    colorToleranceValue.textContent = String(value);
 
-    drawColorSelectionOverlay(colorSelection);
-    status.textContent = "選択範囲を調整したよ";
+    resetColorSelection();
 
-  } catch (error) {
-    console.error(error);
-    status.textContent = "選択範囲の調整に失敗したよ";
-  }
-});
-  
+    if (selectionMode === "color" && source) {
+      drawImage(source.image);
+      status.textContent =
+        "設定を変えたよ。画像をもう一度タップしてね";
+    }
+  });
+
+  maskAdjustmentSlider.addEventListener("input", () => {
+    const value = Number(maskAdjustmentSlider.value);
+
+    maskAdjustmentValue.textContent = String(value);
+
+    if (
+      !source ||
+      !originalColorSelection ||
+      selectionMode !== "color"
+    ) {
+      return;
+    }
+
+    try {
+      const adjusted = adjustSelectionMask(
+        source.image,
+        originalColorSelection.maskCanvas,
+        value
+      );
+
+      colorSelection = {
+        ...originalColorSelection,
+        ...adjusted
+      };
+
+      drawColorSelectionOverlay(colorSelection);
+      status.textContent = "選択範囲を調整したよ";
+
+    } catch (error) {
+      console.error(error);
+      status.textContent = "選択範囲の調整に失敗したよ";
+    }
+  });
+
   console.log("AI Segmentation UI: Ready");
 }
