@@ -896,6 +896,7 @@ if (colorPanel) {
           point.y,
           colorSettings.getTolerance()
         );
+        originalColorSelection = colorSelection;
 
         drawColorSelectionOverlay(colorSelection);
 
