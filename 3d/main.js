@@ -77,35 +77,51 @@ const projectSerializer = createProjectSerializer();
 function exportGLB() {
   const exporter = new GLTFExporter();
 
-  function importGLB(file) {
-  const loader = new GLTFLoader();
+  exporter.parse(
+    scene,
+    result => {
+      const blob = new Blob(
+        [result],
+        { type: "model/gltf-binary" }
+      );
 
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+
+      link.href = url;
+      link.download = "character.glb";
+      link.click();
+
+      URL.revokeObjectURL(url);
+    },
+    error => {
+      console.error("GLB書き出し失敗:", error);
+      alert("GLBを書き出せませんでした。");
+    },
+    { binary: true }
+  );
+}
+
+function importGLB(file) {
+  const loader = new GLTFLoader();
   const url = URL.createObjectURL(file);
 
   loader.load(
     url,
     gltf => {
       const model = gltf.scene;
-
       scene.add(model);
-
-      const importedObjects = [];
 
       model.traverse(object => {
         if (object.isMesh) {
-          importedObjects.push(object);
+          objectManager.register(object);
         }
-      });
-
-      importedObjects.forEach(object => {
-        objectManager.register(object);
       });
 
       refreshEditorUI();
       refreshProperties();
 
       URL.revokeObjectURL(url);
-
       alert("GLBモデルを読み込みました。");
     },
     undefined,
