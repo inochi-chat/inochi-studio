@@ -1,5 +1,6 @@
 
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import { createGeometry } from "./objects/object-factory.js";
 import { initializeEditor } from "./core/editor-init.js";
 
