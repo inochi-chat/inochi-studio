@@ -6,7 +6,7 @@ import { initializeEditorEvents } from "./event-manager.js";
 import { initializeGrid } from "../canvas/canvas-grid.js";
 import { initializeImageImportUI } from "./image-import-ui.js";
 import { initializeEditorToolbar } from "./editor-toolbar.js";
-import { initializeSegmentationUI } from "../ai/segmentation-ui.js?v=3";
+import { initializeSegmentationUI } from "../ai/segmentation-ui.js?v=4";
 import { renderCanvas } from "../canvas/canvas-renderer.js";
 
 export function initializeEditor(state) {
