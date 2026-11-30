@@ -529,6 +529,16 @@ if (colorPanel) {
     "important"
   );
 }
+
+const maskPanel = modal.querySelector("#maskAdjustmentPanel");
+
+if (maskPanel) {
+  maskPanel.style.setProperty(
+    "display",
+    nextMode === "color" ? "block" : "none",
+    "important"
+  );
+}
     
     const buttons = {
       ai: modal.querySelector("#aiModeButton"),
