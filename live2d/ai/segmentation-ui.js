@@ -28,6 +28,7 @@ export function initializeSegmentationUI(state) {
   const selectionTools = createSelectionTools();
   const colorSettings = createColorSelectionSettings();
   let colorSelection = null;
+  let originalColorSelection = null;
 
   const MIN_ZOOM = 0.5;
   const MAX_ZOOM = 4;
