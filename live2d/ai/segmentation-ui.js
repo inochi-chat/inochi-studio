@@ -1208,5 +1208,25 @@ export function initializeSegmentationUI(state) {
     closeModal
   );
 
+  modal.querySelector("#aiCancelButton").addEventListener(
+  "click",
+  closeModal
+);
+
+const colorToleranceSlider = modal.querySelector("#colorToleranceSlider");
+const colorToleranceValue = modal.querySelector("#colorToleranceValue");
+
+colorToleranceSlider.addEventListener("input", () => {
+  const value = colorSettings.setTolerance(colorToleranceSlider.value);
+
+  colorToleranceValue.textContent = String(value);
+  colorSelection = null;
+
+  if (selectionMode === "color" && source) {
+    drawImage(source.image);
+    status.textContent = "設定を変えたよ。画像をもう一度タップしてね";
+  }
+});
+
   console.log("AI Segmentation UI: Ready");
 }
