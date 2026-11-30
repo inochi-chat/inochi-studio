@@ -2,6 +2,7 @@ import { createSegmentationTool } from "./segmentation-tool.js";
 import { createPart } from "../parts/part-manager.js";
 import { createColorSelection } from "./color-selection.js";
 import { createSelectionTools } from "./selection-tools.js";
+import { createColorSelectionSettings } from "./color-selection-settings.js";
 import { createManualCutout } from "./manual-cutout.js";
 
 export function initializeSegmentationUI(state) {
