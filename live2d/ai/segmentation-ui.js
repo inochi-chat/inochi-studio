@@ -853,7 +853,8 @@ export function initializeSegmentationUI(state) {
         colorSelection = createColorSelection(
           source.image,
           point.x,
-          point.y
+          point.y,
+          colorSettings.getTolerance()
         );
 
         drawColorSelectionOverlay(colorSelection);
@@ -1207,12 +1208,7 @@ export function initializeSegmentationUI(state) {
     "click",
     closeModal
   );
-
-  modal.querySelector("#aiCancelButton").addEventListener(
-  "click",
-  closeModal
-);
-
+  
 const colorToleranceSlider = modal.querySelector("#colorToleranceSlider");
 const colorToleranceValue = modal.querySelector("#colorToleranceValue");
 
