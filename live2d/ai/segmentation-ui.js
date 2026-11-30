@@ -490,6 +490,9 @@ export function initializeSegmentationUI(state) {
   function updateSelectionMode(nextMode) {
     selectionMode = nextMode;
 
+  modal.querySelector("#colorSettingsPanel").style.display =
+    nextMode === "color" ? "block" : "none";
+    
     const buttons = {
       ai: modal.querySelector("#aiModeButton"),
       freehand: modal.querySelector("#freehandModeButton"),
