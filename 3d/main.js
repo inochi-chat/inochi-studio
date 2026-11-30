@@ -74,6 +74,10 @@ const { scene, camera, renderer } = initializeEditor(canvas);
 const objectManager = createObjectManager(scene);
 const projectSerializer = createProjectSerializer();
 
+// ========================================
+// GLB書き出し
+// ========================================
+
 function exportGLB() {
   const exporter = new GLTFExporter();
 
@@ -98,11 +102,19 @@ function exportGLB() {
       console.error("GLB書き出し失敗:", error);
       alert("GLBを書き出せませんでした。");
     },
-    { binary: true }
+    {
+      binary: true
+    }
   );
 }
 
+// ========================================
+// GLB読み込み
+// ========================================
+
 function importGLB(file) {
+  if (!file) return;
+
   const loader = new GLTFLoader();
   const url = URL.createObjectURL(file);
 
@@ -110,6 +122,7 @@ function importGLB(file) {
     url,
     gltf => {
       const model = gltf.scene;
+
       scene.add(model);
 
       model.traverse(object => {
@@ -122,40 +135,16 @@ function importGLB(file) {
       refreshProperties();
 
       URL.revokeObjectURL(url);
+
       alert("GLBモデルを読み込みました。");
     },
     undefined,
     error => {
       console.error("GLB読み込み失敗:", error);
+
       URL.revokeObjectURL(url);
+
       alert("GLBを読み込めませんでした。");
-    }
-  );
-}
-  
-  exporter.parse(
-    scene,
-    result => {
-      const blob = new Blob(
-        [result],
-        { type: "model/gltf-binary" }
-      );
-
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-
-      link.href = url;
-      link.download = "character.glb";
-      link.click();
-
-      URL.revokeObjectURL(url);
-    },
-    error => {
-      console.error("GLB書き出し失敗:", error);
-      alert("GLBを書き出せませんでした。");
-    },
-    {
-      binary: true
     }
   );
 }
