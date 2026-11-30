@@ -146,11 +146,17 @@ export function createObjectGroup(scene, objectManager) {
     return [...groups.keys()];
   }
 
-  function clear() {
+function clear() {
+  for (const group of groups.keys()) {
+    if (group.parent) {
+      group.parent.remove(group);
+    }
+  }
+
   groups.clear();
   groupVisibility.clear();
   groupLocks.clear();
-  }
+}
   
   // 表示・非表示
   function setGroupVisible(group, visible) {
