@@ -74,7 +74,12 @@ const projectSerializer = createProjectSerializer();
 
 function saveProject() {
   try {
-    const data = projectSerializer.serialize(scene, objectManager);
+const data = projectSerializer.serialize(
+  scene,
+  objectManager,
+  objectGroup,
+  objectLock
+);
 
     const blob = new Blob(
       [JSON.stringify(data, null, 2)],
@@ -103,7 +108,9 @@ async function loadProject(file) {
     projectSerializer.deserialize(
       data,
       scene,
-      objectManager
+      objectManager,
+      objectGroup,
+      objectLock
     );
 
     refreshEditorUI();
