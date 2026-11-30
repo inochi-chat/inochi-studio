@@ -77,6 +77,46 @@ const projectSerializer = createProjectSerializer();
 function exportGLB() {
   const exporter = new GLTFExporter();
 
+  function importGLB(file) {
+  const loader = new GLTFLoader();
+
+  const url = URL.createObjectURL(file);
+
+  loader.load(
+    url,
+    gltf => {
+      const model = gltf.scene;
+
+      scene.add(model);
+
+      const importedObjects = [];
+
+      model.traverse(object => {
+        if (object.isMesh) {
+          importedObjects.push(object);
+        }
+      });
+
+      importedObjects.forEach(object => {
+        objectManager.register(object);
+      });
+
+      refreshEditorUI();
+      refreshProperties();
+
+      URL.revokeObjectURL(url);
+
+      alert("GLBモデルを読み込みました。");
+    },
+    undefined,
+    error => {
+      console.error("GLB読み込み失敗:", error);
+      URL.revokeObjectURL(url);
+      alert("GLBを読み込めませんでした。");
+    }
+  );
+}
+  
   exporter.parse(
     scene,
     result => {
