@@ -6,6 +6,7 @@ import { createSelectionTools } from "./selection-tools.js";
 import { createColorSelectionSettings } from "./color-selection-settings.js";
 import { createManualCutout } from "./manual-cutout.js";
 import { adjustSelectionMask } from "./mask-adjustment.js";
+import { smoothSelectionMask } from "./mask-adjustment.js";
 
 export function initializeSegmentationUI(state) {
   const importButton = document.getElementById("importImageButton");
