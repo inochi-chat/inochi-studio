@@ -33,6 +33,10 @@ export function initializePartList(state) {
 export function renderPartList(state) {
   const container = state.partListElement;
 
+  if (!state.partCategoryFilter) {
+  state.partCategoryFilter = "すべて";
+  }
+  
   if (!container) return;
 
   container.innerHTML = "";
