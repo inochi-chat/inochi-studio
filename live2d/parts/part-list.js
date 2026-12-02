@@ -27,6 +27,8 @@ export function initializePartList(state) {
 
   renderPartList(state);
 
+  state.refreshPartList = () => renderPartList(state)
+
   console.log("Part List: Ready");
 }
 
