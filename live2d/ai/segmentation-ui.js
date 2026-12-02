@@ -153,6 +153,33 @@ export function initializeSegmentationUI(state) {
         </p>
       </div>
 
+ <div id="maskSmoothPanel" style="
+  display:none;
+  margin:10px 0;
+  padding:10px;
+  border-radius:8px;
+  background:#34364b;
+">
+  <label for="maskSmoothSlider" style="display:block;font-size:13px;">
+    ふちのぼかし：
+    <span id="maskSmoothValue">0</span>
+  </label>
+
+  <input
+    id="maskSmoothSlider"
+    type="range"
+    min="0"
+    max="8"
+    value="0"
+    step="1"
+    style="width:100%;margin-top:8px;"
+  >
+
+  <p style="font-size:11px;color:#bfc2d8;margin:6px 0 0;">
+    数字を大きくすると、切り抜きのふちがなめらかになるよ。
+  </p>
+</div>
+
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button id="aiIncludeButton"
           style="padding:10px;background:#245d83;color:white;border:2px solid #65caff;border-radius:8px;">
