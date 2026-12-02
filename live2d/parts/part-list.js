@@ -44,6 +44,15 @@ export function renderPartList(state) {
   const filterSelect = document.createElement("select");
 filterSelect.className = "part-category-filter";
 
+filterSelect.style.setProperty("display", "block", "important");
+filterSelect.style.setProperty("width", "100%", "important");
+filterSelect.style.setProperty("padding", "10px", "important");
+filterSelect.style.setProperty("margin", "8px 0", "important");
+filterSelect.style.setProperty("background", "#34364b", "important");
+filterSelect.style.setProperty("color", "white", "important");
+filterSelect.style.setProperty("border", "1px solid #777", "important");
+filterSelect.style.setProperty("border-radius", "6px", "important");
+  
 ["すべて", ...PART_CATEGORIES].forEach((category) => {
   const option = document.createElement("option");
   option.value = category;
