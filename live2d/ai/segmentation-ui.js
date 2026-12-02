@@ -1270,6 +1270,8 @@ if (smoothPanel) {
         throw new Error("パーツを作成できませんでした");
       }
 
+      state.refreshPartList?.();
+      
       createdParts.push({
         image: cutout,
         part
