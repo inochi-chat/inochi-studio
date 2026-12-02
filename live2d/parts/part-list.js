@@ -41,6 +41,25 @@ export function renderPartList(state) {
 
   container.innerHTML = "";
 
+  const filterSelect = document.createElement("select");
+filterSelect.className = "part-category-filter";
+
+["すべて", ...PART_CATEGORIES].forEach((category) => {
+  const option = document.createElement("option");
+  option.value = category;
+  option.textContent = category;
+  filterSelect.appendChild(option);
+});
+
+filterSelect.value = state.partCategoryFilter;
+
+filterSelect.addEventListener("change", () => {
+  state.partCategoryFilter = filterSelect.value;
+  renderPartList(state);
+});
+
+container.appendChild(filterSelect);
+
   if (state.parts.length === 0) {
     container.innerHTML = `
       <div class="empty-message">
