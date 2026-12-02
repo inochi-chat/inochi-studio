@@ -18,6 +18,7 @@ export function initializeEditor(state) {
   initializeCanvas(state);
   initializeImageManager(state);
   initializePartManager(state);
+  initializePartList(state);
   initializeGrid(state);
 
   state.requestRender = () => {
