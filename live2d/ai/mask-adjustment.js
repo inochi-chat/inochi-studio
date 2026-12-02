@@ -1,3 +1,4 @@
+
 export function adjustSelectionMask(image, originalMask, amount = 0) {
   if (!image || !originalMask) {
     throw new Error("画像または選択範囲がありません");
@@ -10,19 +11,7 @@ export function adjustSelectionMask(image, originalMask, amount = 0) {
     willReadFrequently: true
   });
 
-  const imageCanvas = document.createElement("canvas");
-  imageCanvas.width = width;
-  imageCanvas.height = height;
-
-  const imageContext = imageCanvas.getContext("2d");
-
-  imageContext.drawImage(image, 0, 0, width, height);
-
-  const imageData = imageContext.getImageData(
-    0, 0, width, height
-  );
-
-  let maskData = sourceContext.getImageData(
+  const maskData = sourceContext.getImageData(
     0, 0, width, height
   );
 
@@ -72,7 +61,42 @@ export function adjustSelectionMask(image, originalMask, amount = 0) {
   cutoutCanvas.height = height;
 
   const cutoutContext = cutoutCanvas.getContext("2d");
-  cutoutContext.drawImage(imageCanvas, 0, 0);
+  cutoutContext.drawImage(image, 0, 0, width, height);
+
+  cutoutContext.globalCompositeOperation = "destination-in";
+  cutoutContext.drawImage(maskCanvas, 0, 0);
+  cutoutContext.globalCompositeOperation = "source-over";
+
+  return {
+    maskCanvas,
+    cutoutCanvas
+  };
+}
+
+export function smoothSelectionMask(image, originalMask, amount = 0) {
+  if (!image || !originalMask) {
+    throw new Error("画像または選択範囲がありません");
+  }
+
+  const width = originalMask.width;
+  const height = originalMask.height;
+
+  const maskCanvas = document.createElement("canvas");
+  maskCanvas.width = width;
+  maskCanvas.height = height;
+
+  const maskContext = maskCanvas.getContext("2d");
+
+  maskContext.filter = `blur(${Math.max(0, amount)}px)`;
+  maskContext.drawImage(originalMask, 0, 0);
+  maskContext.filter = "none";
+
+  const cutoutCanvas = document.createElement("canvas");
+  cutoutCanvas.width = width;
+  cutoutCanvas.height = height;
+
+  const cutoutContext = cutoutCanvas.getContext("2d");
+  cutoutContext.drawImage(image, 0, 0, width, height);
 
   cutoutContext.globalCompositeOperation = "destination-in";
   cutoutContext.drawImage(maskCanvas, 0, 0);
