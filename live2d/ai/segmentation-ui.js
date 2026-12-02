@@ -1373,5 +1373,45 @@ export function initializeSegmentationUI(state) {
     }
   });
 
+  maskSmoothSlider.addEventListener("input", () => {
+  const value = Number(maskSmoothSlider.value);
+
+  maskSmoothValue.textContent = String(value);
+
+  if (
+    !source ||
+    !originalColorSelection ||
+    selectionMode !== "color"
+  ) {
+    return;
+  }
+
+  try {
+    const adjusted = adjustSelectionMask(
+      source.image,
+      originalColorSelection.maskCanvas,
+      Number(maskAdjustmentSlider.value)
+    );
+
+    const smoothed = smoothSelectionMask(
+      source.image,
+      adjusted.maskCanvas,
+      value
+    );
+
+    colorSelection = {
+      ...originalColorSelection,
+      ...smoothed
+    };
+
+    drawColorSelectionOverlay(colorSelection);
+    status.textContent = "ふちをなめらかにしたよ";
+
+  } catch (error) {
+    console.error(error);
+    status.textContent = "ぼかしに失敗したよ";
+  }
+});
+
   console.log("AI Segmentation UI: Ready");
 }
