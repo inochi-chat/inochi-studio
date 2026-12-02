@@ -7,6 +7,17 @@ import {
   removePart
 } from "./part-manager.js";
 
+const PART_CATEGORIES = [
+  "未分類",
+  "顔",
+  "髪",
+  "目",
+  "眉",
+  "口",
+  "体",
+  "その他"
+];
+
 export function initializePartList(state) {
   state.partListElement = document.getElementById("partsList");
 
@@ -22,9 +33,7 @@ export function initializePartList(state) {
 export function renderPartList(state) {
   const container = state.partListElement;
 
-  if (!container) {
-    return;
-  }
+  if (!container) return;
 
   container.innerHTML = "";
 
@@ -38,8 +47,11 @@ export function renderPartList(state) {
   }
 
   state.parts.forEach((part) => {
-    const item = document.createElement("div");
+    if (!part.category) {
+      part.category = "未分類";
+    }
 
+    const item = document.createElement("div");
     item.className = "part-list-item";
 
     if (part.id === state.selectedPartId) {
@@ -49,6 +61,30 @@ export function renderPartList(state) {
     const name = document.createElement("span");
     name.className = "part-name";
     name.textContent = part.name;
+
+    const categorySelect = document.createElement("select");
+    categorySelect.className = "part-category-select";
+    categorySelect.setAttribute("aria-label", `${part.name}のカテゴリ`);
+
+    PART_CATEGORIES.forEach((category) => {
+      const option = document.createElement("option");
+      option.value = category;
+      option.textContent = category;
+      categorySelect.appendChild(option);
+    });
+
+    categorySelect.value = PART_CATEGORIES.includes(part.category)
+      ? part.category
+      : "未分類";
+
+    categorySelect.addEventListener("click", (event) => {
+      event.stopPropagation();
+    });
+
+    categorySelect.addEventListener("change", (event) => {
+      event.stopPropagation();
+      part.category = categorySelect.value;
+    });
 
     const controls = document.createElement("div");
     controls.className = "part-controls";
@@ -63,15 +99,8 @@ export function renderPartList(state) {
       "lock-button"
     );
 
-    const renameButton = createButton(
-      "✎",
-      "rename-button"
-    );
-
-    const deleteButton = createButton(
-      "×",
-      "delete-button"
-    );
+    const renameButton = createButton("✎", "rename-button");
+    const deleteButton = createButton("×", "delete-button");
 
     item.addEventListener("click", () => {
       selectPart(state, part.id);
@@ -84,19 +113,14 @@ export function renderPartList(state) {
 
     visibilityButton.addEventListener("click", (event) => {
       event.stopPropagation();
-
       setPartVisibility(state, part.id, !part.visible);
-
       renderPartList(state);
-
       state.requestRender?.();
     });
 
     lockButton.addEventListener("click", (event) => {
       event.stopPropagation();
-
       setPartLocked(state, part.id, !part.locked);
-
       renderPartList(state);
     });
 
@@ -121,9 +145,7 @@ export function renderPartList(state) {
       }
 
       removePart(state, part.id);
-
       renderPartList(state);
-
       state.requestRender?.();
     });
 
@@ -134,8 +156,7 @@ export function renderPartList(state) {
       deleteButton
     );
 
-    item.append(name, controls);
-
+    item.append(name, categorySelect, controls);
     container.appendChild(item);
   });
 }
