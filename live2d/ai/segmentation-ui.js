@@ -357,6 +357,12 @@ export function initializeSegmentationUI(state) {
   const maskAdjustmentValue =
     modal.querySelector("#maskAdjustmentValue");
 
+  const maskSmoothSlider =
+  modal.querySelector("#maskSmoothSlider");
+
+  const maskSmoothValue =
+  modal.querySelector("#maskSmoothValue");
+  
   let touchStart = null;
   let pinchStart = null;
 
