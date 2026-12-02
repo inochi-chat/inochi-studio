@@ -1,6 +1,7 @@
 
 import { initializeCanvas } from "../canvas/canvas-manager.js";
 import { initializePartManager } from "../parts/part-manager.js";
+import { initializePartList } from "../parts/part-list.js";
 import { initializeImageManager } from "../assets/image-manager.js";
 import { initializeEditorEvents } from "./event-manager.js";
 import { initializeGrid } from "../canvas/canvas-grid.js";
