@@ -581,6 +581,16 @@ export function initializeSegmentationUI(state) {
     const colorPanel = modal.querySelector("#colorSettingsPanel");
     const maskPanel = modal.querySelector("#maskAdjustmentPanel");
 
+    const smoothPanel = modal.querySelector("#maskSmoothPanel");
+
+if (smoothPanel) {
+  smoothPanel.style.setProperty(
+    "display",
+    nextMode === "color" ? "block" : "none",
+    "important"
+  );
+}
+
     if (colorPanel) {
       colorPanel.style.setProperty(
         "display",
