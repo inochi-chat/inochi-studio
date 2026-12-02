@@ -1270,6 +1270,20 @@ if (smoothPanel) {
         throw new Error("パーツを作成できませんでした");
       }
 
+      const categoryMap = {
+        "右目": "目",
+        "左目": "目",
+        "右眉": "眉",
+        "左眉": "眉",
+        "口": "口",
+        "前髪": "髪",
+        "後ろ髪": "髪",
+        "顔": "顔",
+        "その他": "その他"
+      };
+
+part.category = categoryMap[presetName] || "未分類";
+
       state.refreshPartList?.();
       
       createdParts.push({
