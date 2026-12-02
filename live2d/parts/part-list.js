@@ -69,10 +69,14 @@ container.appendChild(filterSelect);
     return;
   }
 
-  state.parts.forEach((part) => {
-    if (!part.category) {
-      part.category = "未分類";
-    }
+  const filteredParts = state.parts.filter((part) => {
+  return (
+    state.partCategoryFilter === "すべて" ||
+    (part.category || "未分類") === state.partCategoryFilter
+  );
+});
+
+filteredParts.forEach((part) => {
 
     const item = document.createElement("div");
     item.className = "part-list-item";
