@@ -86,9 +86,8 @@ function drawParts(state, context) {
     const x = (part.x || 0) * scale + state.panX;
     const y = (part.y || 0) * scale + state.panY;
 
-    const width = part.image.width * scale;
-    const height = part.image.height * scale;
-
+    const width = (part.width || part.image.width) * scale;
+    const height = (part.height || part.image.height) * scale;
     context.drawImage(
       part.image,
       x,
