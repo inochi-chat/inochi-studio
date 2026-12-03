@@ -40,6 +40,16 @@ import {
   initializeTimelineInteraction
 } from "./animation/timeline-interaction.js";
 
+import {
+  initializeMeshManager
+} from "./mesh/mesh-manager.js";
+
+import {
+  initializeMeshEditor,
+  generatePartMesh,
+  enableMeshEditor
+} from "./mesh/mesh-editor.js";
+
 const state = createEditorState();
 
 window.inochiLive2D = state;
