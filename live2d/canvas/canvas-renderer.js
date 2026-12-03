@@ -24,6 +24,9 @@ export function renderCanvas(state) {
   // 画像・パーツ
   drawParts(state, context);
 
+  // メッシュ
+  drawMeshes(state, context);
+  
   // 選択中パーツ
   drawSelection(state, context);
   drawResizeHandles(state, context);
