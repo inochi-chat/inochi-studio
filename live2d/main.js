@@ -3,11 +3,20 @@ import { createEditorState } from "./core/editor-state.js";
 import { initializeEditor } from "./core/editor-init.js";
 import { renderCanvas } from "./canvas/canvas-renderer.js";
 
+import {
+  initializeParameterManager,
+  createParameter
+} from "./parameters/parameter-manager.js";
+
+import {
+  initializeParameterUI,
+  renderParameterUI
+} from "./parameters/parameter-ui.js";
+
 const state = createEditorState();
 
 window.inochiLive2D = state;
 
-// メニューの内容
 const menuItems = {
   file: [
     { label: "画像を読み込む", target: "importImageButton" },
@@ -37,7 +46,7 @@ const menuItems = {
     { label: "キーフレームを追加", target: "addKeyframeButton" }
   ],
   help: [
-    { label: "操作について", message: "各メニューからエディターの機能を呼び出せるよ！" }
+    { label: "操作について", message: "各メニューから機能を呼び出せるよ！" }
   ]
 };
 
@@ -88,7 +97,6 @@ function initializeEditorMenu() {
 
       items.forEach(item => {
         const itemButton = document.createElement("button");
-
         itemButton.textContent = item.label;
 
         Object.assign(itemButton.style, {
@@ -127,13 +135,12 @@ function initializeEditorMenu() {
 
       const rect = button.getBoundingClientRect();
 
-      dropdown.style.left = Math.min(
-        rect.left,
-        window.innerWidth - 200
+      dropdown.style.left = Math.max(
+        0,
+        Math.min(rect.left, window.innerWidth - 200)
       ) + "px";
 
       dropdown.style.top = rect.bottom + "px";
-
       dropdown.hidden = false;
     });
   });
@@ -148,6 +155,29 @@ function initializeEditorMenu() {
   });
 }
 
+function initializeParameterControls() {
+  initializeParameterManager(state);
+  initializeParameterUI(state);
+
+  const addButton = document.getElementById("addParameterButton");
+
+  if (!addButton) return;
+
+  addButton.addEventListener("click", () => {
+    createParameter(state, {
+      name: `パラメータ ${state.parameters.length + 1}`,
+      value: 0,
+      min: -1,
+      max: 1,
+      step: 0.01
+    });
+
+    renderParameterUI(state);
+
+    state.project.modified = true;
+  });
+}
+
 function startEditor() {
   initializeEditor(state);
 
@@ -157,6 +187,7 @@ function startEditor() {
 
   renderCanvas(state);
 
+  initializeParameterControls();
   initializeEditorMenu();
 
   console.log("Inochi Live2D Studio 起動完了");
