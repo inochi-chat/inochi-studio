@@ -324,7 +324,8 @@ function initializePanelResizer() {
 
 function startEditor() {
   initializeEditor(state);
-
+  initializePanelResizer();
+  
   state.requestRender = () => {
     renderCanvas(state);
     state.requestTimelineRender?.();
