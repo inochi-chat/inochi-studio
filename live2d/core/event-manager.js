@@ -127,6 +127,8 @@ if (state.meshEditor?.enabled && state.activeTool === "mesh") {
         interaction.dragging = true;
         interaction.draggingPart = false;
         interaction.resizingPart = false;
+        interaction.lastX = event.clientX;
+        interaction.lastY = event.clientY;
         renderCanvas(state);
         return;
       }
