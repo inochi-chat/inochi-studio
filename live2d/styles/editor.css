@@ -381,10 +381,6 @@
     grid-template-columns: 170px minmax(250px, 1fr);
   }
 
-  .right-panel {
-    display: none;
-  }
-
   .editor-header {
     padding: 0 10px;
   }
