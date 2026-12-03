@@ -539,3 +539,34 @@
     height: 107px;
   }
 }
+
+/* タイムライン開閉 */
+
+.timeline-panel {
+  transition: height 0.2s ease;
+}
+
+.timeline-panel.collapsed {
+  height: 42px !important;
+  overflow: hidden;
+}
+
+.timeline-panel.collapsed .timeline-content {
+  display: none;
+}
+
+.timeline-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#timelineToggleButton {
+  padding: 5px 9px;
+  border: 1px solid #65519b;
+  border-radius: 6px;
+  background: #393052;
+  color: #eeeaff;
+  font-size: 11px;
+  cursor: pointer;
+}
