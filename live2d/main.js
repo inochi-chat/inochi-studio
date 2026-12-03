@@ -332,6 +332,41 @@ function initializePanelResizer() {
   });
 }
 
+function initializeMeshControls() {
+  const meshButton = document.querySelector(
+    '.tool-button[data-tool="mesh"]'
+  );
+
+  if (!meshButton) return;
+
+  meshButton.addEventListener("click", () => {
+    const part = state.parts.find(
+      item => item.id === state.selectedPartId
+    );
+
+    if (!part || !part.image) {
+      alert("先にメッシュを作りたいパーツを選択してね！");
+      return;
+    }
+
+    let mesh = state.meshes.find(
+      item => item.partId === part.id
+    );
+
+    if (!mesh) {
+      mesh = generatePartMesh(state, part.id, {
+        columns: 4,
+        rows: 4
+      });
+    }
+
+    enableMeshEditor(state, mesh.id);
+
+    state.activeTool = "mesh";
+    state.requestRender?.();
+  });
+}
+
 function startEditor() {
   initializeEditor(state);
 
