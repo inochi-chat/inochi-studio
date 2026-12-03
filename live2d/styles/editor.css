@@ -398,6 +398,37 @@
   .editor-header {
     height: 52px;
     gap: 5px;
+      /* パネル高さ調整用の仕切り */
+  .editor-layout {
+    grid-template-rows: minmax(160px, 1fr) 14px minmax(120px, 1fr);
+    height: calc(100dvh - 52px - 36px - 150px);
+    min-height: 320px;
+  }
+
+  .panel-resize-handle {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 14px;
+    background: #252633;
+    border-top: 1px solid #393a49;
+    border-bottom: 1px solid #393a49;
+    touch-action: none;
+    cursor: row-resize;
+  }
+
+  .panel-resize-handle span {
+    width: 42px;
+    height: 4px;
+    border-radius: 4px;
+    background: #a58be8;
+  }
+
+  .right-panel {
+    max-height: none;
+    min-height: 0;
+  }
   }
 
   .header-left {
