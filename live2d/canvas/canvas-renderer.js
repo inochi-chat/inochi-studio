@@ -128,3 +128,49 @@ function drawSelection(state, context) {
 
   context.restore();
 }
+
+function drawResizeHandles(state, context) {
+  const part = state.parts.find(
+    item => item.id === state.selectedPartId
+  );
+
+  if (!part || !part.image) {
+    return;
+  }
+
+  const scale = state.zoom || 1;
+
+  const x = (part.x || 0) * scale + state.panX;
+  const y = (part.y || 0) * scale + state.panY;
+  const width = part.image.width * scale;
+  const height = part.image.height * scale;
+
+  const handleSize = 12;
+
+  const points = [
+    [x, y],
+    [x + width, y],
+    [x, y + height],
+    [x + width, y + height]
+  ];
+
+  context.save();
+
+  context.fillStyle = "#ffffff";
+  context.strokeStyle = "#8b5cf6";
+  context.lineWidth = 2;
+
+  for (const [px, py] of points) {
+    context.beginPath();
+    context.rect(
+      px - handleSize / 2,
+      py - handleSize / 2,
+      handleSize,
+      handleSize
+    );
+    context.fill();
+    context.stroke();
+  }
+
+  context.restore();
+}
