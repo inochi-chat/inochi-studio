@@ -26,6 +26,7 @@ export function renderCanvas(state) {
 
   // 選択中パーツ
   drawSelection(state, context);
+  drawResizeHandles(state, context);
 }
 
 function drawBackground(context, width, height) {
