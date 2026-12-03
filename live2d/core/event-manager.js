@@ -10,27 +10,86 @@ export function initializeEditorEvents(state) {
     return;
   }
 
-  state.canvasInteraction = {
+  const interaction = {
     pointerId: null,
     dragging: false,
     draggingPart: false,
     resizingPart: false,
     resizeAnchorX: 0,
     resizeAnchorY: 0,
+    resizeCorner: -1,
     lastX: 0,
-    lastY: 0
+    lastY: 0,
+    pointers: new Map(),
+    pinching: false,
+    pinchStartDistance: 0,
+    pinchStartZoom: 1,
+    pinchAnchorX: 0,
+    pinchAnchorY: 0
   };
 
+  state.canvasInteraction = interaction;
+
   canvas.style.touchAction = "none";
+
+  function getDistance(a, b) {
+    const dx = a.x - b.x;
+    const dy = a.y - b.y;
+    return Math.hypot(dx, dy);
+  }
+
+  function getMidpoint(a, b) {
+    return {
+      x: (a.x + b.x) / 2,
+      y: (a.y + b.y) / 2
+    };
+  }
 
   canvas.addEventListener("pointerdown", event => {
     if (event.button !== 0) return;
 
-    const interaction = state.canvasInteraction;
     const rect = canvas.getBoundingClientRect();
 
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
+    const point = {
+      x: event.clientX - rect.left,
+      y: event.clientY - rect.top
+    };
+
+    interaction.pointers.set(event.pointerId, point);
+
+    canvas.setPointerCapture(event.pointerId);
+
+    // 2本指になったらピンチ操作を開始
+    if (interaction.pointers.size === 2) {
+      const points = [...interaction.pointers.values()];
+      const midpoint = getMidpoint(points[0], points[1]);
+
+      const distance = getDistance(points[0], points[1]);
+
+      interaction.pinching = true;
+      interaction.dragging = false;
+      interaction.draggingPart = false;
+      interaction.resizingPart = false;
+      interaction.pointerId = null;
+
+      interaction.pinchStartDistance = Math.max(distance, 1);
+      interaction.pinchStartZoom = state.zoom || 1;
+
+      // ピンチ開始位置のモデル上の座標を保存
+      interaction.pinchAnchorX =
+        (midpoint.x - state.panX) / interaction.pinchStartZoom;
+
+      interaction.pinchAnchorY =
+        (midpoint.y - state.panY) / interaction.pinchStartZoom;
+
+      return;
+    }
+
+    // ピンチ中は1本指操作を開始しない
+    if (interaction.pointers.size > 1) return;
+
+    const x = point.x;
+    const y = point.y;
     const zoom = state.zoom || 1;
 
     const selectedPart = state.parts.find(
@@ -43,8 +102,12 @@ export function initializeEditorEvents(state) {
     if (selectedPart && selectedPart.visible && selectedPart.image) {
       const partX = (selectedPart.x || 0) * zoom + state.panX;
       const partY = (selectedPart.y || 0) * zoom + state.panY;
-      const width = (selectedPart.width || selectedPart.image.width) * zoom;
-      const height = (selectedPart.height || selectedPart.image.height) * zoom;
+
+      const width =
+        (selectedPart.width || selectedPart.image.width) * zoom;
+
+      const height =
+        (selectedPart.height || selectedPart.image.height) * zoom;
 
       const corners = [
         [partX, partY],
@@ -65,35 +128,38 @@ export function initializeEditorEvents(state) {
         }
       }
 
-      // 四隅のハンドルをつかんだ場合
+      // サイズ変更
       if (resizeCorner !== -1 && !selectedPart.locked) {
         interaction.pointerId = event.pointerId;
         interaction.dragging = true;
         interaction.draggingPart = true;
         interaction.resizingPart = true;
 
-        const partWidth = selectedPart.width || selectedPart.image.width;
-        const partHeight = selectedPart.height || selectedPart.image.height;
+        const partWidth =
+          selectedPart.width || selectedPart.image.width;
 
-        // ドラッグする角の反対側を固定する
+        const partHeight =
+          selectedPart.height || selectedPart.image.height;
+
         interaction.resizeAnchorX =
-          selectedPart.x + (resizeCorner % 2 === 0 ? partWidth : 0);
+          selectedPart.x +
+          (resizeCorner % 2 === 0 ? partWidth : 0);
 
         interaction.resizeAnchorY =
-          selectedPart.y + (resizeCorner < 2 ? partHeight : 0);
+          selectedPart.y +
+          (resizeCorner < 2 ? partHeight : 0);
 
         interaction.resizeCorner = resizeCorner;
         interaction.lastX = event.clientX;
         interaction.lastY = event.clientY;
 
-        canvas.setPointerCapture(event.pointerId);
         return;
       }
     }
 
     let hitPart = null;
 
-    // 手前にあるパーツから順番に調べる
+    // 手前のパーツから調べる
     for (let i = state.parts.length - 1; i >= 0; i--) {
       const part = state.parts[i];
 
@@ -101,8 +167,12 @@ export function initializeEditorEvents(state) {
 
       const partX = (part.x || 0) * zoom + state.panX;
       const partY = (part.y || 0) * zoom + state.panY;
-      const width = (part.width || part.image.width) * zoom;
-      const height = (part.height || part.image.height) * zoom;
+
+      const width =
+        (part.width || part.image.width) * zoom;
+
+      const height =
+        (part.height || part.image.height) * zoom;
 
       if (
         x >= partX &&
@@ -132,16 +202,52 @@ export function initializeEditorEvents(state) {
         state.onPartSelected(hitPart);
       }
     } else {
+      // 空白部分はモデルビューを移動
       interaction.draggingPart = false;
       interaction.dragging = true;
     }
 
-    canvas.setPointerCapture(event.pointerId);
     renderCanvas(state);
   });
 
   canvas.addEventListener("pointermove", event => {
-    const interaction = state.canvasInteraction;
+    const rect = canvas.getBoundingClientRect();
+
+    // ピンチ中
+    if (interaction.pinching) {
+      if (!interaction.pointers.has(event.pointerId)) return;
+
+      interaction.pointers.set(event.pointerId, {
+        x: event.clientX - rect.left,
+        y: event.clientY - rect.top
+      });
+
+      if (interaction.pointers.size < 2) return;
+
+      const points = [...interaction.pointers.values()];
+      const midpoint = getMidpoint(points[0], points[1]);
+      const distance = getDistance(points[0], points[1]);
+
+      const ratio =
+        distance / interaction.pinchStartDistance;
+
+      const newZoom = Math.min(
+        8,
+        Math.max(0.1, interaction.pinchStartZoom * ratio)
+      );
+
+      state.zoom = newZoom;
+
+      // ピンチの中心を基準に表示位置を調整
+      state.panX =
+        midpoint.x - interaction.pinchAnchorX * newZoom;
+
+      state.panY =
+        midpoint.y - interaction.pinchAnchorY * newZoom;
+
+      renderCanvas(state);
+      return;
+    }
 
     if (interaction.pointerId !== event.pointerId) return;
     if (!interaction.dragging) return;
@@ -159,7 +265,6 @@ export function initializeEditorEvents(state) {
 
       if (!part || part.locked || !part.image) return;
 
-      const rect = canvas.getBoundingClientRect();
       const zoom = state.zoom || 1;
 
       const pointerX =
@@ -198,7 +303,19 @@ export function initializeEditorEvents(state) {
   });
 
   function stopDragging(event) {
-    const interaction = state.canvasInteraction;
+    interaction.pointers.delete(event.pointerId);
+
+    if (interaction.pinching) {
+      if (interaction.pointers.size < 2) {
+        interaction.pinching = false;
+        interaction.pointerId = null;
+        interaction.dragging = false;
+        interaction.draggingPart = false;
+        interaction.resizingPart = false;
+      }
+
+      return;
+    }
 
     if (interaction.pointerId !== event.pointerId) return;
 
