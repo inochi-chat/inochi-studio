@@ -13,6 +13,21 @@ import {
   renderParameterUI
 } from "./parameters/parameter-ui.js";
 
+import {
+  initializeAnimationManager,
+  createAnimation
+} from "./animation/animation-manager.js";
+
+import {
+  initializePlayback,
+  playAnimation,
+  stopAnimation
+} from "./animation/animation-playback.js";
+
+import {
+  recordSelectedPart
+} from "./animation/animation-recorder.js";
+
 const state = createEditorState();
 
 window.inochiLive2D = state;
@@ -173,8 +188,42 @@ function initializeParameterControls() {
     });
 
     renderParameterUI(state);
-
     state.project.modified = true;
+  });
+}
+
+function initializeAnimationControls() {
+  initializeAnimationManager(state);
+
+  createAnimation(state, {
+    name: "新しいアニメーション",
+    duration: 5,
+    frameRate: 30
+  });
+
+  initializePlayback(state);
+
+  const playButton = document.getElementById("playButton");
+  const stopButton = document.getElementById("stopButton");
+  const keyframeButton = document.getElementById("addKeyframeButton");
+
+  playButton?.addEventListener("click", () => {
+    playAnimation(state);
+  });
+
+  stopButton?.addEventListener("click", () => {
+    stopAnimation(state);
+  });
+
+  keyframeButton?.addEventListener("click", () => {
+    const recorded = recordSelectedPart(state);
+
+    if (recorded.length === 0) {
+      alert("先にパーツを選択してね！");
+      return;
+    }
+
+    console.log("キーフレームを記録したよ！", recorded);
   });
 }
 
@@ -188,6 +237,7 @@ function startEditor() {
   renderCanvas(state);
 
   initializeParameterControls();
+  initializeAnimationControls();
   initializeEditorMenu();
 
   console.log("Inochi Live2D Studio 起動完了");
