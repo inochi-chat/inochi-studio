@@ -28,6 +28,18 @@ import {
   recordSelectedPart
 } from "./animation/animation-recorder.js";
 
+import {
+  initializeTimeline
+} from "./animation/timeline-manager.js";
+
+import {
+  renderTimeline
+} from "./animation/timeline-renderer.js";
+
+import {
+  initializeTimelineInteraction
+} from "./animation/timeline-interaction.js";
+
 const state = createEditorState();
 
 window.inochiLive2D = state;
@@ -192,6 +204,36 @@ function initializeParameterControls() {
   });
 }
 
+function initializeTimelineUI() {
+  const timelineCanvas = document.getElementById("timelineCanvas");
+
+  if (!timelineCanvas) {
+    console.warn("タイムラインキャンバスが見つかりません");
+    return;
+  }
+
+  Object.assign(timelineCanvas.style, {
+    display: "block",
+    width: "100%",
+    height: "100%",
+    touchAction: "pan-y"
+  });
+
+  initializeTimeline(state);
+
+  state.requestTimelineRender = () => {
+    renderTimeline(state, timelineCanvas);
+  };
+
+  initializeTimelineInteraction(state, timelineCanvas);
+
+  state.requestTimelineRender();
+
+  window.addEventListener("resize", () => {
+    state.requestTimelineRender?.();
+  });
+}
+
 function initializeAnimationControls() {
   initializeAnimationManager(state);
 
@@ -213,6 +255,7 @@ function initializeAnimationControls() {
 
   stopButton?.addEventListener("click", () => {
     stopAnimation(state);
+    state.requestTimelineRender?.();
   });
 
   keyframeButton?.addEventListener("click", () => {
@@ -223,6 +266,8 @@ function initializeAnimationControls() {
       return;
     }
 
+    state.requestTimelineRender?.();
+
     console.log("キーフレームを記録したよ！", recorded);
   });
 }
@@ -232,12 +277,14 @@ function startEditor() {
 
   state.requestRender = () => {
     renderCanvas(state);
+    state.requestTimelineRender?.();
   };
 
   renderCanvas(state);
 
   initializeParameterControls();
   initializeAnimationControls();
+  initializeTimelineUI();
   initializeEditorMenu();
 
   console.log("Inochi Live2D Studio 起動完了");
