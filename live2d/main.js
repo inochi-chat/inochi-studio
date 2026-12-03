@@ -272,6 +272,56 @@ function initializeAnimationControls() {
   });
 }
 
+function initializePanelResizer() {
+  const layout = document.querySelector(".editor-layout");
+  const handle = document.getElementById("panelResizeHandle");
+  const canvasArea = document.querySelector(".canvas-area");
+
+  if (!layout || !handle || !canvasArea) return;
+
+  let startY = 0;
+  let startHeight = 0;
+
+  handle.addEventListener("pointerdown", event => {
+    if (window.innerWidth > 600) return;
+
+    startY = event.clientY;
+    startHeight = canvasArea.getBoundingClientRect().height;
+
+    handle.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+
+  handle.addEventListener("pointermove", event => {
+    if (!handle.hasPointerCapture(event.pointerId)) return;
+
+    const delta = event.clientY - startY;
+    const availableHeight = layout.clientHeight - handle.offsetHeight;
+    const minTop = 160;
+    const minBottom = 120;
+
+    const newHeight = Math.max(
+      minTop,
+      Math.min(startHeight + delta, availableHeight - minBottom)
+    );
+
+    layout.style.gridTemplateRows =
+      `${newHeight}px ${handle.offsetHeight}px minmax(120px, 1fr)`;
+  });
+
+  handle.addEventListener("pointerup", event => {
+    if (handle.hasPointerCapture(event.pointerId)) {
+      handle.releasePointerCapture(event.pointerId);
+    }
+  });
+
+  handle.addEventListener("pointercancel", event => {
+    if (handle.hasPointerCapture(event.pointerId)) {
+      handle.releasePointerCapture(event.pointerId);
+    }
+  });
+}
+
 function startEditor() {
   initializeEditor(state);
 
