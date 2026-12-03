@@ -80,9 +80,7 @@ function drawParts(state, context) {
   context.save();
 
   for (const part of state.parts) {
-    if (!part.visible || !part.image) {
-      continue;
-    }
+    if (!part.visible || !part.image) continue;
 
     const scale = state.zoom || 1;
 
@@ -91,13 +89,99 @@ function drawParts(state, context) {
 
     const width = (part.width || part.image.width) * scale;
     const height = (part.height || part.image.height) * scale;
-    context.drawImage(
-      part.image,
-      x,
-      y,
-      width,
-      height
+
+    const mesh = state.meshes?.find(
+      item => item.partId === part.id
     );
+
+    // メッシュがない場合は通常描画
+    if (!mesh || !mesh.vertices?.length || !mesh.triangles?.length) {
+      context.drawImage(
+        part.image,
+        x,
+        y,
+        width,
+        height
+      );
+      continue;
+    }
+
+    // メッシュの三角形ごとに画像を描画
+    for (const triangle of mesh.triangles) {
+      const [ia, ib, ic] = triangle.vertices;
+
+      const a = mesh.vertices[ia];
+      const b = mesh.vertices[ib];
+      const c = mesh.vertices[ic];
+
+      if (!a || !b || !c) continue;
+
+      const sourceWidth = part.image.naturalWidth || part.image.width;
+      const sourceHeight = part.image.naturalHeight || part.image.height;
+
+      const ax = a.x * scale + x;
+      const ay = a.y * scale + y;
+
+      const bx = b.x * scale + x;
+      const by = b.y * scale + y;
+
+      const cx = c.x * scale + x;
+      const cy = c.y * scale + y;
+
+      const sx = a.u * sourceWidth;
+      const sy = a.v * sourceHeight;
+
+      const sbx = b.u * sourceWidth;
+      const sby = b.v * sourceHeight;
+
+      const scx = c.u * sourceWidth;
+      const scy = c.v * sourceHeight;
+
+      const denominator =
+        sx * (sby - scy) +
+        sbx * (scy - sy) +
+        scx * (sy - sby);
+
+      if (Math.abs(denominator) < 0.0001) continue;
+
+      const A =
+        (ax * (sby - scy) +
+          bx * (scy - sy) +
+          cx * (sy - sby)) / denominator;
+
+      const C =
+        (ay * (sby - scy) +
+          by * (scy - sy) +
+          cy * (sy - sby)) / denominator;
+
+      const B =
+        (ax * (scy - sy) +
+          bx * (sy - sby) +
+          cx * (sby - scy)) / denominator;
+
+      const D =
+        (ay * (scy - sy) +
+          by * (sy - sby) +
+          cy * (sby - scy)) / denominator;
+
+      const E = ax - A * sx - B * sy;
+      const F = ay - C * sx - D * sy;
+
+      context.save();
+
+      context.beginPath();
+      context.moveTo(ax, ay);
+      context.lineTo(bx, by);
+      context.lineTo(cx, cy);
+      context.closePath();
+      context.clip();
+
+      context.transform(A, C, B, D, E, F);
+
+      context.drawImage(part.image, 0, 0);
+
+      context.restore();
+    }
   }
 
   context.restore();
