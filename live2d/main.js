@@ -334,6 +334,9 @@ function initializePanelResizer() {
 
 function startEditor() {
   initializeEditor(state);
+
+  initializeMeshManager(state);
+  initializeMeshEditor(state);
   initializePanelResizer();
   initializeTimelineToggle();
   
