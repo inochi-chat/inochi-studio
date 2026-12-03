@@ -103,6 +103,76 @@ function drawParts(state, context) {
   context.restore();
 }
 
+function drawMeshes(state, context) {
+  if (!state.meshes) return;
+
+  const scale = state.zoom || 1;
+
+  context.save();
+
+  for (const mesh of state.meshes) {
+    if (mesh.visible === false) continue;
+
+    const part = state.parts.find(
+      item => item.id === mesh.partId
+    );
+
+    if (!part || !part.visible || !part.image) continue;
+
+    const vertices = mesh.vertices || [];
+    const triangles = mesh.triangles || [];
+
+    // 三角形の線を描画
+    context.strokeStyle = "#44e5ff";
+    context.lineWidth = 1.5;
+    context.beginPath();
+
+    for (const triangle of triangles) {
+      const indices = triangle.vertices;
+
+      if (!indices || indices.length !== 3) continue;
+
+      const a = vertices[indices[0]];
+      const b = vertices[indices[1]];
+      const c = vertices[indices[2]];
+
+      if (!a || !b || !c) continue;
+
+      const ax = (part.x + a.x) * scale + state.panX;
+      const ay = (part.y + a.y) * scale + state.panY;
+
+      const bx = (part.x + b.x) * scale + state.panX;
+      const by = (part.y + b.y) * scale + state.panY;
+
+      const cx = (part.x + c.x) * scale + state.panX;
+      const cy = (part.y + c.y) * scale + state.panY;
+
+      context.moveTo(ax, ay);
+      context.lineTo(bx, by);
+      context.lineTo(cx, cy);
+      context.closePath();
+    }
+
+    context.stroke();
+
+    // 頂点を描画
+    for (const vertex of vertices) {
+      const x = (part.x + vertex.x) * scale + state.panX;
+      const y = (part.y + vertex.y) * scale + state.panY;
+
+      context.beginPath();
+      context.arc(x, y, 3.5, 0, Math.PI * 2);
+      context.fillStyle = "#ffffff";
+      context.fill();
+      context.strokeStyle = "#8b5cf6";
+      context.lineWidth = 1.5;
+      context.stroke();
+    }
+  }
+
+  context.restore();
+}
+
 function drawSelection(state, context) {
   const part = state.parts.find(
     item => item.id === state.selectedPartId
