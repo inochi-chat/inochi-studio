@@ -98,6 +98,42 @@ export function initializeEditorEvents(state) {
     const y = point.y;
     const zoom = state.zoom || 1;
 
+    // メッシュ編集モードなら頂点を選択
+if (state.meshEditor?.enabled && state.activeTool === "mesh") {
+  const mesh = state.meshes.find(
+    item => item.id === state.meshManager.selectedMeshId
+  );
+
+  if (mesh) {
+    const part = state.parts.find(
+      item => item.id === mesh.partId
+    );
+
+    if (part) {
+      const localX = (x - state.panX) / zoom - part.x;
+      const localY = (y - state.panY) / zoom - part.y;
+
+      const found = findVertexAt(
+        state,
+        localX,
+        localY,
+        20 / zoom
+      );
+
+      if (found) {
+        selectVertex(state, found.index);
+        state.meshEditor.dragging = true;
+        interaction.pointerId = event.pointerId;
+        interaction.dragging = true;
+        interaction.draggingPart = false;
+        interaction.resizingPart = false;
+        renderCanvas(state);
+        return;
+      }
+    }
+  }
+}
+
     const selectedPart = state.parts.find(
       item => item.id === state.selectedPartId
     );
