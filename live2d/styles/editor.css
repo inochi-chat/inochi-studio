@@ -432,7 +432,18 @@
 
   .editor-layout {
     grid-template-columns: 105px minmax(0, 1fr);
-    height: calc(100vh - 52px - 36px - 150px);
+    grid-template-rows: minmax(300px, 1fr) auto;
+    height: auto;
+    min-height: 0;
+  }
+
+  .right-panel {
+    display: block;
+    grid-column: 1 / -1;
+    max-height: 300px;
+    overflow-y: auto;
+    border-left: none;
+    border-top: 1px solid #30313e;
   }
 
   .panel-section {
