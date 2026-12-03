@@ -14,6 +14,9 @@ export function initializeEditorEvents(state) {
     pointerId: null,
     dragging: false,
     draggingPart: false,
+    resizingPart: false,
+    resizeAnchorX: 0,
+    resizeAnchorY: 0,
     lastX: 0,
     lastY: 0
   };
@@ -30,6 +33,64 @@ export function initializeEditorEvents(state) {
     const y = event.clientY - rect.top;
     const zoom = state.zoom || 1;
 
+    const selectedPart = state.parts.find(
+      item => item.id === state.selectedPartId
+    );
+
+    let resizeCorner = -1;
+
+    // 選択中パーツの四隅を確認
+    if (selectedPart && selectedPart.visible && selectedPart.image) {
+      const partX = (selectedPart.x || 0) * zoom + state.panX;
+      const partY = (selectedPart.y || 0) * zoom + state.panY;
+      const width = (selectedPart.width || selectedPart.image.width) * zoom;
+      const height = (selectedPart.height || selectedPart.image.height) * zoom;
+
+      const corners = [
+        [partX, partY],
+        [partX + width, partY],
+        [partX, partY + height],
+        [partX + width, partY + height]
+      ];
+
+      for (let i = 0; i < corners.length; i++) {
+        const [cx, cy] = corners[i];
+
+        if (
+          Math.abs(x - cx) <= 18 &&
+          Math.abs(y - cy) <= 18
+        ) {
+          resizeCorner = i;
+          break;
+        }
+      }
+
+      // 四隅のハンドルをつかんだ場合
+      if (resizeCorner !== -1 && !selectedPart.locked) {
+        interaction.pointerId = event.pointerId;
+        interaction.dragging = true;
+        interaction.draggingPart = true;
+        interaction.resizingPart = true;
+
+        const partWidth = selectedPart.width || selectedPart.image.width;
+        const partHeight = selectedPart.height || selectedPart.image.height;
+
+        // ドラッグする角の反対側を固定する
+        interaction.resizeAnchorX =
+          selectedPart.x + (resizeCorner % 2 === 0 ? partWidth : 0);
+
+        interaction.resizeAnchorY =
+          selectedPart.y + (resizeCorner < 2 ? partHeight : 0);
+
+        interaction.resizeCorner = resizeCorner;
+        interaction.lastX = event.clientX;
+        interaction.lastY = event.clientY;
+
+        canvas.setPointerCapture(event.pointerId);
+        return;
+      }
+    }
+
     let hitPart = null;
 
     // 手前にあるパーツから順番に調べる
@@ -40,8 +101,8 @@ export function initializeEditorEvents(state) {
 
       const partX = (part.x || 0) * zoom + state.panX;
       const partY = (part.y || 0) * zoom + state.panY;
-      const width = part.image.width * zoom;
-      const height = part.image.height * zoom;
+      const width = (part.width || part.image.width) * zoom;
+      const height = (part.height || part.image.height) * zoom;
 
       if (
         x >= partX &&
@@ -57,9 +118,11 @@ export function initializeEditorEvents(state) {
     interaction.pointerId = event.pointerId;
     interaction.lastX = event.clientX;
     interaction.lastY = event.clientY;
+    interaction.resizingPart = false;
 
     if (hitPart) {
       selectPart(state, hitPart.id);
+
       interaction.draggingPart = true;
       interaction.dragging = !hitPart.locked;
 
@@ -89,7 +152,32 @@ export function initializeEditorEvents(state) {
     interaction.lastX = event.clientX;
     interaction.lastY = event.clientY;
 
-    if (interaction.draggingPart) {
+    if (interaction.resizingPart) {
+      const part = state.parts.find(
+        item => item.id === state.selectedPartId
+      );
+
+      if (!part || part.locked || !part.image) return;
+
+      const rect = canvas.getBoundingClientRect();
+      const zoom = state.zoom || 1;
+
+      const pointerX =
+        (event.clientX - rect.left - state.panX) / zoom;
+
+      const pointerY =
+        (event.clientY - rect.top - state.panY) / zoom;
+
+      const anchorX = interaction.resizeAnchorX;
+      const anchorY = interaction.resizeAnchorY;
+
+      part.x = Math.min(pointerX, anchorX);
+      part.y = Math.min(pointerY, anchorY);
+
+      part.width = Math.max(10, Math.abs(pointerX - anchorX));
+      part.height = Math.max(10, Math.abs(pointerY - anchorY));
+
+    } else if (interaction.draggingPart) {
       const part = state.parts.find(
         item => item.id === state.selectedPartId
       );
@@ -116,6 +204,7 @@ export function initializeEditorEvents(state) {
 
     interaction.dragging = false;
     interaction.draggingPart = false;
+    interaction.resizingPart = false;
     interaction.pointerId = null;
   }
 
