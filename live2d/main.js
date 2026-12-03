@@ -325,6 +325,7 @@ function initializePanelResizer() {
 function startEditor() {
   initializeEditor(state);
   initializePanelResizer();
+  initializeTimelineToggle();
   
   state.requestRender = () => {
     renderCanvas(state);
@@ -339,6 +340,31 @@ function startEditor() {
   initializeEditorMenu();
 
   console.log("Inochi Live2D Studio 起動完了");
+}
+
+function initializeTimelineToggle() {
+  const timeline = document.querySelector(".timeline-panel");
+  const layout = document.querySelector(".editor-layout");
+  const button = document.getElementById("timelineToggleButton");
+
+  if (!timeline || !layout || !button) return;
+
+  button.addEventListener("click", () => {
+    const isCollapsed = timeline.classList.toggle("collapsed");
+
+    if (isCollapsed) {
+      const headerHeight = window.innerWidth <= 600 ? 52 : 58;
+
+      layout.style.height =
+        `calc(100dvh - ${headerHeight}px - 36px - 42px)`;
+
+      button.textContent = "▼ 開く";
+    } else {
+      layout.style.height = "";
+
+      button.textContent = "▲ 閉じる";
+    }
+  });
 }
 
 if (document.readyState === "loading") {
