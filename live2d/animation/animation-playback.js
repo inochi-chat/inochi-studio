@@ -3,6 +3,11 @@ import { getSelectedAnimation } from "./animation-manager.js";
 import { calculateTrackValue } from "./animation-interpolation.js";
 import { setParameterValue } from "../parameters/parameter-manager.js";
 
+const PART_PROPERTIES = [
+  "x", "y", "width", "height",
+  "rotation", "scaleX", "scaleY", "opacity"
+];
+
 export function initializePlayback(state) {
   state.playbackController = {
     playing: false,
@@ -20,7 +25,6 @@ export function playAnimation(state) {
   const animation = getSelectedAnimation(state);
 
   if (!controller || !animation) return false;
-
   if (controller.playing) return true;
 
   controller.playing = true;
@@ -53,7 +57,6 @@ function playbackLoop(state, timestamp) {
     (timestamp - controller.lastTimestamp) / 1000;
 
   controller.lastTimestamp = timestamp;
-
   controller.currentTime += deltaTime * controller.speed;
 
   if (controller.currentTime >= animation.duration) {
@@ -67,11 +70,7 @@ function playbackLoop(state, timestamp) {
     }
   }
 
-  applyAnimationAtTime(
-    state,
-    animation,
-    controller.currentTime
-  );
+  applyAnimationAtTime(state, animation, controller.currentTime);
 
   state.animationManager.currentTime = controller.currentTime;
   state.currentFrame = Math.round(
@@ -87,7 +86,6 @@ function playbackLoop(state, timestamp) {
 
 export function pauseAnimation(state) {
   const controller = state.playbackController;
-
   if (!controller) return;
 
   controller.playing = false;
@@ -105,7 +103,6 @@ export function stopAnimation(state) {
   pauseAnimation(state);
 
   const controller = state.playbackController;
-
   if (!controller) return;
 
   controller.currentTime = 0;
@@ -141,12 +138,7 @@ export function seekAnimation(state, time) {
     controller.currentTime * animation.frameRate
   );
 
-  applyAnimationAtTime(
-    state,
-    animation,
-    controller.currentTime
-  );
-
+  applyAnimationAtTime(state, animation, controller.currentTime);
   state.requestRender?.();
 
   return true;
@@ -170,12 +162,36 @@ export function setPlaybackSpeed(state, speed) {
 }
 
 export function applyAnimationAtTime(state, animation, time) {
-  if (!animation) return;
+  if (!animation || !Array.isArray(animation.tracks)) return;
 
   for (const track of animation.tracks) {
     if (!track.enabled) continue;
 
-    const parameter = state.parameters.find(
+    // パーツのアニメーション
+    if (track.targetType === "part") {
+      if (!PART_PROPERTIES.includes(track.property)) continue;
+
+      const part = state.parts?.find(
+        item => item.id === track.partId
+      );
+
+      if (!part) continue;
+
+      const value = calculateTrackValue(
+        track,
+        time,
+        part[track.property]
+      );
+
+      if (Number.isFinite(value)) {
+        part[track.property] = value;
+      }
+
+      continue;
+    }
+
+    // パラメータのアニメーション
+    const parameter = state.parameters?.find(
       item => item.id === track.parameterId
     );
 
