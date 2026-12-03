@@ -372,6 +372,7 @@ function startEditor() {
 
   initializeMeshManager(state);
   initializeMeshEditor(state);
+  initializeMeshControls();
   initializePanelResizer();
   initializeTimelineToggle();
   
