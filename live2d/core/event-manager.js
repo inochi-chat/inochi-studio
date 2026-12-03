@@ -2,6 +2,12 @@
 import { renderCanvas } from "../canvas/canvas-renderer.js";
 import { selectPart } from "../parts/part-manager.js";
 
+import {
+  findVertexAt,
+  selectVertex,
+  moveSelectedVertex
+} from "../mesh/mesh-editor.js";
+
 export function initializeEditorEvents(state) {
   const canvas = state.canvas;
 
