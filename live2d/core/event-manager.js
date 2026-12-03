@@ -254,6 +254,7 @@ if (state.meshEditor?.enabled && state.activeTool === "mesh") {
 
   canvas.addEventListener("pointermove", event => {
     const rect = canvas.getBoundingClientRect();
+    
 
     // ピンチ中
     if (interaction.pinching) {
@@ -299,6 +300,40 @@ if (state.meshEditor?.enabled && state.activeTool === "mesh") {
 
     interaction.lastX = event.clientX;
     interaction.lastY = event.clientY;
+
+    // メッシュの頂点を移動
+if (
+  state.meshEditor?.enabled &&
+  state.meshEditor.dragging &&
+  state.activeTool === "mesh"
+) {
+  const zoom = state.zoom || 1;
+
+  const localX =
+    (event.clientX - rect.left - state.panX) / zoom;
+
+  const localY =
+    (event.clientY - rect.top - state.panY) / zoom;
+
+  const mesh = state.meshes.find(
+    item => item.id === state.meshManager.selectedMeshId
+  );
+
+  const part = mesh && state.parts.find(
+    item => item.id === mesh.partId
+  );
+
+  if (part) {
+    moveSelectedVertex(
+      state,
+      localX - part.x,
+      localY - part.y
+    );
+  }
+
+  renderCanvas(state);
+  return;
+}
 
     if (interaction.resizingPart) {
       const part = state.parts.find(
