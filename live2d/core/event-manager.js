@@ -402,6 +402,10 @@ if (
     interaction.draggingPart = false;
     interaction.resizingPart = false;
     interaction.pointerId = null;
+    
+    if (state.meshEditor) {
+      state.meshEditor.dragging = false;
+    }
   }
 
   canvas.addEventListener("pointerup", stopDragging);
