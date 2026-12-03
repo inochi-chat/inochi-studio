@@ -7,6 +7,147 @@ const state = createEditorState();
 
 window.inochiLive2D = state;
 
+// メニューの内容
+const menuItems = {
+  file: [
+    { label: "画像を読み込む", target: "importImageButton" },
+    { label: "保存", target: "saveButton" },
+    { label: "書き出し", target: "exportButton" }
+  ],
+  edit: [
+    { label: "元に戻す", target: "undoButton" },
+    { label: "やり直す", target: "redoButton" }
+  ],
+  view: [
+    { label: "拡大", target: "zoomInButton" },
+    { label: "縮小", target: "zoomOutButton" },
+    { label: "全体表示", target: "fitCanvasButton" }
+  ],
+  model: [
+    { label: "パーツを追加", target: "addPartButton" },
+    { label: "パラメータを追加", target: "addParameterButton" },
+    { label: "デフォーマを追加", target: "addDeformerButton" }
+  ],
+  mesh: [
+    { label: "メッシュツール", tool: "mesh" }
+  ],
+  animation: [
+    { label: "再生", target: "playButton" },
+    { label: "停止", target: "stopButton" },
+    { label: "キーフレームを追加", target: "addKeyframeButton" }
+  ],
+  help: [
+    { label: "操作について", message: "各メニューからエディターの機能を呼び出せるよ！" }
+  ]
+};
+
+function initializeEditorMenu() {
+  const menuButtons = document.querySelectorAll(
+    ".editor-menu button[data-menu]"
+  );
+
+  const dropdown = document.getElementById("menuDropdown");
+
+  if (!dropdown) return;
+
+  dropdown.hidden = true;
+
+  Object.assign(dropdown.style, {
+    position: "fixed",
+    zIndex: "9999",
+    minWidth: "180px",
+    padding: "6px",
+    background: "#252535",
+    border: "1px solid #666",
+    borderRadius: "8px",
+    boxShadow: "0 5px 20px rgba(0,0,0,0.35)"
+  });
+
+  let activeMenu = null;
+
+  function closeMenu() {
+    dropdown.hidden = true;
+    activeMenu = null;
+  }
+
+  menuButtons.forEach(button => {
+    button.addEventListener("click", event => {
+      event.stopPropagation();
+
+      const menuName = button.dataset.menu;
+
+      if (activeMenu === menuName && !dropdown.hidden) {
+        closeMenu();
+        return;
+      }
+
+      activeMenu = menuName;
+      dropdown.replaceChildren();
+
+      const items = menuItems[menuName] || [];
+
+      items.forEach(item => {
+        const itemButton = document.createElement("button");
+
+        itemButton.textContent = item.label;
+
+        Object.assign(itemButton.style, {
+          display: "block",
+          width: "100%",
+          padding: "10px",
+          margin: "2px 0",
+          textAlign: "left",
+          color: "#fff",
+          background: "transparent",
+          border: "none",
+          borderRadius: "5px",
+          fontSize: "14px"
+        });
+
+        itemButton.addEventListener("click", () => {
+          if (item.target) {
+            document.getElementById(item.target)?.click();
+          }
+
+          if (item.tool) {
+            document.querySelector(
+              `.tool-button[data-tool="${item.tool}"]`
+            )?.click();
+          }
+
+          if (item.message) {
+            alert(item.message);
+          }
+
+          closeMenu();
+        });
+
+        dropdown.appendChild(itemButton);
+      });
+
+      const rect = button.getBoundingClientRect();
+
+      dropdown.style.left = Math.min(
+        rect.left,
+        window.innerWidth - 200
+      ) + "px";
+
+      dropdown.style.top = rect.bottom + "px";
+
+      dropdown.hidden = false;
+    });
+  });
+
+  document.addEventListener("click", event => {
+    if (
+      !dropdown.contains(event.target) &&
+      !event.target.closest(".editor-menu")
+    ) {
+      closeMenu();
+    }
+  });
+}
+
 function startEditor() {
   initializeEditor(state);
 
@@ -15,6 +156,8 @@ function startEditor() {
   };
 
   renderCanvas(state);
+
+  initializeEditorMenu();
 
   console.log("Inochi Live2D Studio 起動完了");
 }
