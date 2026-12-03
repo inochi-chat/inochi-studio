@@ -37,14 +37,16 @@
 
   <!-- メインメニュー -->
   <nav class="editor-menu">
-    <button>ファイル</button>
-    <button>編集</button>
-    <button>表示</button>
-    <button>モデル</button>
-    <button>メッシュ</button>
-    <button>アニメーション</button>
-    <button>ヘルプ</button>
+  <button data-menu="file">ファイル</button>
+  <button data-menu="edit">編集</button>
+  <button data-menu="view">表示</button>
+  <button data-menu="model">モデル</button>
+  <button data-menu="mesh">メッシュ</button>
+  <button data-menu="animation">アニメーション</button>
+  <button data-menu="help">ヘルプ</button>
   </nav>
+
+<div id="menuDropdown" class="menu-dropdown" hidden></div>
 
   <!-- エディター全体 -->
   <main class="editor-layout">
