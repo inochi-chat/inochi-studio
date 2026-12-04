@@ -52,6 +52,10 @@ export function createObjectActions({
     addObject("cube");
   }
 
+  function addPlane() {
+    addObject("plane");
+  }
+
   function addSphere() {
     addObject("sphere");
   }
@@ -292,6 +296,7 @@ export function createObjectActions({
     addCube,
     addSphere,
     addCylinder,
+    addPlane,
     deleteSelectedObject,
     duplicateSelectedObject,
     groupSelectedObjects,
