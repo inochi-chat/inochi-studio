@@ -28,6 +28,18 @@ export function createCylinderGeometry() {
 }
 
 /**
+ * 編集用の平面形状を作成
+ */
+export function createPlaneGeometry() {
+  return new THREE.PlaneGeometry(
+    2,
+    2,
+    4,
+    4
+  );
+}
+
+/**
  * 種類を指定して形状を作成
  */
 export function createGeometry(type) {
@@ -40,6 +52,9 @@ export function createGeometry(type) {
 
     case "cylinder":
       return createCylinderGeometry();
+
+    case "plane":
+      return createPlaneGeometry();
 
     default:
       console.warn("未対応のオブジェクトタイプ:", type);
