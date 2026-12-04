@@ -472,6 +472,10 @@ const meshToolbar = createMeshToolbar({
     meshSculptEnabled = enabled;
     meshSculptMode = mode;
 
+  onCameraModeChange(enabled) {
+    meshEditingController.setCameraMode(enabled);
+  }
+    
     if (Number.isFinite(radius) && radius > 0) {
       meshSculptRadius = radius;
     }
