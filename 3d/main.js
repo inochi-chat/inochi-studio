@@ -427,6 +427,19 @@ function exitMeshEditMode() {
   meshEditingController.exit();
 }
 
+// 左パネル操作時はメッシュ編集を自動終了
+const leftSidebar = document.querySelector("#leftSidebar");
+
+leftSidebar?.addEventListener(
+  "click",
+  () => {
+    if (meshEditing) {
+      exitMeshEditMode();
+    }
+  },
+  true
+);
+
 function enterMeshEditMode() {
   if (meshEditing) return;
 
