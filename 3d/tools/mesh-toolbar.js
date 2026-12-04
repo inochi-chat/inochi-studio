@@ -6,7 +6,8 @@ export function createMeshToolbar({
   onAction,
   onGizmoVisibilityChange,
   onMirrorChange,
-  onSculptModeChange
+  onSculptModeChange,
+  onCameraModeChange
 }) {
   if (!container) {
     throw new Error("Mesh toolbar container not found");
