@@ -480,6 +480,34 @@ export function createMeshToolbar({
     { callback: () => setMultiSelect(!multiSelect) }
   );
 
+    // カメラ操作
+  const cameraContent = createSection("camera", "📷 カメラ操作");
+  let cameraMode = false;
+
+  const cameraButton = createButton(
+    cameraContent,
+    "カメラ操作：OFF",
+    null,
+    { callback: () => setCameraMode(!cameraMode) }
+  );
+
+  function setCameraMode(value) {
+    cameraMode = Boolean(value);
+
+    cameraButton.textContent = cameraMode
+      ? "カメラ操作：ON"
+      : "カメラ操作：OFF";
+
+    cameraButton.classList.toggle("active", cameraMode);
+    cameraButton.setAttribute("aria-pressed", String(cameraMode));
+
+    onCameraModeChange?.(cameraMode);
+
+    statusElement.textContent = cameraMode
+      ? "カメラ操作中：ドラッグで回転できます"
+      : `${currentMode.toUpperCase()} モード`;
+  }
+  
   // 左右対称
   const mirrorContent = createSection("mirror", "◐ 左右対称編集");
   let mirrorXEnabled = false;
