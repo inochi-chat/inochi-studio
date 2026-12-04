@@ -694,6 +694,14 @@ export function createMeshPicker({
     }
   }
 
+  function setCameraMode(enabled) {
+  cameraMode = Boolean(enabled);
+
+  if (orbitControls) {
+    orbitControls.enabled = true;
+  }
+}
+  
   // -------------------------
   // Event registration
   // -------------------------
