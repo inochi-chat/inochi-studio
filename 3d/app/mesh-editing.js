@@ -289,6 +289,10 @@ export function createMeshEditing({
       picker?.setSculptMode(enabled, mode);
     },
 
+    setCameraMode(enabled) {
+      picker?.setCameraMode(enabled);
+    },
+    
     setGizmoVisible(visible) {
       gizmo?.setVisible(visible);
     },
