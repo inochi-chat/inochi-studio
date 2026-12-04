@@ -784,6 +784,9 @@ document.querySelector("#addSphere")
 document.querySelector("#addCylinder")
   ?.addEventListener("click", objectActions.addCylinder);
 
+document.querySelector("#addPlane")
+  ?.addEventListener("click", objectActions.addPlane);
+
 document.querySelector("#moveTool")
   ?.addEventListener("click", () => {
     if (!meshEditing) transform.setMode("translate");
