@@ -27,6 +27,7 @@ export function createMeshPicker({
 
   let sculptEnabled = false;
   let sculptMode = "pushpull";
+  let cameraMode = false;
 
   const selected = {
     vertices: new Set(),
@@ -524,6 +525,7 @@ export function createMeshPicker({
   // -------------------------
 
   function handlePointerDown(event) {
+    if (cameraMode) return;
     if (event.button !== undefined && event.button !== 0) return;
 
     const rect = element.getBoundingClientRect();
@@ -728,6 +730,7 @@ export function createMeshPicker({
     setMultiSelect,
     setSculptMode,
     clearSelection,
+    setCameraMode,
 
     getSelection: () => ({
       vertices: [...selected.vertices],
