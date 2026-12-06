@@ -3,59 +3,43 @@ export function renderCanvas(state) {
   const canvas = state.canvas;
   const context = state.context;
 
-  if (!canvas || !context) {
-    return;
-  }
+  if (!canvas || !context) return;
 
   const width = state.canvasWidth || canvas.clientWidth;
   const height = state.canvasHeight || canvas.clientHeight;
 
-  // キャンバスをクリア
   context.clearRect(0, 0, width, height);
 
-  // 背景
   drawBackground(context, width, height);
 
-  // グリッド
   if (state.gridEnabled) {
     drawGrid(state, context, width, height);
   }
 
-  // 画像・パーツ
   drawParts(state, context);
-
-  // メッシュ
   drawMeshes(state, context);
-  
-  // 選択中パーツ
   drawSelection(state, context);
   drawResizeHandles(state, context);
 }
 
 function drawBackground(context, width, height) {
   context.save();
-
   context.fillStyle = "#151620";
   context.fillRect(0, 0, width, height);
-
   context.restore();
 }
 
 function drawGrid(state, context, width, height) {
-  const gridSize = 24 * state.zoom;
+  const gridSize = 24 * (state.zoom || 1);
 
-  if (gridSize < 4) {
-    return;
-  }
+  if (gridSize < 4) return;
 
   const offsetX = width / 2 + state.panX;
   const offsetY = height / 2 + state.panY;
 
   context.save();
-
   context.strokeStyle = "rgba(255,255,255,0.06)";
   context.lineWidth = 1;
-
   context.beginPath();
 
   const startX = ((offsetX % gridSize) + gridSize) % gridSize;
@@ -72,23 +56,22 @@ function drawGrid(state, context, width, height) {
   }
 
   context.stroke();
-
   context.restore();
 }
 
 function drawParts(state, context) {
+  const scale = state.zoom || 1;
+
   context.save();
 
   for (const part of state.parts) {
     if (!part.visible || !part.image) continue;
 
-    const scale = state.zoom || 1;
+    const width = part.width || part.image.naturalWidth || part.image.width;
+    const height = part.height || part.image.naturalHeight || part.image.height;
 
     const x = (part.x || 0) * scale + state.panX;
     const y = (part.y || 0) * scale + state.panY;
-
-    const width = (part.width || part.image.width) * scale;
-    const height = (part.height || part.image.height) * scale;
 
     const mesh = state.meshes?.find(
       item => item.partId === part.id
@@ -100,89 +83,130 @@ function drawParts(state, context) {
         part.image,
         x,
         y,
-        width,
-        height
+        width * scale,
+        height * scale
       );
       continue;
     }
 
-    // メッシュの三角形ごとに画像を描画
-    for (const triangle of mesh.triangles) {
-      const [ia, ib, ic] = triangle.vertices;
+    // 頂点が元の位置から動いていない場合は通常描画
+    const isUndeformed = mesh.vertices.every(vertex =>
+      Math.abs(vertex.x - vertex.originalX) < 0.001 &&
+      Math.abs(vertex.y - vertex.originalY) < 0.001
+    );
 
-      const a = mesh.vertices[ia];
-      const b = mesh.vertices[ib];
-      const c = mesh.vertices[ic];
+    if (isUndeformed) {
+      context.drawImage(
+        part.image,
+        x,
+        y,
+        width * scale,
+        height * scale
+      );
+      continue;
+    }
+
+    // 頂点が動いた場合だけ三角形変形描画
+    for (const triangle of mesh.triangles) {
+      const indices = triangle.vertices;
+
+      if (!indices || indices.length !== 3) continue;
+
+      const a = mesh.vertices[indices[0]];
+      const b = mesh.vertices[indices[1]];
+      const c = mesh.vertices[indices[2]];
 
       if (!a || !b || !c) continue;
 
-      const sourceWidth = part.image.naturalWidth || part.image.width;
-      const sourceHeight = part.image.naturalHeight || part.image.height;
+      const sourceWidth =
+        part.image.naturalWidth || part.image.width;
 
-      const ax = a.x * scale + x;
-      const ay = a.y * scale + y;
+      const sourceHeight =
+        part.image.naturalHeight || part.image.height;
 
-      const bx = b.x * scale + x;
-      const by = b.y * scale + y;
+      const source = [
+        { x: a.u * sourceWidth, y: a.v * sourceHeight },
+        { x: b.u * sourceWidth, y: b.v * sourceHeight },
+        { x: c.u * sourceWidth, y: c.v * sourceHeight }
+      ];
 
-      const cx = c.x * scale + x;
-      const cy = c.y * scale + y;
+      const destination = [
+        {
+          x: x + a.x * scale,
+          y: y + a.y * scale
+        },
+        {
+          x: x + b.x * scale,
+          y: y + b.y * scale
+        },
+        {
+          x: x + c.x * scale,
+          y: y + c.y * scale
+        }
+      ];
 
-      const sx = a.u * sourceWidth;
-      const sy = a.v * sourceHeight;
-
-      const sbx = b.u * sourceWidth;
-      const sby = b.v * sourceHeight;
-
-      const scx = c.u * sourceWidth;
-      const scy = c.v * sourceHeight;
-
-      const denominator =
-        sx * (sby - scy) +
-        sbx * (scy - sy) +
-        scx * (sy - sby);
-
-      if (Math.abs(denominator) < 0.0001) continue;
-
-      const A =
-        (ax * (sby - scy) +
-          bx * (scy - sy) +
-          cx * (sy - sby)) / denominator;
-
-      const C =
-        (ay * (sby - scy) +
-          by * (scy - sy) +
-          cy * (sy - sby)) / denominator;
-
-      const B =
-        (ax * (scy - sy) +
-          bx * (sy - sby) +
-          cx * (sby - scy)) / denominator;
-
-      const D =
-        (ay * (scy - sy) +
-          by * (sy - sby) +
-          cy * (sby - scy)) / denominator;
-
-      const E = ax - A * sx - B * sy;
-      const F = ay - C * sx - D * sy;
-
-      context.save();
-
-      context.beginPath();
-      context.moveTo(ax, ay);
-      context.lineTo(bx, by);
-      context.lineTo(cx, cy);
-      context.closePath();
-      context.clip();
-
-      context.transform(A, C, B, D, E, F);
-
-      context.drawImage(part.image, 0, 0);
-
-      context.restore();
+      drawImageTriangle(
+        context,
+        part.image,
+        source,
+        destination
+      );
     }
   }
+
+  context.restore();
+}
+
+function drawImageTriangle(context, image, source, destination) {
+  const [s0, s1, s2] = source;
+  const [d0, d1, d2] = destination;
+
+  const denominator =
+    s0.x * (s1.y - s2.y) +
+    s1.x * (s2.y - s0.y) +
+    s2.x * (s0.y - s1.y);
+
+  if (Math.abs(denominator) < 0.000001) return;
+
+  const A = (
+    d0.x * (s1.y - s2.y) +
+    d1.x * (s2.y - s0.y) +
+    d2.x * (s0.y - s1.y)
+  ) / denominator;
+
+  const C = (
+    d0.y * (s1.y - s2.y) +
+    d1.y * (s2.y - s0.y) +
+    d2.y * (s0.y - s1.y)
+  ) / denominator;
+
+  const B = (
+    d0.x * (s2.x - s1.x) +
+    d1.x * (s0.x - s2.x) +
+    d2.x * (s1.x - s0.x)
+  ) / denominator;
+
+  const D = (
+    d0.y * (s2.x - s1.x) +
+    d1.y * (s0.x - s2.x) +
+    d2.y * (s1.x - s0.x)
+  ) / denominator;
+
+  const E = d0.x - A * s0.x - B * s0.y;
+  const F = d0.y - C * s0.x - D * s0.y;
+
+  context.save();
+
+  context.beginPath();
+  context.moveTo(d0.x, d0.y);
+  context.lineTo(d1.x, d1.y);
+  context.lineTo(d2.x, d2.y);
+  context.closePath();
+  context.clip();
+
+  context.transform(A, C, B, D, E, F);
+
+  context.drawImage(image, 0, 0);
 
   context.restore();
 }
@@ -206,7 +230,6 @@ function drawMeshes(state, context) {
     const vertices = mesh.vertices || [];
     const triangles = mesh.triangles || [];
 
-    // 三角形の線を描画
     context.strokeStyle = "#44e5ff";
     context.lineWidth = 1.5;
     context.beginPath();
@@ -239,7 +262,6 @@ function drawMeshes(state, context) {
 
     context.stroke();
 
-    // 頂点を描画
     for (const vertex of vertices) {
       const x = (part.x + vertex.x) * scale + state.panX;
       const y = (part.y + vertex.y) * scale + state.panY;
@@ -262,9 +284,7 @@ function drawSelection(state, context) {
     item => item.id === state.selectedPartId
   );
 
-  if (!part || !part.image) {
-    return;
-  }
+  if (!part || !part.image) return;
 
   const scale = state.zoom || 1;
 
@@ -275,13 +295,10 @@ function drawSelection(state, context) {
   const height = (part.height || part.image.height) * scale;
 
   context.save();
-
   context.strokeStyle = "#a78bfa";
   context.lineWidth = 2;
   context.setLineDash([6, 4]);
-
   context.strokeRect(x, y, width, height);
-
   context.restore();
 }
 
@@ -290,9 +307,7 @@ function drawResizeHandles(state, context) {
     item => item.id === state.selectedPartId
   );
 
-  if (!part || !part.image) {
-    return;
-  }
+  if (!part || !part.image) return;
 
   const scale = state.zoom || 1;
 
@@ -311,7 +326,6 @@ function drawResizeHandles(state, context) {
   ];
 
   context.save();
-
   context.fillStyle = "#ffffff";
   context.strokeStyle = "#8b5cf6";
   context.lineWidth = 2;
