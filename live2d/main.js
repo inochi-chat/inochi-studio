@@ -337,6 +337,7 @@ function initializePanelResizer() {
   });
 }
 
+
 function initializeMeshControls() {
   const meshButton = document.querySelector(
     '.tool-button[data-tool="mesh"]'
@@ -344,82 +345,27 @@ function initializeMeshControls() {
 
   if (!meshButton) return;
 
-const detailButton = document.createElement("button");
+  const buttonArea = meshButton.parentElement;
 
-detailButton.textContent = "メッシュ細分化";
-detailButton.className = "wide-button";
-detailButton.style.marginTop = "8px";
+  // メッシュ細分化ボタン
+  const detailButton = document.createElement("button");
 
-meshButton.parentElement.appendChild(detailButton);
+  detailButton.textContent = "メッシュ細分化";
+  detailButton.className = "wide-button";
+  detailButton.style.marginTop = "8px";
 
-detailButton.addEventListener("click", () => {
+  buttonArea.appendChild(detailButton);
+
+  // 選択頂点リセットボタン
   const resetButton = document.createElement("button");
 
-resetButton.textContent = "選択頂点をリセット";
-resetButton.className = "wide-button";
-resetButton.style.marginTop = "8px";
+  resetButton.textContent = "選択頂点をリセット";
+  resetButton.className = "wide-button";
+  resetButton.style.marginTop = "8px";
 
-meshButton.parentElement.appendChild(resetButton);
+  buttonArea.appendChild(resetButton);
 
-resetButton.addEventListener("click", () => {
-  const success = resetSelectedVertex(state);
-
-  if (!success) {
-    alert("先にリセットしたい頂点を選択してね！");
-    return;
-  }
-
-  state.requestRender?.();
-
-  alert("頂点を元の位置に戻したよ！");
-});
-  
-  const part = state.parts.find(
-    item => item.id === state.selectedPartId
-  );
-
-  if (!part || !part.image) {
-    alert("先にパーツを選択してね！");
-    return;
-  }
-
-  const mesh = state.meshes.find(
-    item => item.partId === part.id
-  );
-
-  if (!mesh) {
-    alert("先にメッシュを作成してね！");
-    return;
-  }
-
-  const columns = Number(
-    prompt("横の分割数を入力してね（1〜50）", "8")
-  );
-
-  if (!Number.isInteger(columns) || columns < 1 || columns > 50) {
-    return;
-  }
-
-  const rows = Number(
-    prompt("縦の分割数を入力してね（1〜50）", "8")
-  );
-
-  if (!Number.isInteger(rows) || rows < 1 || rows > 50) {
-    return;
-  }
-
-  regenerateMesh(state, mesh.id, {
-    columns,
-    rows
-  });
-
-  state.meshEditor.selectedVertexIndex = null;
-  state.requestRender?.();
-
-  alert("メッシュを細かくしたよ！");
-});
-
-  
+  // メッシュ作成・編集
   meshButton.addEventListener("click", () => {
     const part = state.parts.find(
       item => item.id === state.selectedPartId
@@ -446,7 +392,69 @@ resetButton.addEventListener("click", () => {
     state.activeTool = "mesh";
     state.requestRender?.();
   });
+
+  // メッシュ細分化
+  detailButton.addEventListener("click", () => {
+    const part = state.parts.find(
+      item => item.id === state.selectedPartId
+    );
+
+    if (!part || !part.image) {
+      alert("先にパーツを選択してね！");
+      return;
+    }
+
+    const mesh = state.meshes.find(
+      item => item.partId === part.id
+    );
+
+    if (!mesh) {
+      alert("先にメッシュを作成してね！");
+      return;
+    }
+
+    const columns = Number(
+      prompt("横の分割数を入力してね（1〜50）", "8")
+    );
+
+    if (!Number.isInteger(columns) || columns < 1 || columns > 50) {
+      return;
+    }
+
+    const rows = Number(
+      prompt("縦の分割数を入力してね（1〜50）", "8")
+    );
+
+    if (!Number.isInteger(rows) || rows < 1 || rows > 50) {
+      return;
+    }
+
+    regenerateMesh(state, mesh.id, {
+      columns,
+      rows
+    });
+
+    state.meshEditor.selectedVertexIndex = null;
+    state.requestRender?.();
+
+    alert("メッシュを細かくしたよ！");
+  });
+
+  // 選択頂点をリセット
+  resetButton.addEventListener("click", () => {
+    const success = resetSelectedVertex(state);
+
+    if (!success) {
+      alert("先にリセットしたい頂点を選択してね！");
+      return;
+    }
+
+    state.requestRender?.();
+
+    alert("頂点を元の位置に戻したよ！");
+  });
 }
+
 
 function startEditor() {
   initializeEditor(state);
