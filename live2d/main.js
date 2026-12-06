@@ -353,6 +353,27 @@ detailButton.style.marginTop = "8px";
 meshButton.parentElement.appendChild(detailButton);
 
 detailButton.addEventListener("click", () => {
+  const resetButton = document.createElement("button");
+
+resetButton.textContent = "選択頂点をリセット";
+resetButton.className = "wide-button";
+resetButton.style.marginTop = "8px";
+
+meshButton.parentElement.appendChild(resetButton);
+
+resetButton.addEventListener("click", () => {
+  const success = resetSelectedVertex(state);
+
+  if (!success) {
+    alert("先にリセットしたい頂点を選択してね！");
+    return;
+  }
+
+  state.requestRender?.();
+
+  alert("頂点を元の位置に戻したよ！");
+});
+  
   const part = state.parts.find(
     item => item.id === state.selectedPartId
   );
