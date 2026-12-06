@@ -50,6 +50,10 @@ import {
   enableMeshEditor
 } from "./mesh/mesh-editor.js";
 
+import {
+  regenerateMesh
+} from "./mesh/mesh-generator.js";
+
 const state = createEditorState();
 
 window.inochiLive2D = state;
