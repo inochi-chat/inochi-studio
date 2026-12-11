@@ -219,6 +219,32 @@ export function applyBinding(state, bindingId) {
 
   if (binding.targetType === "mesh") {
     if (!["x", "y"].includes(binding.property)) {
+  if (binding.targetType === "part") {
+    const allowedProperties = [
+      "x",
+      "y",
+      "rotation",
+      "scaleX",
+      "scaleY",
+      "opacity"
+    ];
+
+    if (target.locked) {
+      return false;
+    }
+
+    if (!allowedProperties.includes(binding.property)) {
+      return false;
+    }
+
+    if (typeof target[binding.property] !== "number") {
+      return false;
+    }
+
+    target[binding.property] = value;
+
+    return true;
+  }
       return false;
     }
 
