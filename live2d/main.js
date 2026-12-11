@@ -366,6 +366,15 @@ function initializeMeshControls() {
 
   buttonArea.appendChild(resetButton);
 
+  // 全頂点リセットボタン
+  const resetAllButton = document.createElement("button");
+
+  resetAllButton.textContent = "全頂点をリセット";
+  resetAllButton.className = "wide-button";
+  resetAllButton.style.marginTop = "8px";
+
+  buttonArea.appendChild(resetAllButton);
+
   // メッシュ作成・編集
   meshButton.addEventListener("click", () => {
     const part = state.parts.find(
@@ -453,6 +462,21 @@ function initializeMeshControls() {
     state.requestRender?.();
 
     alert("頂点を元の位置に戻したよ！");
+  });
+
+  // 全頂点をリセット
+  resetAllButton.addEventListener("click", () => {
+    const success = resetMeshVertices(state);
+
+    if (!success) {
+      alert("先にメッシュを作成して選択してね！");
+      return;
+    }
+
+    state.meshEditor.selectedVertexIndex = null;
+    state.requestRender?.();
+
+    alert("すべての頂点を元の位置に戻したよ！");
   });
 }
 
