@@ -204,6 +204,7 @@ function initializeEditorMenu() {
 
 function initializeParameterControls() {
   initializeParameterManager(state);
+  initializeParameterBinding(state);
   initializeParameterUI(state);
 
     // 表情編集用パラメータ
