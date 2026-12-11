@@ -60,14 +60,22 @@ import {
   regenerateMesh
 } from "./mesh/mesh-generator.js";
 
+import {
+  downloadProjectFile,
+  readProjectFile
+} from "./core/project-serializer.js";
+
+
 const state = createEditorState();
 
 window.inochiLive2D = state;
+
 
 const menuItems = {
   file: [
     { label: "画像を読み込む", target: "importImageButton" },
     { label: "保存", target: "saveButton" },
+    { label: "プロジェクト読み込み", target: "loadProjectButton" },
     { label: "書き出し", target: "exportButton" }
   ],
   edit: [
@@ -96,6 +104,7 @@ const menuItems = {
     { label: "操作について", message: "各メニューから機能を呼び出せるよ！" }
   ]
 };
+
 
 function initializeEditorMenu() {
   const menuButtons = document.querySelectorAll(
@@ -202,12 +211,13 @@ function initializeEditorMenu() {
   });
 }
 
+
+// パラメータ
 function initializeParameterControls() {
   initializeParameterManager(state);
   initializeParameterBinding(state);
   initializeParameterUI(state);
 
-    // 表情編集用パラメータ
   const facialParameters = [
     { name: "左目の開閉", min: 0, max: 1 },
     { name: "右目の開閉", min: 0, max: 1 },
@@ -233,7 +243,7 @@ function initializeParameterControls() {
   });
 
   renderParameterUI(state);
-  
+
   const addButton = document.getElementById("addParameterButton");
 
   if (!addButton) return;
@@ -252,6 +262,8 @@ function initializeParameterControls() {
   });
 }
 
+
+// タイムライン
 function initializeTimelineUI() {
   const timelineCanvas = document.getElementById("timelineCanvas");
 
@@ -282,6 +294,8 @@ function initializeTimelineUI() {
   });
 }
 
+
+// アニメーション
 function initializeAnimationControls() {
   initializeAnimationManager(state);
 
@@ -320,6 +334,8 @@ function initializeAnimationControls() {
   });
 }
 
+
+// パネルサイズ変更
 function initializePanelResizer() {
   const layout = document.querySelector(".editor-layout");
   const handle = document.getElementById("panelResizeHandle");
@@ -371,6 +387,87 @@ function initializePanelResizer() {
 }
 
 
+// プロジェクト保存・読み込み
+function initializeProjectControls() {
+  const saveButton = document.getElementById("saveButton");
+  const exportButton = document.getElementById("exportButton");
+
+  if (!saveButton) {
+    console.warn("保存ボタンが見つかりません");
+    return;
+  }
+
+  const buttonArea = saveButton.parentElement;
+
+  if (!buttonArea) return;
+
+  // 読み込みボタン
+  let loadButton = document.getElementById("loadProjectButton");
+
+  if (!loadButton) {
+    loadButton = document.createElement("button");
+    loadButton.id = "loadProjectButton";
+    loadButton.type = "button";
+    loadButton.textContent = "読み込み";
+    loadButton.className = saveButton.className;
+
+    if (exportButton && exportButton.parentElement === buttonArea) {
+      buttonArea.insertBefore(loadButton, exportButton);
+    } else {
+      buttonArea.appendChild(loadButton);
+    }
+  }
+
+  // ファイル選択欄
+  const fileInput = document.createElement("input");
+  fileInput.type = "file";
+  fileInput.accept = ".json,.inochi.json,application/json";
+  fileInput.hidden = true;
+
+  document.body.appendChild(fileInput);
+
+  // 保存
+  saveButton.addEventListener("click", () => {
+    try {
+      downloadProjectFile(state);
+      alert("プロジェクトを保存したよ！");
+    } catch (error) {
+      console.error(error);
+      alert("保存に失敗しました: " + error.message);
+    }
+  });
+
+  // 読み込み画面を開く
+  loadButton.addEventListener("click", () => {
+    fileInput.click();
+  });
+
+  // ファイル読み込み
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files?.[0];
+
+    if (!file) return;
+
+    try {
+      await readProjectFile(state, file);
+
+      state.refreshPartList?.();
+      renderParameterUI(state);
+      state.requestRender?.();
+      state.requestTimelineRender?.();
+
+      alert("プロジェクトを読み込んだよ！");
+    } catch (error) {
+      console.error(error);
+      alert("読み込みに失敗しました: " + error.message);
+    }
+
+    fileInput.value = "";
+  });
+}
+
+
+// メッシュ編集
 function initializeMeshControls() {
   const meshButton = document.querySelector(
     '.tool-button[data-tool="mesh"]'
@@ -513,6 +610,7 @@ function initializeMeshControls() {
 }
 
 
+// エディター起動
 function startEditor() {
   initializeEditor(state);
 
@@ -521,7 +619,7 @@ function startEditor() {
   initializeMeshControls();
   initializePanelResizer();
   initializeTimelineToggle();
-  
+
   state.requestRender = () => {
     renderCanvas(state);
     state.requestTimelineRender?.();
@@ -533,10 +631,13 @@ function startEditor() {
   initializeAnimationControls();
   initializeTimelineUI();
   initializeEditorMenu();
+  initializeProjectControls();
 
   console.log("Inochi Live2D Studio 起動完了");
 }
 
+
+// タイムライン表示切り替え
 function initializeTimelineToggle() {
   const timeline = document.querySelector(".timeline-panel");
   const layout = document.querySelector(".editor-layout");
@@ -562,6 +663,8 @@ function initializeTimelineToggle() {
   });
 }
 
+
+// DOM読み込み後に起動
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", startEditor);
 } else {
