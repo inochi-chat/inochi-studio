@@ -34,11 +34,11 @@ export function createBinding(state, options = {}) {
 
   const targetId = options.targetId;
 
-  const target = targetType === "deformer"
-    ? getDeformerById(state, targetId)
-    : targetType === "mesh"
-      ? getMeshById(state, targetId)
-      : getPartById(state, targetId);
+  const target = getTarget(
+    state,
+    targetType,
+    targetId
+  );
 
   if (!target) {
     throw new Error("連動先が見つかりません");
@@ -46,28 +46,37 @@ export function createBinding(state, options = {}) {
 
   const binding = {
     id: `binding_${state.bindingManager.nextId++}`,
-
     parameterId: parameter.id,
-
     targetType,
     targetId,
-
     property: options.property || "x",
-
     inputMin: options.inputMin ?? parameter.min,
     inputMax: options.inputMax ?? parameter.max,
-
     outputMin: options.outputMin ?? 0,
     outputMax: options.outputMax ?? 100,
-
     enabled: true,
-
     createdAt: Date.now()
   };
 
   state.bindings.push(binding);
 
   return binding;
+}
+
+function getTarget(state, targetType, targetId) {
+  if (targetType === "deformer") {
+    return getDeformerById(state, targetId);
+  }
+
+  if (targetType === "mesh") {
+    return getMeshById(state, targetId);
+  }
+
+  if (targetType === "part") {
+    return getPartById(state, targetId);
+  }
+
+  return null;
 }
 
 export function getBindingById(state, bindingId) {
@@ -181,11 +190,12 @@ export function applyBinding(state, bindingId) {
     return false;
   }
 
-  const target = binding.targetType === "deformer"
-    ? getDeformerById(state, binding.targetId)
-    : binding.targetType === "mesh"
-      ? getMeshById(state, binding.targetId)
-      : getPartById(state, binding.targetId);
+  const target = getTarget(
+    state,
+    binding.targetType,
+    binding.targetId
+  );
+
   if (!target) {
     return false;
   }
@@ -219,6 +229,24 @@ export function applyBinding(state, bindingId) {
 
   if (binding.targetType === "mesh") {
     if (!["x", "y"].includes(binding.property)) {
+      return false;
+    }
+
+    if (!target.vertices?.length) {
+      return false;
+    }
+
+    for (const vertex of target.vertices) {
+      if (!vertex.locked) {
+        vertex[
+          `original${binding.property.toUpperCase()}`
+        ] = value;
+      }
+    }
+
+    return true;
+  }
+
   if (binding.targetType === "part") {
     const allowedProperties = [
       "x",
@@ -242,21 +270,6 @@ export function applyBinding(state, bindingId) {
     }
 
     target[binding.property] = value;
-
-    return true;
-  }
-      return false;
-    }
-
-    if (!target.vertices.length) {
-      return false;
-    }
-
-    for (const vertex of target.vertices) {
-      if (!vertex.locked) {
-        vertex[`original${binding.property.toUpperCase()}`] = value;
-      }
-    }
 
     return true;
   }
