@@ -6,8 +6,13 @@ import {
 } from "./parameter-manager.js";
 
 import {
-  applyParameterBindings
+  applyParameterBindings,
+  createBinding
 } from "./parameter-binding.js";
+
+import {
+  getAllParts
+} from "../parts/part-manager.js";
 
 export function initializeParameterUI(state) {
   state.parameterUI = {
