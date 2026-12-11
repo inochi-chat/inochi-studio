@@ -9,6 +9,10 @@ import {
 } from "./parameters/parameter-manager.js";
 
 import {
+  initializeParameterBinding
+} from "./parameters/parameter-binding.js";
+
+import {
   initializeParameterUI,
   renderParameterUI
 } from "./parameters/parameter-ui.js";
