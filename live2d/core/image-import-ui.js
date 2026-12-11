@@ -78,8 +78,7 @@ export function initializeImageImportUI(state) {
   const input = document.createElement("input");
 
   input.type = "file";
-  input.accept =
-    "image/png,image/jpeg,image/webp,image/gif,image/bmp,.psd";
+  input.removeAttribute("accept");
   input.multiple = true;
   input.hidden = true;
 
