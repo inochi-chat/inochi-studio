@@ -570,3 +570,62 @@
   font-size: 11px;
   cursor: pointer;
 }
+
+
+/* 表情プリセット */
+
+.expression-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 16px;
+  padding: 12px;
+  border: 1px solid #39334f;
+  border-radius: 9px;
+  background: #1d1e2b;
+}
+
+.expression-presets-title {
+  width: 100%;
+  margin-bottom: 4px;
+  color: #dcd9eb;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.expression-preset-button {
+  flex: 1 1 42%;
+  min-width: 100px;
+  min-height: 42px;
+  padding: 9px 7px;
+  border: 1px solid #65519b;
+  border-radius: 7px;
+  background: #342b4e;
+  color: #eeeaff;
+  font-size: 12px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.expression-preset-button:hover {
+  border-color: #b49aff;
+  background: #514078;
+}
+
+.expression-preset-button:active {
+  background: #65519b;
+  transform: scale(0.97);
+}
+
+@media (max-width: 600px) {
+  .expression-presets {
+    gap: 6px;
+    padding: 9px;
+  }
+
+  .expression-preset-button {
+    min-width: 0;
+    min-height: 44px;
+    font-size: 11px;
+  }
+}
