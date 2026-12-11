@@ -1,3 +1,4 @@
+
 function cloneData(value) {
   return JSON.parse(JSON.stringify(value ?? null));
 }
@@ -5,15 +6,28 @@ function cloneData(value) {
 function getImageData(image) {
   if (!image) return null;
 
+  const width = image.naturalWidth || image.width;
+  const height = image.naturalHeight || image.height;
+
+  if (!width || !height) {
+    throw new Error("画像サイズを取得できません");
+  }
+
   const canvas = document.createElement("canvas");
-  canvas.width = image.naturalWidth || image.width;
-  canvas.height = image.naturalHeight || image.height;
+  canvas.width = width;
+  canvas.height = height;
 
   const context = canvas.getContext("2d");
+
+  if (!context) {
+    throw new Error("画像保存用キャンバスを作成できません");
+  }
+
   context.drawImage(image, 0, 0);
 
   return canvas.toDataURL("image/png");
 }
+
 
 export function createProjectData(state) {
   const assets = [];
@@ -56,15 +70,19 @@ export function createProjectData(state) {
   return {
     format: "inochi-live2d",
     version: 1,
+
     project: cloneData(state.project),
+
     assets,
     images,
     parts,
-    meshes: cloneData(state.meshes),
-    deformers: cloneData(state.deformers),
-    parameters: cloneData(state.parameters),
-    bindings: cloneData(state.bindings),
-    animations: cloneData(state.animations),
+
+    meshes: cloneData(state.meshes || []),
+    deformers: cloneData(state.deformers || []),
+    parameters: cloneData(state.parameters || []),
+    bindings: cloneData(state.bindings || []),
+    animations: cloneData(state.animations || []),
+
     view: {
       zoom: state.zoom,
       panX: state.panX,
@@ -73,11 +91,13 @@ export function createProjectData(state) {
   };
 }
 
+
 function loadImage(dataUrl) {
   return new Promise((resolve, reject) => {
     const image = new Image();
 
     image.onload = () => resolve(image);
+
     image.onerror = () => reject(
       new Error("保存データ内の画像を読み込めませんでした")
     );
@@ -85,6 +105,19 @@ function loadImage(dataUrl) {
     image.src = dataUrl;
   });
 }
+
+
+function restoreAsset(assetIndex, loadedAssets) {
+  if (
+    assetIndex === null ||
+    assetIndex === undefined
+  ) {
+    return null;
+  }
+
+  return loadedAssets[assetIndex] || null;
+}
+
 
 export async function restoreProjectData(state, data) {
   if (
@@ -96,33 +129,53 @@ export async function restoreProjectData(state, data) {
   }
 
   const loadedAssets = await Promise.all(
-    data.assets.map(asset => loadImage(asset.data))
+    data.assets.map(asset => {
+      if (!asset || typeof asset.data !== "string") {
+        throw new Error("画像データが正しくありません");
+      }
+
+      return loadImage(asset.data);
+    })
   );
 
-  state.images = (data.images || []).map(image => {
-    const { assetIndex, ...properties } = image;
+  const images = (data.images || []).map(image => {
+    const {
+      assetIndex,
+      ...properties
+    } = image;
 
     return {
       ...properties,
-      image: loadedAssets[assetIndex] || null
+      image: restoreAsset(assetIndex, loadedAssets)
     };
   });
 
-  state.parts = (data.parts || []).map(part => {
-    const { assetIndex, ...properties } = part;
+  const parts = (data.parts || []).map(part => {
+    const {
+      assetIndex,
+      ...properties
+    } = part;
 
     return {
       ...properties,
-      image: loadedAssets[assetIndex] || null
+      image: restoreAsset(assetIndex, loadedAssets)
     };
   });
 
-  state.meshes = cloneData(data.meshes);
-  state.deformers = cloneData(data.deformers);
-  state.parameters = cloneData(data.parameters);
-  state.bindings = cloneData(data.bindings);
-  state.animations = cloneData(data.animations);
-  state.project = cloneData(data.project);
+  state.images = images;
+  state.parts = parts;
+
+  state.meshes = cloneData(data.meshes || []);
+  state.deformers = cloneData(data.deformers || []);
+  state.parameters = cloneData(data.parameters || []);
+  state.bindings = cloneData(data.bindings || []);
+  state.animations = cloneData(data.animations || []);
+
+  state.project = cloneData(data.project) || {
+    name: "Untitled Model",
+    version: 1,
+    modified: false
+  };
 
   state.zoom = data.view?.zoom ?? 1;
   state.panX = data.view?.panX ?? 0;
@@ -130,30 +183,80 @@ export async function restoreProjectData(state, data) {
 
   state.selectedPartId = null;
 
-  state.partManager.nextId = getNextId(state.parts, "part_");
-  state.meshManager.nextId = getNextId(state.meshes, "mesh_");
+  // パーツ管理
+  state.partManager.selectedPartId = null;
+  state.partManager.nextId = getNextId(
+    state.parts,
+    "part_"
+  );
+
+  // メッシュ管理
+  state.meshManager.nextId = getNextId(
+    state.meshes,
+    "mesh_"
+  );
+
+  if (state.meshEditor) {
+    state.meshEditor.selectedVertexIndex = null;
+  }
+
+  // デフォーマ管理
+  if (state.deformerManager) {
+    state.deformerManager.nextId = getNextId(
+      state.deformers,
+      "deformer_"
+    );
+
+    state.deformerManager.selectedDeformerId = null;
+  }
+
+  // パラメータ管理
   state.parameterManager.nextId = getNextId(
     state.parameters,
     "parameter_"
   );
+
+  // 連動管理
   state.bindingManager.nextId = getNextId(
     state.bindings,
     "binding_"
   );
+
+  // アニメーション管理
   state.animationManager.nextId = getNextId(
     state.animations,
     "animation_"
   );
+
+  state.animationManager.selectedAnimationId =
+    state.animations[0]?.id || null;
+
+  state.currentAnimationId =
+    state.animations[0]?.id || null;
+
+  // 画像管理
   state.imageManager.nextId = getNextId(
     state.images,
     "image_"
   );
 
+  state.imageManager.selectedImageId =
+    state.images[0]?.id || null;
+
+  // 編集履歴をリセット
+  state.history = [];
+  state.historyIndex = -1;
+
+  // プロジェクト状態
+  state.project.modified = false;
+
+  state.refreshPartList?.();
   state.requestRender?.();
   state.requestTimelineRender?.();
 
   return true;
 }
+
 
 function getNextId(items, prefix) {
   let maxId = 0;
@@ -164,12 +267,16 @@ function getNextId(items, prefix) {
     );
 
     if (match) {
-      maxId = Math.max(maxId, Number(match[1]));
+      maxId = Math.max(
+        maxId,
+        Number(match[1])
+      );
     }
   }
 
   return maxId + 1;
 }
+
 
 export function downloadProjectFile(state) {
   const data = createProjectData(state);
@@ -183,23 +290,36 @@ export function downloadProjectFile(state) {
   const link = document.createElement("a");
 
   link.href = url;
-  link.download = `${state.project?.name || "inochi-model"}.inochi.json`;
 
+  link.download =
+    `${state.project?.name || "inochi-model"}.inochi.json`;
+
+  document.body.appendChild(link);
   link.click();
+  link.remove();
 
-  URL.revokeObjectURL(url);
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 1000);
 
   if (state.project) {
     state.project.modified = false;
   }
 }
 
+
 export async function readProjectFile(state, file) {
   if (!file) {
     throw new Error("ファイルが選択されていません");
   }
 
-  const data = JSON.parse(await file.text());
+  let data;
+
+  try {
+    data = JSON.parse(await file.text());
+  } catch {
+    throw new Error("プロジェクトファイルの形式が正しくありません");
+  }
 
   return restoreProjectData(state, data);
 }
