@@ -77,15 +77,42 @@ function drawParts(state, context) {
       item => item.partId === part.id
     );
 
-    // メッシュがない場合は通常描画
+        // メッシュがない場合はパーツの変形を反映して描画
     if (!mesh || !mesh.vertices?.length || !mesh.triangles?.length) {
+      const drawWidth = width * scale;
+      const drawHeight = height * scale;
+
+      const centerX = x + drawWidth / 2;
+      const centerY = y + drawHeight / 2;
+
+      context.save();
+
+      context.globalAlpha = Math.max(
+        0,
+        Math.min(1, part.opacity ?? 1)
+      );
+
+      context.translate(centerX, centerY);
+
+      context.rotate(
+        (part.rotation || 0) * Math.PI / 180
+      );
+
+      context.scale(
+        part.scaleX ?? 1,
+        part.scaleY ?? 1
+      );
+
       context.drawImage(
         part.image,
-        x,
-        y,
-        width * scale,
-        height * scale
+        -drawWidth / 2,
+        -drawHeight / 2,
+        drawWidth,
+        drawHeight
       );
+
+      context.restore();
+
       continue;
     }
 
