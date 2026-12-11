@@ -36,7 +36,9 @@ export function createBinding(state, options = {}) {
 
   const target = targetType === "deformer"
     ? getDeformerById(state, targetId)
-    : getMeshById(state, targetId);
+    : targetType === "mesh"
+      ? getMeshById(state, targetId)
+      : getPartById(state, targetId);
 
   if (!target) {
     throw new Error("連動先が見つかりません");
