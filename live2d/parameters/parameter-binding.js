@@ -183,8 +183,9 @@ export function applyBinding(state, bindingId) {
 
   const target = binding.targetType === "deformer"
     ? getDeformerById(state, binding.targetId)
-    : getMeshById(state, binding.targetId);
-
+    : binding.targetType === "mesh"
+      ? getMeshById(state, binding.targetId)
+      : getPartById(state, binding.targetId);
   if (!target) {
     return false;
   }
