@@ -48,7 +48,8 @@ import {
   initializeMeshEditor,
   generatePartMesh,
   enableMeshEditor,
-  resetSelectedVertex
+  resetSelectedVertex,
+  resetMeshVertices
 } from "./mesh/mesh-editor.js";
 
 import {
