@@ -28,7 +28,7 @@ export function createBinding(state, options = {}) {
 
   const targetType = options.targetType || "deformer";
 
-  if (!["deformer", "mesh"].includes(targetType)) {
+  if (!["deformer", "mesh", "part"].includes(targetType)) {
     throw new Error("対応していないバインディング形式です");
   }
 
