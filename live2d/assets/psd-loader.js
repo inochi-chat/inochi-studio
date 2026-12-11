@@ -21,8 +21,7 @@ export async function loadPsdFile(file) {
 
   const psd = psdModule.readPsd(buffer, {
     skipThumbnail: true,
-    skipLayerImageData: false,
-    useImageData: true
+    skipLayerImageData: false
   });
 
   if (!psd.children || psd.children.length === 0) {
