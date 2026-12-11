@@ -2,6 +2,7 @@
 import { getParameterById } from "./parameter-manager.js";
 import { getDeformerById } from "../deformers/deformer-manager.js";
 import { getMeshById } from "../mesh/mesh-manager.js";
+import { getPartById } from "../parts/part-manager.js";
 
 export function initializeParameterBinding(state) {
   if (!Array.isArray(state.bindings)) {
