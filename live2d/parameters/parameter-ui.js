@@ -51,6 +51,75 @@ export function renderParameterUI(state) {
   container.replaceChildren();
   state.parameterUI.controls.clear();
 
+    // 表情プリセット
+  const expressionPanel = document.createElement("div");
+  expressionPanel.className = "expression-presets";
+
+  const expressionTitle = document.createElement("div");
+  expressionTitle.textContent = "表情プリセット";
+  expressionTitle.className = "expression-presets-title";
+
+  expressionPanel.appendChild(expressionTitle);
+
+  const presets = [
+    { name: "😊 笑顔", values: {
+      "左目の開閉": 0.8,
+      "右目の開閉": 0.8,
+      "眉の角度": 0.2,
+      "口の開閉": 0.3,
+      "口角": 0.8
+    }},
+    { name: "😠 怒り", values: {
+      "左目の開閉": 0.6,
+      "右目の開閉": 0.6,
+      "眉の角度": -0.8,
+      "口の開閉": 0.2,
+      "口角": -0.8
+    }},
+    { name: "😢 悲しみ", values: {
+      "左目の開閉": 0.5,
+      "右目の開閉": 0.5,
+      "眉の角度": 0.7,
+      "口の開閉": 0.15,
+      "口角": -0.8
+    }},
+    { name: "😲 驚き", values: {
+      "左目の開閉": 1,
+      "右目の開閉": 1,
+      "眉の角度": 1,
+      "口の開閉": 1,
+      "口角": 0
+    }}
+  ];
+
+  presets.forEach(preset => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = preset.name;
+    button.className = "expression-preset-button";
+
+    button.addEventListener("click", () => {
+      for (const [name, value] of Object.entries(preset.values)) {
+        const parameter = state.parameters.find(
+          item => item.name === name
+        );
+
+        if (!parameter) continue;
+
+        setParameterValue(state, parameter.id, value);
+        applyParameterBindings(state, parameter.id);
+        updateParameterUI(state, parameter.id);
+      }
+
+      state.project.modified = true;
+      state.requestRender?.();
+    });
+
+    expressionPanel.appendChild(button);
+  });
+
+  container.appendChild(expressionPanel);
+  
   if (state.parameters.length === 0) {
     const empty = document.createElement("div");
     empty.className = "empty-message";
