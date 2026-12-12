@@ -142,6 +142,7 @@ function isPointInTriangle(px, py, a, b, c) {
 
     // 2本指ズーム
     if (interaction.pointers.size === 2) {
+      finishHistoryGesture();
       const points = [...interaction.pointers.values()];
       const midpoint = getMidpoint(points[0], points[1]);
       const distance = getDistance(points[0], points[1]);
