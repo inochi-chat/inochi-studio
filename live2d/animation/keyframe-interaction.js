@@ -1,7 +1,10 @@
 
+// live2d/animation/keyframe-interaction.js
+
 import {
   selectKeyframe,
-  moveKeyframe
+  moveKeyframe,
+  clearKeyframeSelection
 } from "./keyframe-editor.js";
 
 import {
@@ -16,6 +19,7 @@ import {
   recordHistory
 } from "../core/history-manager.js";
 
+// キーフレーム操作を初期化
 export function initializeKeyframeInteraction(state, canvas) {
   if (!canvas) {
     throw new Error("Timeline canvas was not found.");
@@ -24,7 +28,7 @@ export function initializeKeyframeInteraction(state, canvas) {
   const interaction = {
     dragging: false,
     selected: null,
-    dragOffset: 0,
+    pointerId: null,
     historyStarted: false,
     moved: false
   };
@@ -33,16 +37,29 @@ export function initializeKeyframeInteraction(state, canvas) {
 
   canvas.addEventListener("pointerdown", event => {
     if (event.button !== 0) return;
+    if (interaction.dragging) return;
 
     const rect = canvas.getBoundingClientRect();
+
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
 
-    const hit = findKeyframeAtPosition(state, x, y);
+    const hit = findKeyframeAtPosition(
+      state,
+      x,
+      y
+    );
 
-    if (!hit) return;
+    if (!hit) {
+      if (y >= state.timeline.rulerHeight) {
+        clearKeyframeSelection(state);
+        state.requestTimelineRender?.();
+      }
 
-    selectKeyframe(
+      return;
+    }
+
+    const selected = selectKeyframe(
       state,
       hit.animationId,
       hit.trackId,
@@ -50,19 +67,29 @@ export function initializeKeyframeInteraction(state, canvas) {
       event.shiftKey
     );
 
+    if (!selected) return;
+
     interaction.dragging = true;
     interaction.selected = hit;
-    interaction.dragOffset = 0;
+    interaction.pointerId = event.pointerId;
     interaction.historyStarted = false;
     interaction.moved = false;
 
-    canvas.setPointerCapture(event.pointerId);
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // Pointer Capture が利用できない環境では通常操作を続ける
+    }
 
     state.requestTimelineRender?.();
   });
 
   canvas.addEventListener("pointermove", event => {
-    if (!interaction.dragging || !interaction.selected) {
+    if (
+      !interaction.dragging ||
+      !interaction.selected ||
+      interaction.pointerId !== event.pointerId
+    ) {
       return;
     }
 
@@ -74,7 +101,9 @@ export function initializeKeyframeInteraction(state, canvas) {
     if (state.timeline.snapEnabled) {
       const interval = state.timeline.snapInterval;
 
-      time = Math.round(time / interval) * interval;
+      if (Number.isFinite(interval) && interval > 0) {
+        time = Math.round(time / interval) * interval;
+      }
     }
 
     const track = getTrackById(
@@ -84,16 +113,19 @@ export function initializeKeyframeInteraction(state, canvas) {
     );
 
     const frame = track?.keyframes.find(
-      item => item.id === interaction.selected.keyframeId
+      item =>
+        item.id === interaction.selected.keyframeId
     );
 
-    if (!frame) return;
+    if (!frame) {
+      finishDrag();
+      return;
+    }
 
     if (Math.abs(frame.time - time) < 0.0001) {
       return;
     }
 
-    // 最初に実際に移動するときだけ履歴を保存
     if (!interaction.historyStarted) {
       recordHistory(state);
       interaction.historyStarted = true;
@@ -114,46 +146,76 @@ export function initializeKeyframeInteraction(state, canvas) {
   });
 
   function finishDrag() {
-    if (interaction.historyStarted && interaction.moved) {
+    if (
+      interaction.historyStarted &&
+      interaction.moved
+    ) {
       recordHistory(state);
     }
 
     interaction.dragging = false;
     interaction.selected = null;
+    interaction.pointerId = null;
     interaction.historyStarted = false;
     interaction.moved = false;
+
+    state.requestTimelineRender?.();
   }
 
-  canvas.addEventListener("pointerup", finishDrag);
+  canvas.addEventListener("pointerup", event => {
+    if (
+      interaction.pointerId !== null &&
+      interaction.pointerId !== event.pointerId
+    ) {
+      return;
+    }
+
+    finishDrag();
+  });
+
   canvas.addEventListener("pointercancel", finishDrag);
+  canvas.addEventListener("lostpointercapture", finishDrag);
 
   console.log("Keyframe Interaction: Ready");
 
   return interaction;
 }
 
+// クリック位置のキーフレームを探す
 export function findKeyframeAtPosition(state, x, y) {
-  const animation = state.animations.find(
+  const animation = state.animations?.find(
     item =>
-      item.id === state.animationManager.selectedAnimationId
+      item.id ===
+      state.animationManager?.selectedAnimationId
   );
 
   if (!animation) return null;
 
   const timeline = state.timeline;
 
+  if (!timeline) return null;
+
   const trackHeight = timeline.trackHeight;
   const rulerHeight = timeline.rulerHeight;
 
-  if (y < rulerHeight) return null;
+  if (
+    !Number.isFinite(trackHeight) ||
+    trackHeight <= 0 ||
+    y < rulerHeight
+  ) {
+    return null;
+  }
 
   const trackIndex = Math.floor(
     (y - rulerHeight) / trackHeight
   );
 
-  const track = animation.tracks[trackIndex];
+  const track = animation.tracks?.[trackIndex];
 
-  if (!track || !track.enabled) return null;
+  // 明示的に無効なトラックだけ操作不可
+  if (!track || track.enabled === false) {
+    return null;
+  }
 
   const time = positionToTime(state, x);
 
@@ -162,7 +224,7 @@ export function findKeyframeAtPosition(state, x, y) {
   let closest = null;
   let closestDistance = Infinity;
 
-  for (const frame of track.keyframes) {
+  for (const frame of track.keyframes || []) {
     const frameX =
       frame.time *
       timeline.pixelsPerSecond *
