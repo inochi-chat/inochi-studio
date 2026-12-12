@@ -9,8 +9,10 @@ export function renderTimeline(state, canvas) {
   if (!context) return;
 
   const timeline = state.timeline;
-  const animation = state.animations.find(
-    item => item.id === state.animationManager.selectedAnimationId
+
+  const animation = state.animations?.find(
+    item =>
+      item.id === state.animationManager?.selectedAnimationId
   );
 
   if (!timeline || !animation) {
@@ -108,7 +110,10 @@ function getRulerInterval(pixelsPerSecond) {
 
 function drawTracks(context, state, animation, width, height) {
   const timeline = state.timeline;
-  const tracks = animation.tracks;
+  const tracks = Array.isArray(animation.tracks)
+    ? animation.tracks
+    : [];
+
   const rulerHeight = timeline.rulerHeight;
   const trackHeight = timeline.trackHeight;
 
@@ -120,6 +125,7 @@ function drawTracks(context, state, animation, width, height) {
 
   tracks.forEach((track, index) => {
     const y = rulerHeight + index * trackHeight;
+    const disabled = track.enabled === false;
 
     context.fillStyle =
       index % 2 === 0 ? "#1c1f2b" : "#202331";
@@ -132,9 +138,13 @@ function drawTracks(context, state, animation, width, height) {
     context.lineTo(width, y + trackHeight);
     context.stroke();
 
-    if (!track.enabled) return;
+    const keyframes = Array.isArray(track.keyframes)
+      ? track.keyframes
+      : [];
 
-    track.keyframes.forEach(frame => {
+    keyframes.forEach(frame => {
+      if (!Number.isFinite(frame.time)) return;
+
       const x = timeToPosition(state, frame.time);
 
       if (x < -10 || x > width + 10) return;
@@ -142,7 +152,8 @@ function drawTracks(context, state, animation, width, height) {
       drawKeyframe(
         context,
         x,
-        y + trackHeight / 2
+        y + trackHeight / 2,
+        disabled
       );
     });
   });
@@ -150,7 +161,7 @@ function drawTracks(context, state, animation, width, height) {
   context.restore();
 }
 
-function drawKeyframe(context, x, y) {
+function drawKeyframe(context, x, y, disabled = false) {
   const size = 6;
 
   context.save();
@@ -158,7 +169,10 @@ function drawKeyframe(context, x, y) {
   context.translate(x, y);
   context.rotate(Math.PI / 4);
 
-  context.fillStyle = "#a78bfa";
+  context.fillStyle = disabled
+    ? "rgba(167,139,250,0.3)"
+    : "#a78bfa";
+
   context.fillRect(
     -size / 2,
     -size / 2,
@@ -170,7 +184,7 @@ function drawKeyframe(context, x, y) {
 }
 
 function drawPlayhead(context, state, width, height) {
-  const time = state.animationManager.currentTime || 0;
+  const time = state.animationManager?.currentTime || 0;
   const x = timeToPosition(state, time);
 
   if (x < 0 || x > width) return;
