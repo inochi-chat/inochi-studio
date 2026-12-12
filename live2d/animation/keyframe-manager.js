@@ -1,6 +1,50 @@
 
-import { getTrackById } from "./animation-track.js";
+// live2d/animation/keyframe-manager.js
 
+import {
+  getTrackById
+} from "./animation-track.js";
+
+// アニメーションを取得
+function getAnimation(state, animationId) {
+  return state.animations?.find(
+    item => item.id === animationId
+  ) || null;
+}
+
+// 値を安全に調整
+function normalizeValue(state, track, value) {
+  if (!Number.isFinite(value)) {
+    return null;
+  }
+
+  // パーツ用トラック
+  if (track.targetType === "part") {
+    return value;
+  }
+
+  // パラメータ用トラック
+  const parameter = state.parameters?.find(
+    item => item.id === track.parameterId
+  );
+
+  if (!parameter) return null;
+
+  const min = Number.isFinite(parameter.min)
+    ? parameter.min
+    : value;
+
+  const max = Number.isFinite(parameter.max)
+    ? parameter.max
+    : value;
+
+  return Math.max(
+    min,
+    Math.min(max, value)
+  );
+}
+
+// キーフレームを追加
 export function addKeyframe(
   state,
   animationId,
@@ -14,47 +58,55 @@ export function addKeyframe(
     trackId
   );
 
+  const animation = getAnimation(
+    state,
+    animationId
+  );
+
   if (
     !track ||
-    !Number.isFinite(time) ||
-    !Number.isFinite(value)
+    !animation ||
+    !Number.isFinite(time)
   ) {
     return null;
   }
 
-  const animation = state.animations.find(
-    item => item.id === animationId
+  const normalizedValue = normalizeValue(
+    state,
+    track,
+    value
   );
+
+  if (normalizedValue === null) {
+    return null;
+  }
+
+  const duration = Number.isFinite(animation.duration)
+    ? animation.duration
+    : 0;
 
   const clampedTime = Math.max(
     0,
-    Math.min(animation.duration, time)
+    Math.min(duration, time)
   );
 
-  const parameter = state.parameters.find(
-    item => item.id === track.parameterId
-  );
-
-  if (!parameter) return null;
-
-  const clampedValue = Math.max(
-    parameter.min,
-    Math.min(parameter.max, value)
-  );
-
+  // 同じ時間にある場合は上書き
   const existing = track.keyframes.find(
-    frame => Math.abs(frame.time - clampedTime) < 0.0001
+    frame =>
+      Math.abs(frame.time - clampedTime) < 0.0001
   );
 
   if (existing) {
-    existing.value = clampedValue;
+    existing.value = normalizedValue;
     return existing;
   }
 
   const keyframe = {
-    id: `keyframe_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    id: `keyframe_${Date.now()}_${Math.random()
+      .toString(36)
+      .slice(2, 8)}`,
     time: clampedTime,
-    value: clampedValue,
+    value: normalizedValue,
     interpolation: "linear"
   };
 
@@ -67,6 +119,7 @@ export function addKeyframe(
   return keyframe;
 }
 
+// IDからキーフレームを取得
 export function getKeyframeById(
   state,
   animationId,
@@ -86,6 +139,7 @@ export function getKeyframeById(
   ) || null;
 }
 
+// トラック内のキーフレームをすべて取得
 export function getAllKeyframes(
   state,
   animationId,
@@ -100,6 +154,7 @@ export function getAllKeyframes(
   return track ? [...track.keyframes] : [];
 }
 
+// キーフレームを削除
 export function removeKeyframe(
   state,
   animationId,
@@ -125,6 +180,7 @@ export function removeKeyframe(
   return true;
 }
 
+// キーフレームを更新
 export function updateKeyframe(
   state,
   animationId,
@@ -146,34 +202,38 @@ export function updateKeyframe(
 
   if (!keyframe) return false;
 
+  const animation = getAnimation(
+    state,
+    animationId
+  );
+
+  if (!animation) return false;
+
   if (
     updates.time !== undefined &&
     Number.isFinite(updates.time)
   ) {
-    const animation = state.animations.find(
-      item => item.id === animationId
-    );
-
     keyframe.time = Math.max(
       0,
-      Math.min(animation.duration, updates.time)
+      Math.min(
+        animation.duration,
+        updates.time
+      )
     );
   }
 
-  if (
-    updates.value !== undefined &&
-    Number.isFinite(updates.value)
-  ) {
-    const parameter = state.parameters.find(
-      item => item.id === track.parameterId
+  if (updates.value !== undefined) {
+    const normalizedValue = normalizeValue(
+      state,
+      track,
+      updates.value
     );
 
-    if (!parameter) return false;
+    if (normalizedValue === null) {
+      return false;
+    }
 
-    keyframe.value = Math.max(
-      parameter.min,
-      Math.min(parameter.max, updates.value)
-    );
+    keyframe.value = normalizedValue;
   }
 
   if (
@@ -191,6 +251,7 @@ export function updateKeyframe(
   return true;
 }
 
+// 指定時間に近いキーフレームを取得
 export function findKeyframeAtTime(
   state,
   animationId,
@@ -204,9 +265,12 @@ export function findKeyframeAtTime(
     trackId
   );
 
-  if (!track) return null;
+  if (!track || !Number.isFinite(time)) {
+    return null;
+  }
 
   return track.keyframes.find(
-    frame => Math.abs(frame.time - time) <= tolerance
+    frame =>
+      Math.abs(frame.time - time) <= tolerance
   ) || null;
 }
