@@ -894,3 +894,67 @@ body.workspace-focus .canvas-wrapper {
   flex: 1 1 0;
   min-height: 0;
 }
+
+
+/* =====================================
+   iPhone タッチ操作の最適化
+===================================== */
+
+@media (max-width: 600px) {
+
+  /* ボタンを指で押しやすくする */
+  .editor-header button,
+  .editor-menu button,
+  .canvas-controls button,
+  .timeline-header button,
+  .panel-heading button,
+  .wide-button,
+  .tool-button {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* タイムライン操作ボタン */
+  .timeline-header button {
+    min-height: 40px;
+    padding: 7px 10px;
+  }
+
+  /* パーツ・設定欄の入力 */
+  .right-panel input,
+  .right-panel select,
+  .right-panel button,
+  .left-panel input,
+  .left-panel select,
+  .left-panel button {
+    font-size: 14px;
+  }
+
+  .right-panel input,
+  .right-panel select,
+  .left-panel input,
+  .left-panel select {
+    min-height: 40px;
+    max-width: 100%;
+  }
+
+  /* スライダーを操作しやすくする */
+  input[type="range"] {
+    min-height: 36px;
+    touch-action: pan-y;
+  }
+
+  /* タップ時の文字選択を抑える */
+  .tool-button,
+  .timeline-header button,
+  .canvas-controls button {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* iPhoneの下部セーフエリア */
+  .timeline-panel {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
