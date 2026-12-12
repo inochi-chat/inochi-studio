@@ -51,6 +51,10 @@ import {
 } from "./animation/timeline-interaction.js";
 
 import {
+  initializeKeyframeInteraction
+} from "./animation/keyframe-interaction.js";
+
+import {
   initializeMeshManager
 } from "./mesh/mesh-manager.js";
 
@@ -319,7 +323,8 @@ function initializeTimelineUI() {
   };
 
   initializeTimelineInteraction(state, timelineCanvas);
-
+  initializeKeyframeInteraction(state, timelineCanvas);
+  
   state.requestTimelineRender();
 
   window.addEventListener("resize", () => {
