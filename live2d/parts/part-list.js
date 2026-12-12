@@ -8,7 +8,9 @@ import {
   bringPartToFront,
   sendPartToBack,
   movePartForward,
-  movePartBackward
+  movePartBackward,
+  setPartParent,
+  getParentPart
 } from "./part-manager.js";
 
 const PART_CATEGORIES = [
