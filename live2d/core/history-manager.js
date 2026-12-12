@@ -1,14 +1,16 @@
+
+// live2d/core/history-manager.js
+
 // 編集履歴の管理
 
 const MAX_HISTORY = 50;
 
-// データを複製する
+// データを複製
 function cloneValue(value) {
   if (value === null || typeof value !== "object") {
     return value;
   }
 
-  // 画像などのDOMオブジェクトは参照を維持
   if (
     typeof HTMLImageElement !== "undefined" &&
     value instanceof HTMLImageElement
@@ -48,7 +50,18 @@ function createSnapshot(state) {
     animations: cloneValue(state.animations || []),
 
     selectedPartId: state.selectedPartId,
+    selectedParameterId: state.selectedParameterId,
 
+    // アニメーション管理状態
+    animationManager: cloneValue(
+      state.animationManager || null
+    ),
+
+    currentAnimationId: state.currentAnimationId,
+    currentFrame: state.currentFrame,
+    playback: false,
+
+    // キャンバス状態
     zoom: state.zoom,
     panX: state.panX,
     panY: state.panY,
@@ -70,13 +83,13 @@ export function initializeHistory(state) {
 // 履歴を記録
 export function recordHistory(state) {
   if (!Array.isArray(state.history)) {
-    initializeHistory(state);
-    return;
+    state.history = [];
+    state.historyIndex = -1;
   }
 
   const snapshot = createSnapshot(state);
 
-  // Undo後に編集した場合、未来の履歴を削除
+  // Undo後に編集した場合は未来の履歴を削除
   state.history = state.history.slice(
     0,
     state.historyIndex + 1
@@ -98,6 +111,110 @@ export function recordHistory(state) {
   updateHistoryButtons(state);
 }
 
+// IDの次の番号を取得
+function getNextId(items, prefix) {
+  let maxId = 0;
+
+  for (const item of items || []) {
+    const match = String(item.id).match(
+      new RegExp(`^${prefix}(\\d+)$`)
+    );
+
+    if (match) {
+      maxId = Math.max(
+        maxId,
+        Number(match[1])
+      );
+    }
+  }
+
+  return maxId + 1;
+}
+
+// アニメーション管理状態を整える
+function restoreAnimationManager(state, snapshot) {
+  const saved = cloneValue(
+    snapshot.animationManager
+  );
+
+  if (!saved) {
+    state.animationManager = {
+      nextId: 1,
+      selectedAnimationId: null,
+      currentTime: 0,
+      duration: 5,
+      playing: false,
+      loop: true
+    };
+  } else {
+    state.animationManager = {
+      nextId: saved.nextId || 1,
+      selectedAnimationId: saved.selectedAnimationId,
+      currentTime: saved.currentTime || 0,
+      duration: saved.duration || 5,
+      playing: false,
+      loop: saved.loop !== false
+    };
+  }
+
+  const selected = state.animations.find(
+    animation =>
+      animation.id ===
+      state.animationManager.selectedAnimationId
+  );
+
+  // 選択中のアニメーションが存在しない場合
+  if (!selected) {
+    const fallback = state.animations[0] || null;
+
+    state.animationManager.selectedAnimationId =
+      fallback?.id || null;
+
+    state.animationManager.currentTime = 0;
+
+    state.animationManager.duration =
+      fallback?.duration || 5;
+
+    state.animationManager.loop =
+      fallback?.loop !== false;
+
+    return;
+  }
+
+  state.animationManager.duration =
+    selected.duration;
+
+  state.animationManager.currentTime = Math.max(
+    0,
+    Math.min(
+      selected.duration,
+      state.animationManager.currentTime
+    )
+  );
+
+  state.animationManager.loop =
+    selected.loop !== false;
+
+  // アニメーションIDの重複を防ぐ
+  const maxId = state.animations.reduce(
+    (max, animation) => {
+      const match = String(animation.id).match(
+        /^animation_(\d+)$/
+      );
+
+      return match
+        ? Math.max(max, Number(match[1]))
+        : max;
+    },
+    0
+  );
+
+  state.animationManager.nextId = Math.max(
+    state.animationManager.nextId,
+    maxId + 1
+  );
+}
+
 // 保存状態を復元
 function restoreSnapshot(state, snapshot) {
   state.parts = cloneValue(snapshot.parts);
@@ -109,6 +226,19 @@ function restoreSnapshot(state, snapshot) {
   state.animations = cloneValue(snapshot.animations);
 
   state.selectedPartId = snapshot.selectedPartId;
+  state.selectedParameterId =
+    snapshot.selectedParameterId;
+
+  state.currentAnimationId =
+    snapshot.currentAnimationId;
+
+  state.currentFrame =
+    snapshot.currentFrame ?? 0;
+
+  // 再生中の状態は復元せず停止する
+  state.playback = false;
+
+  restoreAnimationManager(state, snapshot);
 
   state.zoom = snapshot.zoom;
   state.panX = snapshot.panX;
@@ -116,6 +246,7 @@ function restoreSnapshot(state, snapshot) {
 
   state.project = cloneValue(snapshot.project);
 
+  // 各マネージャーのIDを更新
   if (state.partManager) {
     state.partManager.selectedPartId =
       state.selectedPartId;
@@ -134,31 +265,22 @@ function restoreSnapshot(state, snapshot) {
       getNextId(state.images, "image_");
   }
 
+  // 選択状態と画面を更新
   state.refreshPartList?.();
+  state.refreshAnimationSelect?.();
+
   state.requestRender?.();
   state.requestTimelineRender?.();
-}
 
-// IDの次の番号を取得
-function getNextId(items, prefix) {
-  let maxId = 0;
-
-  for (const item of items || []) {
-    const match = String(item.id).match(
-      new RegExp(`^${prefix}(\\d+)$`)
-    );
-
-    if (match) {
-      maxId = Math.max(maxId, Number(match[1]));
-    }
-  }
-
-  return maxId + 1;
+  updateHistoryButtons(state);
 }
 
 // 元に戻す
 export function undo(state) {
-  if (state.historyIndex <= 0) {
+  if (
+    !Array.isArray(state.history) ||
+    state.historyIndex <= 0
+  ) {
     return false;
   }
 
@@ -169,16 +291,15 @@ export function undo(state) {
     state.history[state.historyIndex]
   );
 
-  updateHistoryButtons(state);
-
   return true;
 }
 
 // やり直す
 export function redo(state) {
   if (
+    !Array.isArray(state.history) ||
     state.historyIndex >=
-    state.history.length - 1
+      state.history.length - 1
   ) {
     return false;
   }
@@ -189,8 +310,6 @@ export function redo(state) {
     state,
     state.history[state.historyIndex]
   );
-
-  updateHistoryButtons(state);
 
   return true;
 }
@@ -205,12 +324,14 @@ export function updateHistoryButtons(state) {
 
   if (undoButton) {
     undoButton.disabled =
+      !Array.isArray(state.history) ||
       state.historyIndex <= 0;
   }
 
   if (redoButton) {
     redoButton.disabled =
+      !Array.isArray(state.history) ||
       state.historyIndex >=
-      state.history.length - 1;
+        state.history.length - 1;
   }
 }
