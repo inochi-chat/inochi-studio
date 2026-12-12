@@ -55,6 +55,10 @@ import {
 } from "./animation/keyframe-interaction.js";
 
 import {
+  initializeKeyframeEditor
+} from "./animation/keyframe-editor.js";
+
+import {
   initializeMeshManager
 } from "./mesh/mesh-manager.js";
 
@@ -811,6 +815,7 @@ function startEditor() {
 
   initializeParameterControls();
   initializeAnimationControls();
+  initializeKeyframeEditor(state);
   initializeTimelineUI();
   initializeEditorMenu();
   initializeProjectControls();
