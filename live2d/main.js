@@ -6,7 +6,8 @@ import { renderCanvas } from "./canvas/canvas-renderer.js";
 import {
   initializeHistory,
   undo,
-  redo
+  redo,
+  recordHistory
 } from "./core/history-manager.js";
 
 import {
@@ -25,7 +26,13 @@ import {
 
 import {
   initializeAnimationManager,
-  createAnimation
+  createAnimation,
+  getSelectedAnimation,
+  selectAnimation,
+  removeAnimation,
+  renameAnimation,
+  setAnimationDuration,
+  setAnimationLoop
 } from "./animation/animation-manager.js";
 
 import {
@@ -55,15 +62,12 @@ import {
 } from "./animation/keyframe-interaction.js";
 
 import {
+  initializeKeyframeEditor,
   duplicateKeyframe,
   copySelectedKeyframes,
   pasteKeyframes,
   deleteSelectedKeyframes,
   getSelectedKeyframes
-} from "./animation/keyframe-editor.js";
-
-import {
-  initializeKeyframeEditor
 } from "./animation/keyframe-editor.js";
 
 import {
@@ -128,9 +132,14 @@ const menuItems = {
   ],
 
   animation: [
+    { label: "アニメーション作成", target: "newAnimationButton" },
     { label: "再生", target: "playButton" },
     { label: "停止", target: "stopButton" },
-    { label: "キーフレームを追加", target: "addKeyframeButton" }
+    { label: "キーフレームを追加", target: "addKeyframeButton" },
+    { label: "キーフレームを複製", target: "duplicateKeyframeButton" },
+    { label: "キーフレームをコピー", target: "copyKeyframeButton" },
+    { label: "キーフレームを貼り付け", target: "pasteKeyframeButton" },
+    { label: "キーフレームを削除", target: "deleteKeyframeButton" }
   ],
 
   help: [
@@ -298,6 +307,8 @@ function initializeParameterControls() {
   if (!addButton) return;
 
   addButton.addEventListener("click", () => {
+    recordHistory(state);
+
     createParameter(state, {
       name: `パラメータ ${state.parameters.length + 1}`,
       value: 0,
@@ -306,6 +317,7 @@ function initializeParameterControls() {
       step: 0.01
     });
 
+    recordHistory(state);
     renderParameterUI(state);
     state.project.modified = true;
   });
@@ -336,12 +348,280 @@ function initializeTimelineUI() {
 
   initializeTimelineInteraction(state, timelineCanvas);
   initializeKeyframeInteraction(state, timelineCanvas);
-  
+
   state.requestTimelineRender();
 
   window.addEventListener("resize", () => {
     state.requestTimelineRender?.();
   });
+}
+
+
+// ボタン作成
+function createControlButton(parent, id, label, action) {
+  const button = document.createElement("button");
+
+  button.id = id;
+  button.type = "button";
+  button.textContent = label;
+
+  button.addEventListener("click", action);
+
+  parent.appendChild(button);
+
+  return button;
+}
+
+
+// アニメーション管理UI
+function initializeAnimationManagement(controls) {
+  if (!controls) return;
+
+  const select = document.createElement("select");
+  select.id = "animationSelect";
+  select.setAttribute("aria-label", "アニメーション選択");
+
+  select.style.maxWidth = "150px";
+
+  controls.appendChild(select);
+
+  function refreshAnimationSelect() {
+    select.replaceChildren();
+
+    state.animations.forEach(animation => {
+      const option = document.createElement("option");
+
+      option.value = animation.id;
+      option.textContent = animation.name;
+
+      select.appendChild(option);
+    });
+
+    select.value =
+      state.animationManager.selectedAnimationId || "";
+  }
+
+  select.addEventListener("change", () => {
+    stopAnimation(state);
+
+    selectAnimation(state, select.value);
+
+    state.requestTimelineRender?.();
+    state.requestRender?.();
+  });
+
+
+  // 新規作成
+  createControlButton(
+    controls,
+    "newAnimationButton",
+    "＋ アニメ作成",
+    () => {
+      const name = prompt(
+        "アニメーション名を入力してね",
+        "新しいアニメーション"
+      );
+
+      if (name === null || !name.trim()) return;
+
+      recordHistory(state);
+
+      createAnimation(state, {
+        name: name.trim(),
+        duration: 5,
+        frameRate: 30
+      });
+
+      recordHistory(state);
+
+      state.project.modified = true;
+
+      refreshAnimationSelect();
+      state.requestTimelineRender?.();
+    }
+  );
+
+
+  // 名前変更
+  createControlButton(
+    controls,
+    "renameAnimationButton",
+    "名前変更",
+    () => {
+      const animation = getSelectedAnimation(state);
+
+      if (!animation) {
+        alert("アニメーションを選択してね！");
+        return;
+      }
+
+      const name = prompt(
+        "新しい名前を入力してね",
+        animation.name
+      );
+
+      if (name === null) return;
+
+      if (!name.trim()) {
+        alert("名前を入力してね！");
+        return;
+      }
+
+      recordHistory(state);
+
+      const success = renameAnimation(
+        state,
+        animation.id,
+        name
+      );
+
+      if (!success) return;
+
+      recordHistory(state);
+
+      state.project.modified = true;
+
+      refreshAnimationSelect();
+    }
+  );
+
+
+  // 長さ変更
+  createControlButton(
+    controls,
+    "durationAnimationButton",
+    "長さ変更",
+    () => {
+      const animation = getSelectedAnimation(state);
+
+      if (!animation) {
+        alert("アニメーションを選択してね！");
+        return;
+      }
+
+      const value = prompt(
+        "長さを秒で入力してね",
+        String(animation.duration)
+      );
+
+      if (value === null) return;
+
+      const duration = Number(value);
+
+      if (!Number.isFinite(duration) || duration <= 0) {
+        alert("0より大きい数字を入力してね！");
+        return;
+      }
+
+      recordHistory(state);
+
+      const success = setAnimationDuration(
+        state,
+        animation.id,
+        duration
+      );
+
+      if (!success) return;
+
+      recordHistory(state);
+
+      state.project.modified = true;
+      state.requestTimelineRender?.();
+    }
+  );
+
+
+  // ループ切り替え
+  createControlButton(
+    controls,
+    "loopAnimationButton",
+    "ループ切替",
+    () => {
+      const animation = getSelectedAnimation(state);
+
+      if (!animation) {
+        alert("アニメーションを選択してね！");
+        return;
+      }
+
+      const nextValue = !animation.loop;
+
+      recordHistory(state);
+
+      const success = setAnimationLoop(
+        state,
+        animation.id,
+        nextValue
+      );
+
+      if (!success) return;
+
+      recordHistory(state);
+
+      state.project.modified = true;
+
+      alert(
+        nextValue
+          ? "ループ再生 ON"
+          : "ループ再生 OFF"
+      );
+    }
+  );
+
+
+  // 削除
+  createControlButton(
+    controls,
+    "deleteAnimationButton",
+    "アニメ削除",
+    () => {
+      const animation = getSelectedAnimation(state);
+
+      if (!animation) {
+        alert("アニメーションを選択してね！");
+        return;
+      }
+
+      if (state.animations.length <= 1) {
+        alert("最後のアニメーションは削除できないよ！");
+        return;
+      }
+
+      if (!confirm(`「${animation.name}」を削除する？`)) {
+        return;
+      }
+
+      stopAnimation(state);
+
+      recordHistory(state);
+
+      const success = removeAnimation(
+        state,
+        animation.id
+      );
+
+      if (!success) return;
+
+      const nextId =
+        state.animationManager.selectedAnimationId;
+
+      if (nextId) {
+        selectAnimation(state, nextId);
+      }
+
+      recordHistory(state);
+
+      state.project.modified = true;
+
+      refreshAnimationSelect();
+      state.requestTimelineRender?.();
+      state.requestRender?.();
+    }
+  );
+
+  refreshAnimationSelect();
+
+  state.refreshAnimationSelect = refreshAnimationSelect;
 }
 
 
@@ -383,21 +663,17 @@ function initializeAnimationControls() {
     console.log("キーフレームを記録したよ！", recorded);
   });
 
-    // キーフレーム操作ボタン
   const controls = keyframeButton?.parentElement;
 
-  if (controls) {
-    const createButton = (id, label, action) => {
-      const button = document.createElement("button");
-      button.id = id;
-      button.type = "button";
-      button.textContent = label;
-      button.addEventListener("click", action);
-      controls.appendChild(button);
-    };
+  if (!controls) return;
 
-    // 複製
-    createButton("duplicateKeyframeButton", "複製", () => {
+
+  // キーフレーム複製
+  createControlButton(
+    controls,
+    "duplicateKeyframeButton",
+    "複製",
+    () => {
       const selected = getSelectedKeyframes(state);
 
       if (selected.length === 0) {
@@ -405,27 +681,47 @@ function initializeAnimationControls() {
         return;
       }
 
+      let duplicated = 0;
+
       for (const item of selected) {
-        duplicateKeyframe(
+        const result = duplicateKeyframe(
           state,
           item.animationId,
           item.trackId,
           item.keyframeId
         );
+
+        if (result) duplicated++;
+      }
+
+      if (duplicated === 0) {
+        alert("複製できなかったよ！");
       }
 
       state.requestTimelineRender?.();
-    });
+    }
+  );
 
-    // コピー
-    createButton("copyKeyframeButton", "コピー", () => {
+
+  // キーフレームコピー
+  createControlButton(
+    controls,
+    "copyKeyframeButton",
+    "コピー",
+    () => {
       if (!copySelectedKeyframes(state)) {
         alert("コピーするキーフレームを選択してね！");
       }
-    });
+    }
+  );
 
-    // 貼り付け
-    createButton("pasteKeyframeButton", "貼り付け", () => {
+
+  // キーフレーム貼り付け
+  createControlButton(
+    controls,
+    "pasteKeyframeButton",
+    "貼り付け",
+    () => {
       const animationId =
         state.animationManager.selectedAnimationId;
 
@@ -440,10 +736,16 @@ function initializeAnimationControls() {
       }
 
       state.requestTimelineRender?.();
-    });
+    }
+  );
 
-    // 削除
-    createButton("deleteKeyframeButton", "削除", () => {
+
+  // キーフレーム削除
+  createControlButton(
+    controls,
+    "deleteKeyframeButton",
+    "削除",
+    () => {
       const deleted = deleteSelectedKeyframes(state);
 
       if (deleted === 0) {
@@ -451,9 +753,12 @@ function initializeAnimationControls() {
       }
 
       state.requestTimelineRender?.();
-    });
-  }
-  
+    }
+  );
+
+
+  // アニメーション管理
+  initializeAnimationManagement(controls);
 }
 
 
@@ -572,6 +877,8 @@ function initializeProjectControls() {
       renderParameterUI(state);
       state.requestRender?.();
       state.requestTimelineRender?.();
+
+      state.refreshAnimationSelect?.();
 
       initializeHistory(state);
 
@@ -776,7 +1083,7 @@ function initializeMeshControls() {
       return;
     }
 
-    const askIndex = (label) => {
+    const askIndex = label => {
       const value = prompt(
         `${label}の頂点番号を入力してね（0から開始）`
       );
@@ -800,15 +1107,12 @@ function initializeMeshControls() {
     };
 
     const a = askIndex("1つ目");
-
     if (a === null) return;
 
     const b = askIndex("2つ目");
-
     if (b === null) return;
 
     const c = askIndex("3つ目");
-
     if (c === null) return;
 
     if (new Set([a, b, c]).size !== 3) {
@@ -897,6 +1201,7 @@ function startEditor() {
   initializeAnimationControls();
   initializeKeyframeEditor(state);
   initializeTimelineUI();
+
   initializeEditorMenu();
   initializeProjectControls();
 
