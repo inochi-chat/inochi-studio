@@ -12,6 +12,10 @@ import {
   getTrackById
 } from "./animation-track.js";
 
+import {
+  recordHistory
+} from "../core/history-manager.js";
+
 export function initializeKeyframeInteraction(state, canvas) {
   if (!canvas) {
     throw new Error("Timeline canvas was not found.");
@@ -20,7 +24,9 @@ export function initializeKeyframeInteraction(state, canvas) {
   const interaction = {
     dragging: false,
     selected: null,
-    dragOffset: 0
+    dragOffset: 0,
+    historyStarted: false,
+    moved: false
   };
 
   state.keyframeInteraction = interaction;
@@ -29,15 +35,10 @@ export function initializeKeyframeInteraction(state, canvas) {
     if (event.button !== 0) return;
 
     const rect = canvas.getBoundingClientRect();
-
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
 
-    const hit = findKeyframeAtPosition(
-      state,
-      x,
-      y
-    );
+    const hit = findKeyframeAtPosition(state, x, y);
 
     if (!hit) return;
 
@@ -52,6 +53,8 @@ export function initializeKeyframeInteraction(state, canvas) {
     interaction.dragging = true;
     interaction.selected = hit;
     interaction.dragOffset = 0;
+    interaction.historyStarted = false;
+    interaction.moved = false;
 
     canvas.setPointerCapture(event.pointerId);
 
@@ -74,7 +77,29 @@ export function initializeKeyframeInteraction(state, canvas) {
       time = Math.round(time / interval) * interval;
     }
 
-    moveKeyframe(
+    const track = getTrackById(
+      state,
+      interaction.selected.animationId,
+      interaction.selected.trackId
+    );
+
+    const frame = track?.keyframes.find(
+      item => item.id === interaction.selected.keyframeId
+    );
+
+    if (!frame) return;
+
+    if (Math.abs(frame.time - time) < 0.0001) {
+      return;
+    }
+
+    // 最初に実際に移動するときだけ履歴を保存
+    if (!interaction.historyStarted) {
+      recordHistory(state);
+      interaction.historyStarted = true;
+    }
+
+    const moved = moveKeyframe(
       state,
       interaction.selected.animationId,
       interaction.selected.trackId,
@@ -82,18 +107,25 @@ export function initializeKeyframeInteraction(state, canvas) {
       time
     );
 
-    state.requestTimelineRender?.();
+    if (moved) {
+      interaction.moved = true;
+      state.requestTimelineRender?.();
+    }
   });
 
-  canvas.addEventListener("pointerup", () => {
-    interaction.dragging = false;
-    interaction.selected = null;
-  });
+  function finishDrag() {
+    if (interaction.historyStarted && interaction.moved) {
+      recordHistory(state);
+    }
 
-  canvas.addEventListener("pointercancel", () => {
     interaction.dragging = false;
     interaction.selected = null;
-  });
+    interaction.historyStarted = false;
+    interaction.moved = false;
+  }
+
+  canvas.addEventListener("pointerup", finishDrag);
+  canvas.addEventListener("pointercancel", finishDrag);
 
   console.log("Keyframe Interaction: Ready");
 
@@ -131,7 +163,8 @@ export function findKeyframeAtPosition(state, x, y) {
   let closestDistance = Infinity;
 
   for (const frame of track.keyframes) {
-    const frameX = frame.time *
+    const frameX =
+      frame.time *
       timeline.pixelsPerSecond *
       timeline.zoom -
       timeline.scrollX;
