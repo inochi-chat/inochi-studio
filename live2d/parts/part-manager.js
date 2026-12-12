@@ -1,7 +1,6 @@
 
 import { recordHistory } from "../core/history-manager.js";
 
-
 export function initializePartManager(state) {
   if (!Array.isArray(state.parts)) {
     state.parts = [];
@@ -15,45 +14,31 @@ export function initializePartManager(state) {
   console.log("Part Manager: Ready");
 }
 
-
 // パーツ作成
 export function createPart(state, options = {}) {
   recordHistory(state);
 
   const part = {
     id: `part_${state.partManager.nextId++}`,
-
     name: options.name || "新しいパーツ",
-
     image: options.image || null,
-
     x: options.x ?? 0,
     y: options.y ?? 0,
-
     width: options.width || options.image?.naturalWidth || 0,
     height: options.height || options.image?.naturalHeight || 0,
-
     rotation: 0,
-
     scaleX: 1,
     scaleY: 1,
-
     visible: true,
     locked: false,
-
     opacity: 1,
-
     parentId: null,
-
     meshId: null,
-
     deformerIds: [],
-
     createdAt: Date.now()
   };
 
   state.parts.push(part);
-
   selectPart(state, part.id);
 
   recordHistory(state);
@@ -64,26 +49,19 @@ export function createPart(state, options = {}) {
   return part;
 }
 
-
 // IDからパーツを取得
 export function getPartById(state, partId) {
-  return state.parts.find(
-    part => part.id === partId
-  ) || null;
+  return state.parts.find(part => part.id === partId) || null;
 }
-
 
 // 全パーツを取得
 export function getAllParts(state) {
   return [...state.parts];
 }
 
-
 // パーツ削除
 export function removePart(state, partId) {
-  const index = state.parts.findIndex(
-    part => part.id === partId
-  );
+  const index = state.parts.findIndex(part => part.id === partId);
 
   if (index === -1) return false;
 
@@ -91,7 +69,6 @@ export function removePart(state, partId) {
 
   state.parts.splice(index, 1);
 
-  // 子パーツの親を解除
   state.parts.forEach(part => {
     if (part.parentId === partId) {
       part.parentId = null;
@@ -111,7 +88,6 @@ export function removePart(state, partId) {
   return true;
 }
 
-
 // パーツ選択
 export function selectPart(state, partId) {
   const part = getPartById(state, partId);
@@ -124,32 +100,24 @@ export function selectPart(state, partId) {
   return true;
 }
 
-
 // 名前変更
 export function renamePart(state, partId, newName) {
   const part = getPartById(state, partId);
 
-  if (!part || typeof newName !== "string") {
-    return false;
-  }
+  if (!part || typeof newName !== "string") return false;
 
   const name = newName.trim();
 
-  if (!name || name === part.name) {
-    return false;
-  }
+  if (!name || name === part.name) return false;
 
   recordHistory(state);
-
   part.name = name;
-
   recordHistory(state);
 
   state.refreshPartList?.();
 
   return true;
 }
-
 
 // 表示切り替え
 export function setPartVisibility(state, partId, visible) {
@@ -162,9 +130,7 @@ export function setPartVisibility(state, partId, visible) {
   if (part.visible === nextValue) return true;
 
   recordHistory(state);
-
   part.visible = nextValue;
-
   recordHistory(state);
 
   state.requestRender?.();
@@ -172,7 +138,6 @@ export function setPartVisibility(state, partId, visible) {
 
   return true;
 }
-
 
 // ロック切り替え
 export function setPartLocked(state, partId, locked) {
@@ -185,16 +150,13 @@ export function setPartLocked(state, partId, locked) {
   if (part.locked === nextValue) return true;
 
   recordHistory(state);
-
   part.locked = nextValue;
-
   recordHistory(state);
 
   state.refreshPartList?.();
 
   return true;
 }
-
 
 // パーツ複製
 export function duplicatePart(state, partId) {
@@ -206,21 +168,15 @@ export function duplicatePart(state, partId) {
 
   const duplicate = {
     ...original,
-
     id: `part_${state.partManager.nextId++}`,
-
     name: `${original.name} コピー`,
-
     x: original.x + 20,
     y: original.y + 20,
-
     deformerIds: [...original.deformerIds],
-
     createdAt: Date.now()
   };
 
   state.parts.push(duplicate);
-
   selectPart(state, duplicate.id);
 
   recordHistory(state);
@@ -231,20 +187,20 @@ export function duplicatePart(state, partId) {
   return duplicate;
 }
 
-
 // 重なり順を変更する共通処理
 function changePartOrder(state, partId, action) {
-  const index = state.parts.findIndex(
-    part => part.id === partId
-  );
+  const index = state.parts.findIndex(part => part.id === partId);
 
   if (index === -1) return false;
+
+  // 変更前の状態を先に保存
+  recordHistory(state);
 
   const changed = action(index);
 
   if (!changed) return false;
 
-  // 順番変更後の状態を記録
+  // 変更後の状態も保存
   recordHistory(state);
 
   state.refreshPartList?.();
@@ -252,7 +208,6 @@ function changePartOrder(state, partId, action) {
 
   return true;
 }
-
 
 // 最前面へ
 export function bringPartToFront(state, partId) {
@@ -266,7 +221,6 @@ export function bringPartToFront(state, partId) {
   });
 }
 
-
 // 最背面へ
 export function sendPartToBack(state, partId) {
   return changePartOrder(state, partId, index => {
@@ -278,7 +232,6 @@ export function sendPartToBack(state, partId) {
     return true;
   });
 }
-
 
 // 1つ前へ
 export function movePartForward(state, partId) {
@@ -297,7 +250,6 @@ export function movePartForward(state, partId) {
   });
 }
 
-
 // 1つ後ろへ
 export function movePartBackward(state, partId) {
   return changePartOrder(state, partId, index => {
@@ -315,7 +267,6 @@ export function movePartBackward(state, partId) {
   });
 }
 
-
 // 親パーツを設定
 export function setPartParent(state, childId, parentId) {
   const child = getPartById(state, childId);
@@ -326,9 +277,7 @@ export function setPartParent(state, childId, parentId) {
     if (child.parentId === null) return true;
 
     recordHistory(state);
-
     child.parentId = null;
-
     recordHistory(state);
 
     state.refreshPartList?.();
@@ -338,17 +287,12 @@ export function setPartParent(state, childId, parentId) {
 
   const parent = getPartById(state, parentId);
 
-  if (!parent) return false;
+  if (!parent || childId === parentId) return false;
 
-  if (childId === parentId) return false;
-
-  // 循環する親子関係を防止
   let current = parent;
 
   while (current) {
-    if (current.id === childId) {
-      return false;
-    }
+    if (current.id === childId) return false;
 
     current = current.parentId
       ? getPartById(state, current.parentId)
@@ -358,9 +302,7 @@ export function setPartParent(state, childId, parentId) {
   if (child.parentId === parentId) return true;
 
   recordHistory(state);
-
   child.parentId = parentId;
-
   recordHistory(state);
 
   state.refreshPartList?.();
@@ -368,14 +310,10 @@ export function setPartParent(state, childId, parentId) {
   return true;
 }
 
-
 // 子パーツ一覧
 export function getChildParts(state, parentId) {
-  return state.parts.filter(
-    part => part.parentId === parentId
-  );
+  return state.parts.filter(part => part.parentId === parentId);
 }
-
 
 // 親パーツを取得
 export function getParentPart(state, partId) {
@@ -385,7 +323,6 @@ export function getParentPart(state, partId) {
 
   return getPartById(state, part.parentId);
 }
-
 
 // 親子関係を解除
 export function clearPartParent(state, childId) {
