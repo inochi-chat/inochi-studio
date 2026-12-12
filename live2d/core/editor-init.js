@@ -1,3 +1,4 @@
+
 import { initializeCanvas } from "../canvas/canvas-manager.js";
 import { initializePartManager } from "../parts/part-manager.js";
 import { initializePartList } from "../parts/part-list.js";
@@ -8,6 +9,7 @@ import { initializeImageImportUI } from "./image-import-ui.js";
 import { initializeEditorToolbar } from "./editor-toolbar.js";
 import { initializeSegmentationUI } from "../ai/segmentation-ui.js?v=4";
 import { initializeSeeThroughUI } from "../ai/see-through-ui.js";
+import { initializeWorkspaceControls } from "./workspace-controls.js";
 import { renderCanvas } from "../canvas/canvas-renderer.js";
 
 export function initializeEditor(state) {
@@ -29,11 +31,14 @@ export function initializeEditor(state) {
   initializeEditorToolbar(state);
   initializeEditorEvents(state);
 
-  // 既存のAIパーツ切り抜き
+  // AIパーツ切り抜き
   initializeSegmentationUI(state);
 
-  // See-through高精度AIパーツ分け
+  // See-through AIパーツ分け
   initializeSeeThroughUI();
+
+  // 画面レイアウト切り替え
+  initializeWorkspaceControls();
 
   state.initialized = true;
 
