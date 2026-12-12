@@ -1,251 +1,225 @@
 
-import {
-  getSelectedAnimation
-} from "./animation-manager.js";
+import { getSelectedAnimation } from "./animation-manager.js";
 
 import {
   getAllTracks,
   renameTrack,
+  removeTrack,
   setTrackEnabled,
-  clearTrackKeyframes,
-  removeTrack
+  clearTrackKeyframes
 } from "./animation-track.js";
 
-import {
-  recordHistory
-} from "../core/history-manager.js";
+import { recordHistory } from "../core/history-manager.js";
 
 export function initializeTrackUI(state, parent) {
-  if (!parent) return;
+  if (!parent) return null;
 
-  const container = document.createElement("div");
-  container.id = "trackManagement";
-  container.style.display = "flex";
-  container.style.flexWrap = "wrap";
-  container.style.gap = "6px";
-  container.style.alignItems = "center";
-  container.style.width = "100%";
+  const panel = document.createElement("div");
+  panel.id = "trackManagementPanel";
 
-  const select = document.createElement("select");
-  select.id = "trackSelect";
-  select.setAttribute("aria-label", "トラック選択");
+  Object.assign(panel.style, {
+    width: "100%",
+    marginTop: "12px",
+    padding: "10px",
+    borderRadius: "8px",
+    background: "#202331",
+    color: "#fff",
+    boxSizing: "border-box"
+  });
 
-  const refreshButton = document.createElement("button");
-  refreshButton.type = "button";
-  refreshButton.textContent = "更新";
+  const heading = document.createElement("h3");
+  heading.textContent = "トラック管理";
+  heading.style.margin = "0 0 10px";
 
-  const renameButton = document.createElement("button");
-  renameButton.type = "button";
-  renameButton.textContent = "名前変更";
+  const list = document.createElement("div");
+  list.id = "trackManagementList";
 
-  const enabledButton = document.createElement("button");
-  enabledButton.type = "button";
+  panel.append(heading, list);
+  parent.appendChild(panel);
 
-  const clearButton = document.createElement("button");
-  clearButton.type = "button";
-  clearButton.textContent = "キー全削除";
+  function makeButton(label, action) {
+    const button = document.createElement("button");
 
-  const deleteButton = document.createElement("button");
-  deleteButton.type = "button";
-  deleteButton.textContent = "トラック削除";
+    button.type = "button";
+    button.textContent = label;
+    button.addEventListener("click", action);
 
-  container.append(
-    select,
-    refreshButton,
-    renameButton,
-    enabledButton,
-    clearButton,
-    deleteButton
-  );
+    Object.assign(button.style, {
+      padding: "6px 9px",
+      margin: "3px",
+      borderRadius: "5px",
+      border: "1px solid #666",
+      color: "#fff",
+      background: "#34384b"
+    });
 
-  parent.appendChild(container);
-
-  let selectedTrackId = null;
-
-  function getCurrentTrack() {
-    const animation = getSelectedAnimation(state);
-
-    if (!animation || !selectedTrackId) return null;
-
-    return getAllTracks(state, animation.id).find(
-      track => track.id === selectedTrackId
-    ) || null;
+    return button;
   }
 
   function refresh() {
-    const animation = getSelectedAnimation(state);
-    const previousId = selectedTrackId;
+    list.replaceChildren();
 
-    select.replaceChildren();
+    const animation = getSelectedAnimation(state);
 
     if (!animation) {
-      selectedTrackId = null;
-      enabledButton.textContent = "有効／無効";
+      list.textContent = "アニメーションがありません";
       return;
     }
 
     const tracks = getAllTracks(state, animation.id);
 
+    if (tracks.length === 0) {
+      list.textContent = "トラックがありません";
+      return;
+    }
+
     tracks.forEach(track => {
-      const option = document.createElement("option");
+      const row = document.createElement("div");
 
-      option.value = track.id;
-      option.textContent =
-        `${track.name || track.id}` +
-        (track.enabled === false ? "（無効）" : "");
+      Object.assign(row.style, {
+        padding: "9px",
+        marginBottom: "7px",
+        borderRadius: "6px",
+        background: "#2b3040",
+        opacity: track.enabled === false ? "0.55" : "1"
+      });
 
-      select.appendChild(option);
+      const title = document.createElement("div");
+      title.textContent = track.name || "名称未設定";
+      title.style.fontWeight = "bold";
+      title.style.marginBottom = "6px";
+
+      const info = document.createElement("div");
+
+      const target = track.targetType === "part"
+        ? `${track.partId} / ${track.property}`
+        : `パラメータ: ${track.parameterId}`;
+
+      info.textContent =
+        `${target} ・ ${track.keyframes?.length || 0} キーフレーム`;
+
+      info.style.fontSize = "12px";
+      info.style.color = "#b9bfd0";
+      info.style.marginBottom = "6px";
+
+      const enabledLabel = document.createElement("label");
+      enabledLabel.style.display = "inline-flex";
+      enabledLabel.style.alignItems = "center";
+      enabledLabel.style.gap = "5px";
+      enabledLabel.style.marginRight = "5px";
+
+      const enabled = document.createElement("input");
+      enabled.type = "checkbox";
+      enabled.checked = track.enabled !== false;
+
+      enabled.addEventListener("change", () => {
+        recordHistory(state);
+
+        setTrackEnabled(
+          state,
+          animation.id,
+          track.id,
+          enabled.checked
+        );
+
+        recordHistory(state);
+
+        state.project.modified = true;
+        state.requestTimelineRender?.();
+        refresh();
+      });
+
+      enabledLabel.append(enabled, "有効");
+
+      const renameButton = makeButton("名前変更", () => {
+        const name = prompt(
+          "トラック名を入力してね",
+          track.name || ""
+        );
+
+        if (name === null || !name.trim()) return;
+
+        recordHistory(state);
+
+        const success = renameTrack(
+          state,
+          animation.id,
+          track.id,
+          name
+        );
+
+        if (!success) return;
+
+        recordHistory(state);
+
+        state.project.modified = true;
+        refresh();
+      });
+
+      const clearButton = makeButton("キー全削除", () => {
+        if (!confirm("このトラックのキーフレームを全部削除する？")) {
+          return;
+        }
+
+        recordHistory(state);
+
+        const success = clearTrackKeyframes(
+          state,
+          animation.id,
+          track.id
+        );
+
+        if (!success) return;
+
+        recordHistory(state);
+
+        state.project.modified = true;
+        state.requestTimelineRender?.();
+        refresh();
+      });
+
+      const deleteButton = makeButton("トラック削除", () => {
+        if (!confirm("このトラックを削除する？")) {
+          return;
+        }
+
+        recordHistory(state);
+
+        const success = removeTrack(
+          state,
+          animation.id,
+          track.id
+        );
+
+        if (!success) return;
+
+        recordHistory(state);
+
+        state.project.modified = true;
+        state.requestTimelineRender?.();
+        refresh();
+      });
+
+      row.append(
+        title,
+        info,
+        enabledLabel,
+        document.createElement("br"),
+        renameButton,
+        clearButton,
+        deleteButton
+      );
+
+      list.appendChild(row);
     });
-
-    const stillExists = tracks.some(
-      track => track.id === previousId
-    );
-
-    selectedTrackId = stillExists
-      ? previousId
-      : tracks[0]?.id || null;
-
-    select.value = selectedTrackId || "";
-
-    const track = getCurrentTrack();
-
-    enabledButton.textContent =
-      track?.enabled === false ? "有効にする" : "無効にする";
-
-    const hasTracks = tracks.length > 0;
-
-    renameButton.disabled = !hasTracks;
-    enabledButton.disabled = !hasTracks;
-    clearButton.disabled = !hasTracks;
-    deleteButton.disabled = !hasTracks;
   }
-
-  select.addEventListener("change", () => {
-    selectedTrackId = select.value;
-    refresh();
-  });
-
-  refreshButton.addEventListener("click", refresh);
-
-  renameButton.addEventListener("click", () => {
-    const animation = getSelectedAnimation(state);
-    const track = getCurrentTrack();
-
-    if (!animation || !track) return;
-
-    const name = prompt(
-      "トラック名を入力してね",
-      track.name || ""
-    );
-
-    if (name === null || !name.trim()) return;
-
-    recordHistory(state);
-
-    if (!renameTrack(
-      state,
-      animation.id,
-      track.id,
-      name
-    )) {
-      return;
-    }
-
-    recordHistory(state);
-    state.project.modified = true;
-
-    refresh();
-    state.requestTimelineRender?.();
-  });
-
-  enabledButton.addEventListener("click", () => {
-    const animation = getSelectedAnimation(state);
-    const track = getCurrentTrack();
-
-    if (!animation || !track) return;
-
-    const nextEnabled = track.enabled === false;
-
-    recordHistory(state);
-
-    if (!setTrackEnabled(
-      state,
-      animation.id,
-      track.id,
-      nextEnabled
-    )) {
-      return;
-    }
-
-    recordHistory(state);
-    state.project.modified = true;
-
-    refresh();
-    state.requestTimelineRender?.();
-  });
-
-  clearButton.addEventListener("click", () => {
-    const animation = getSelectedAnimation(state);
-    const track = getCurrentTrack();
-
-    if (!animation || !track) return;
-
-    if (!track.keyframes?.length) {
-      alert("このトラックにはキーフレームがないよ！");
-      return;
-    }
-
-    if (!confirm("このトラックのキーフレームを全部削除する？")) {
-      return;
-    }
-
-    recordHistory(state);
-
-    if (!clearTrackKeyframes(
-      state,
-      animation.id,
-      track.id
-    )) {
-      return;
-    }
-
-    recordHistory(state);
-    state.project.modified = true;
-
-    refresh();
-    state.requestTimelineRender?.();
-  });
-
-  deleteButton.addEventListener("click", () => {
-    const animation = getSelectedAnimation(state);
-    const track = getCurrentTrack();
-
-    if (!animation || !track) return;
-
-    if (!confirm(`「${track.name}」を削除する？`)) {
-      return;
-    }
-
-    recordHistory(state);
-
-    if (!removeTrack(
-      state,
-      animation.id,
-      track.id
-    )) {
-      return;
-    }
-
-    recordHistory(state);
-    state.project.modified = true;
-
-    selectedTrackId = null;
-
-    refresh();
-    state.requestTimelineRender?.();
-  });
 
   state.refreshTrackUI = refresh;
 
   refresh();
+
+  return {
+    refresh,
+    element: panel
+  };
 }
