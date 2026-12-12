@@ -4,8 +4,14 @@ import { calculateTrackValue } from "./animation-interpolation.js";
 import { setParameterValue } from "../parameters/parameter-manager.js";
 
 const PART_PROPERTIES = [
-  "x", "y", "width", "height",
-  "rotation", "scaleX", "scaleY", "opacity"
+  "x",
+  "y",
+  "width",
+  "height",
+  "rotation",
+  "scaleX",
+  "scaleY",
+  "opacity"
 ];
 
 export function initializePlayback(state) {
@@ -17,6 +23,12 @@ export function initializePlayback(state) {
     speed: 1
   };
 
+  state.playback = false;
+
+  if (state.animationManager) {
+    state.animationManager.playing = false;
+  }
+
   console.log("Animation Playback: Ready");
 }
 
@@ -27,11 +39,27 @@ export function playAnimation(state) {
   if (!controller || !animation) return false;
   if (controller.playing) return true;
 
+  if (
+    !Number.isFinite(animation.duration) ||
+    animation.duration <= 0
+  ) {
+    return false;
+  }
+
+  // 終了位置から再生しようとした場合は先頭に戻す
+  if (controller.currentTime >= animation.duration) {
+    controller.currentTime = 0;
+    applyAnimationAtTime(state, animation, 0);
+  }
+
   controller.playing = true;
   controller.lastTimestamp = null;
 
   state.playback = true;
-  state.animationManager.playing = true;
+
+  if (state.animationManager) {
+    state.animationManager.playing = true;
+  }
 
   controller.animationFrameId = requestAnimationFrame(
     timestamp => playbackLoop(state, timestamp)
@@ -40,12 +68,30 @@ export function playAnimation(state) {
   return true;
 }
 
+function updatePlaybackPosition(state, animation, time) {
+  const controller = state.playbackController;
+
+  controller.currentTime = time;
+
+  if (state.animationManager) {
+    state.animationManager.currentTime = time;
+  }
+
+  state.currentFrame = Math.round(
+    time * animation.frameRate
+  );
+}
+
 function playbackLoop(state, timestamp) {
   const controller = state.playbackController;
   const animation = getSelectedAnimation(state);
 
-  if (!controller || !controller.playing || !animation) {
-    stopAnimation(state);
+  if (!controller || !controller.playing) {
+    return;
+  }
+
+  if (!animation) {
+    pauseAnimation(state);
     return;
   }
 
@@ -57,24 +103,44 @@ function playbackLoop(state, timestamp) {
     (timestamp - controller.lastTimestamp) / 1000;
 
   controller.lastTimestamp = timestamp;
+
   controller.currentTime += deltaTime * controller.speed;
 
   if (controller.currentTime >= animation.duration) {
     if (animation.loop) {
       controller.currentTime %= animation.duration;
     } else {
+      // 最後のフレームを適用して、その位置で停止する
       controller.currentTime = animation.duration;
-      applyAnimationAtTime(state, animation, controller.currentTime);
-      stopAnimation(state);
+
+      applyAnimationAtTime(
+        state,
+        animation,
+        controller.currentTime
+      );
+
+      updatePlaybackPosition(
+        state,
+        animation,
+        controller.currentTime
+      );
+
+      pauseAnimation(state);
+      state.requestRender?.();
       return;
     }
   }
 
-  applyAnimationAtTime(state, animation, controller.currentTime);
+  applyAnimationAtTime(
+    state,
+    animation,
+    controller.currentTime
+  );
 
-  state.animationManager.currentTime = controller.currentTime;
-  state.currentFrame = Math.round(
-    controller.currentTime * animation.frameRate
+  updatePlaybackPosition(
+    state,
+    animation,
+    controller.currentTime
   );
 
   state.requestRender?.();
@@ -86,9 +152,11 @@ function playbackLoop(state, timestamp) {
 
 export function pauseAnimation(state) {
   const controller = state.playbackController;
+
   if (!controller) return;
 
   controller.playing = false;
+  controller.lastTimestamp = null;
 
   if (controller.animationFrameId !== null) {
     cancelAnimationFrame(controller.animationFrameId);
@@ -96,19 +164,26 @@ export function pauseAnimation(state) {
   }
 
   state.playback = false;
-  state.animationManager.playing = false;
+
+  if (state.animationManager) {
+    state.animationManager.playing = false;
+  }
 }
 
 export function stopAnimation(state) {
   pauseAnimation(state);
 
   const controller = state.playbackController;
+
   if (!controller) return;
 
   controller.currentTime = 0;
   controller.lastTimestamp = null;
 
-  state.animationManager.currentTime = 0;
+  if (state.animationManager) {
+    state.animationManager.currentTime = 0;
+  }
+
   state.currentFrame = 0;
 
   const animation = getSelectedAnimation(state);
@@ -124,7 +199,11 @@ export function seekAnimation(state, time) {
   const controller = state.playbackController;
   const animation = getSelectedAnimation(state);
 
-  if (!controller || !animation || !Number.isFinite(time)) {
+  if (
+    !controller ||
+    !animation ||
+    !Number.isFinite(time)
+  ) {
     return false;
   }
 
@@ -133,12 +212,23 @@ export function seekAnimation(state, time) {
     Math.min(animation.duration, time)
   );
 
-  state.animationManager.currentTime = controller.currentTime;
+  controller.lastTimestamp = null;
+
+  if (state.animationManager) {
+    state.animationManager.currentTime =
+      controller.currentTime;
+  }
+
   state.currentFrame = Math.round(
     controller.currentTime * animation.frameRate
   );
 
-  applyAnimationAtTime(state, animation, controller.currentTime);
+  applyAnimationAtTime(
+    state,
+    animation,
+    controller.currentTime
+  );
+
   state.requestRender?.();
 
   return true;
@@ -162,14 +252,23 @@ export function setPlaybackSpeed(state, speed) {
 }
 
 export function applyAnimationAtTime(state, animation, time) {
-  if (!animation || !Array.isArray(animation.tracks)) return;
+  if (
+    !animation ||
+    !Array.isArray(animation.tracks) ||
+    !Number.isFinite(time)
+  ) {
+    return;
+  }
 
   for (const track of animation.tracks) {
-    if (!track.enabled) continue;
+    // 明示的に無効化されたトラックだけをスキップ
+    if (track.enabled === false) continue;
 
     // パーツのアニメーション
     if (track.targetType === "part") {
-      if (!PART_PROPERTIES.includes(track.property)) continue;
+      if (!PART_PROPERTIES.includes(track.property)) {
+        continue;
+      }
 
       const part = state.parts?.find(
         item => item.id === track.partId
@@ -200,13 +299,15 @@ export function applyAnimationAtTime(state, animation, time) {
     const value = calculateTrackValue(
       track,
       time,
-      parameter.defaultValue
+      parameter.defaultValue ?? 0
     );
 
-    setParameterValue(
-      state,
-      parameter.id,
-      value
-    );
+    if (Number.isFinite(value)) {
+      setParameterValue(
+        state,
+        parameter.id,
+        value
+      );
+    }
   }
 }
