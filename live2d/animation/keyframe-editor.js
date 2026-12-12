@@ -4,6 +4,10 @@ import {
 } from "./animation-track.js";
 
 import {
+  recordHistory
+} from "../core/history-manager.js";
+
+import {
   updateKeyframe,
   addKeyframe,
   removeKeyframe
@@ -149,13 +153,31 @@ export function duplicateKeyframe(
     frame.time + Math.max(0, offset)
   );
 
-  return addKeyframe(
+    // 同じ位置にキーフレームがある場合は複製しない
+  const collision = track.keyframes.some(
+    item => Math.abs(item.time - newTime) < 0.0001
+  );
+
+  if (collision) return null;
+
+  recordHistory(state);
+
+  const duplicated = addKeyframe(
     state,
     animationId,
     trackId,
     newTime,
     frame.value
   );
+
+  if (duplicated) {
+    duplicated.interpolation = frame.interpolation;
+    recordHistory(state);
+  }
+
+  state.requestTimelineRender?.();
+
+  return duplicated;
 }
 
 export function copySelectedKeyframes(state) {
@@ -213,7 +235,8 @@ export function pasteKeyframes(
   );
 
   const pasted = [];
-
+  recordHistory(state);
+  
   for (const frame of editor.clipboard) {
     const newTime = Math.max(
       0,
@@ -237,6 +260,11 @@ export function pasteKeyframes(
     }
   }
 
+  if (pasted.length > 0) {
+    recordHistory(state);
+    state.requestTimelineRender?.();
+  }
+
   return pasted;
 }
 
@@ -246,6 +274,10 @@ export function deleteSelectedKeyframes(state) {
   if (!editor) return 0;
 
   let deleted = 0;
+
+  if (editor.selectedKeyframes.length > 0) {
+    recordHistory(state);
+  }
 
   for (const selection of [...editor.selectedKeyframes]) {
     const success = removeKeyframe(
@@ -259,6 +291,11 @@ export function deleteSelectedKeyframes(state) {
   }
 
   clearKeyframeSelection(state);
+
+  if (deleted > 0) {
+    recordHistory(state);
+    state.requestTimelineRender?.();
+  }
 
   return deleted;
 }
