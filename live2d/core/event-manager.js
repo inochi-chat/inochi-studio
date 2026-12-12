@@ -8,6 +8,11 @@ import {
   moveSelectedVertex
 } from "../mesh/mesh-editor.js";
 
+import {
+  recordHistory
+} from "./history-manager.js";
+
+
 export function initializeEditorEvents(state) {
   const canvas = state.canvas;
 
@@ -31,7 +36,8 @@ export function initializeEditorEvents(state) {
     pinchStartDistance: 0,
     pinchStartZoom: 1,
     pinchAnchorX: 0,
-    pinchAnchorY: 0
+    pinchAnchorY: 0,
+    historyGesture: false
   };
 
   state.canvasInteraction = interaction;
@@ -48,6 +54,22 @@ export function initializeEditorEvents(state) {
       x: (a.x + b.x) / 2,
       y: (a.y + b.y) / 2
     };
+  }
+
+  // 履歴付き編集を開始
+  function beginHistoryGesture() {
+    if (interaction.historyGesture) return;
+
+    recordHistory(state);
+    interaction.historyGesture = true;
+  }
+
+  // 履歴付き編集を終了
+  function finishHistoryGesture() {
+    if (!interaction.historyGesture) return;
+
+    recordHistory(state);
+    interaction.historyGesture = false;
   }
 
   // 親パーツとすべての子孫パーツを移動
@@ -80,6 +102,7 @@ export function initializeEditorEvents(state) {
     moveRecursive(partId);
   }
 
+  // 操作開始
   canvas.addEventListener("pointerdown", event => {
     if (event.button !== 0) return;
 
@@ -153,6 +176,9 @@ export function initializeEditorEvents(state) {
           );
 
           if (found) {
+            // 移動前の状態を保存
+            beginHistoryGesture();
+
             selectVertex(state, found.index);
 
             state.meshEditor.dragging = true;
@@ -216,6 +242,8 @@ export function initializeEditorEvents(state) {
 
       // サイズ変更
       if (resizeCorner !== -1 && !selectedPart.locked) {
+        beginHistoryGesture();
+
         interaction.pointerId = event.pointerId;
         interaction.dragging = true;
         interaction.draggingPart = true;
@@ -285,6 +313,11 @@ export function initializeEditorEvents(state) {
       interaction.draggingPart = true;
       interaction.dragging = !hitPart.locked;
 
+      // ロックされていないパーツだけ履歴を開始
+      if (!hitPart.locked) {
+        beginHistoryGesture();
+      }
+
       state.refreshPartList?.();
 
       if (typeof state.onPartSelected === "function") {
@@ -298,6 +331,7 @@ export function initializeEditorEvents(state) {
     renderCanvas(state);
   });
 
+  // 操作中
   canvas.addEventListener("pointermove", event => {
     const rect = canvas.getBoundingClientRect();
 
@@ -423,7 +457,6 @@ export function initializeEditorEvents(state) {
       const moveX = deltaX / zoom;
       const moveY = deltaY / zoom;
 
-      // 親と子孫をまとめて移動
       movePartHierarchy(
         part.id,
         moveX,
@@ -439,6 +472,7 @@ export function initializeEditorEvents(state) {
     renderCanvas(state);
   });
 
+  // 操作終了
   function stopDragging(event) {
     interaction.pointers.delete(event.pointerId);
 
@@ -456,6 +490,9 @@ export function initializeEditorEvents(state) {
 
     if (interaction.pointerId !== event.pointerId) return;
 
+    // 編集後の状態を保存
+    finishHistoryGesture();
+
     interaction.dragging = false;
     interaction.draggingPart = false;
     interaction.resizingPart = false;
@@ -464,6 +501,9 @@ export function initializeEditorEvents(state) {
     if (state.meshEditor) {
       state.meshEditor.dragging = false;
     }
+
+    state.refreshPartList?.();
+    renderCanvas(state);
   }
 
   canvas.addEventListener("pointerup", stopDragging);
