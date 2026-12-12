@@ -1,5 +1,6 @@
 
 import { createMesh } from "./mesh-manager.js";
+import { recordHistory } from "../core/history-manager.js";
 
 export function generateMesh(state, partId, options = {}) {
   const part = state.parts.find(
@@ -27,9 +28,14 @@ export function generateMesh(state, partId, options = {}) {
     throw new Error("パーツの画像サイズが正しくありません");
   }
 
+  // メッシュ作成前に履歴を保存
+  recordHistory(state);
+
+  // createMesh側では履歴を記録しない
   const mesh = createMesh(state, {
     name: `${part.name} メッシュ`,
-    partId
+    partId,
+    skipHistory: true
   });
 
   mesh.vertices = generateVertices(
@@ -43,6 +49,11 @@ export function generateMesh(state, partId, options = {}) {
     columns,
     rows
   );
+
+  // 完成したメッシュを履歴に保存
+  recordHistory(state);
+
+  state.requestRender?.();
 
   return mesh;
 }
@@ -135,6 +146,12 @@ export function regenerateMesh(state, meshId, options = {}) {
   const width = part.width || part.image.naturalWidth;
   const height = part.height || part.image.naturalHeight;
 
+  if (!width || !height) {
+    throw new Error("パーツの画像サイズが正しくありません");
+  }
+
+  recordHistory(state);
+
   mesh.vertices = generateVertices(
     width,
     height,
@@ -146,6 +163,10 @@ export function regenerateMesh(state, meshId, options = {}) {
     columns,
     rows
   );
+
+  recordHistory(state);
+
+  state.requestRender?.();
 
   return mesh;
 }
