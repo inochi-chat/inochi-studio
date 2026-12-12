@@ -5,7 +5,8 @@ import { selectPart } from "../parts/part-manager.js";
 import {
   findVertexAt,
   selectVertex,
-  moveSelectedVertex
+  moveSelectedVertex,
+  selectTriangle
 } from "../mesh/mesh-editor.js";
 
 import {
@@ -56,6 +57,28 @@ export function initializeEditorEvents(state) {
     };
   }
 
+  // 点が三角形の内側にあるか判定
+function isPointInTriangle(px, py, a, b, c) {
+  const cross = (p1, p2, p3) =>
+    (p2.x - p1.x) * (p3.y - p1.y) -
+    (p2.y - p1.y) * (p3.x - p1.x);
+
+  const p = { x: px, y: py };
+
+  const d1 = cross(a, b, p);
+  const d2 = cross(b, c, p);
+  const d3 = cross(c, a, p);
+
+  const hasNegative =
+    d1 < 0 || d2 < 0 || d3 < 0;
+
+  const hasPositive =
+    d1 > 0 || d2 > 0 || d3 > 0;
+
+  return !(hasNegative && hasPositive);
+}
+
+  
   // 履歴付き編集を開始
   function beginHistoryGesture() {
     if (interaction.historyGesture) return;
@@ -174,6 +197,40 @@ export function initializeEditorEvents(state) {
             localY,
             20 / zoom
           );
+
+                    // 頂点が見つからなければ三角形を選択
+          if (!found) {
+            const triangles = mesh.triangles || [];
+
+            for (const triangle of triangles) {
+              const [ia, ib, ic] = triangle.vertices;
+
+              const a = mesh.vertices[ia];
+              const b = mesh.vertices[ib];
+              const c = mesh.vertices[ic];
+
+              if (!a || !b || !c) continue;
+
+              if (
+                isPointInTriangle(
+                  localX,
+                  localY,
+                  a,
+                  b,
+                  c
+                )
+              ) {
+                selectTriangle(state, triangle.id);
+
+                state.meshEditor.selectedVertexIndex = null;
+
+                renderCanvas(state);
+                return;
+              }
+            }
+
+            state.meshEditor.selectedTriangleId = null;
+          }
 
           if (found) {
             // 移動前の状態を保存
