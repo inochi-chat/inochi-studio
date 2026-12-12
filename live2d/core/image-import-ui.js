@@ -1,8 +1,31 @@
-
 import { loadImageFile } from "../assets/image-loader.js";
 import { loadPsdFile } from "../assets/psd-loader.js";
 import { registerImage } from "../assets/image-manager.js";
 import { createPart } from "../parts/part-manager.js";
+
+// レイヤー名からパーツの種類を判定
+function detectPartCategory(name) {
+  const text = name.toLowerCase();
+
+  const rules = [
+    { category: "目", words: ["目", "eye", "iris", "pupil"] },
+    { category: "眉", words: ["眉", "eyebrow", "brow"] },
+    { category: "口", words: ["口", "mouth", "lip"] },
+    { category: "髪", words: ["髪", "hair", "bang", "fringe"] },
+    { category: "顔", words: ["顔", "face", "skin"] },
+    { category: "服", words: ["服", "cloth", "dress", "shirt", "jacket"] },
+    { category: "体", words: ["体", "body", "arm", "leg", "hand"] },
+    { category: "その他", words: ["accessory", "装飾", "小物"] }
+  ];
+
+  for (const rule of rules) {
+    if (rule.words.some(word => text.includes(word))) {
+      return rule.category;
+    }
+  }
+
+  return "未分類";
+}
 
 function importPsdLayers(state, psdData) {
   let importedCount = 0;
@@ -64,6 +87,7 @@ function importPsdLayers(state, psdData) {
       });
 
       part.opacity = opacity;
+      part.category = detectPartCategory(layerName);
 
       importedCount++;
     }
