@@ -8,14 +8,77 @@ function detectPartCategory(name) {
   const text = name.toLowerCase();
 
   const rules = [
-    { category: "目", words: ["目", "eye", "iris", "pupil"] },
-    { category: "眉", words: ["眉", "eyebrow", "brow"] },
-    { category: "口", words: ["口", "mouth", "lip"] },
-    { category: "髪", words: ["髪", "hair", "bang", "fringe"] },
-    { category: "顔", words: ["顔", "face", "skin"] },
-    { category: "服", words: ["服", "cloth", "dress", "shirt", "jacket"] },
-    { category: "体", words: ["体", "body", "arm", "leg", "hand"] },
-    { category: "その他", words: ["accessory", "装飾", "小物"] }
+    {
+      category: "眉",
+      words: ["眉", "eyebrow", "brow"]
+    },
+    {
+      category: "口",
+      words: ["口", "mouth", "lip"]
+    },
+    {
+      category: "髪",
+      words: [
+        "髪",
+        "hair",
+        "bang",
+        "fringe"
+      ]
+    },
+    {
+      category: "目",
+      words: [
+        "目",
+        "eye",
+        "eyewhite",
+        "irides",
+        "iris",
+        "pupil",
+        "eyelash"
+      ]
+    },
+    {
+      category: "顔",
+      words: [
+        "顔",
+        "face",
+        "skin",
+        "nose",
+        "ear"
+      ]
+    },
+    {
+      category: "服",
+      words: [
+        "服",
+        "cloth",
+        "dress",
+        "shirt",
+        "jacket",
+        "handwear",
+        "bottomwear",
+        "topwear",
+        "legwear",
+        "footwear",
+        "headwear"
+      ]
+    },
+    {
+      category: "体",
+      words: [
+        "体",
+        "body",
+        "arm",
+        "leg",
+        "hand",
+        "neck",
+        "tail"
+      ]
+    },
+    {
+      category: "その他",
+      words: ["accessory", "装飾", "小物"]
+    }
   ];
 
   for (const rule of rules) {
