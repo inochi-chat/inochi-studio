@@ -1,19 +1,38 @@
 
-import { createTrack } from "./animation-track.js";
-import { addKeyframe } from "./keyframe-manager.js";
-import { getSelectedAnimation } from "./animation-manager.js";
+// live2d/animation/animation-recorder.js
 
-export function recordParameter(state, parameterId) {
-  const animation = getSelectedAnimation(state);
+import {
+  createTrack,
+  createPartTrack
+} from "./animation-track.js";
 
-  if (!animation) return null;
+import {
+  addKeyframe
+} from "./keyframe-manager.js";
 
-  const parameter = state.parameters.find(
-    item => item.id === parameterId
-  );
+import {
+  getSelectedAnimation
+} from "./animation-manager.js";
 
-  if (!parameter) return null;
+import {
+  recordHistory
+} from "../core/history-manager.js";
 
+// 現在時刻を取得
+function getCurrentTime(state) {
+  return Number.isFinite(
+    state.animationManager?.currentTime
+  )
+    ? state.animationManager.currentTime
+    : 0;
+}
+
+// パラメータを履歴付きで記録
+function recordParameterInternal(
+  state,
+  animation,
+  parameter
+) {
   const track = createTrack(
     state,
     animation.id,
@@ -22,38 +41,95 @@ export function recordParameter(state, parameterId) {
 
   if (!track) return null;
 
+  const time = getCurrentTime(state);
+
+  const existing = track.keyframes.find(
+    frame => Math.abs(frame.time - time) < 0.0001
+  );
+
+  if (
+    existing &&
+    existing.value === parameter.value
+  ) {
+    return null;
+  }
+
   const keyframe = addKeyframe(
     state,
     animation.id,
     track.id,
-    state.animationManager.currentTime || 0,
+    time,
     parameter.value
   );
-
-  state.requestTimelineRender?.();
 
   return keyframe;
 }
 
+// 選択パラメータを記録
+export function recordParameter(state, parameterId) {
+  const animation = getSelectedAnimation(state);
+
+  if (!animation) return null;
+
+  const parameter = state.parameters?.find(
+    item => item.id === parameterId
+  );
+
+  if (!parameter || !Number.isFinite(parameter.value)) {
+    return null;
+  }
+
+  recordHistory(state);
+
+  const keyframe = recordParameterInternal(
+    state,
+    animation,
+    parameter
+  );
+
+  if (keyframe) {
+    recordHistory(state);
+    state.requestTimelineRender?.();
+  }
+
+  return keyframe;
+}
+
+// すべてのパラメータを記録
 export function recordAllParameters(state) {
   const animation = getSelectedAnimation(state);
 
   if (!animation) return [];
 
+  const parameters = (state.parameters || []).filter(
+    parameter => Number.isFinite(parameter.value)
+  );
+
+  if (parameters.length === 0) return [];
+
+  recordHistory(state);
+
   const recorded = [];
 
-  for (const parameter of state.parameters) {
-    const keyframe = recordParameter(
+  for (const parameter of parameters) {
+    const keyframe = recordParameterInternal(
       state,
-      parameter.id
+      animation,
+      parameter
     );
 
     if (keyframe) recorded.push(keyframe);
   }
 
+  if (recorded.length > 0) {
+    recordHistory(state);
+    state.requestTimelineRender?.();
+  }
+
   return recorded;
 }
 
+// 選択中のパラメータを記録
 export function recordSelectedParameter(state) {
   const parameterId = state.selectedParameterId;
 
@@ -62,6 +138,7 @@ export function recordSelectedParameter(state) {
   return recordParameter(state, parameterId);
 }
 
+// パラメータを記録できるか確認
 export function canRecordParameters(state) {
   const animation = getSelectedAnimation(state);
 
@@ -78,7 +155,7 @@ export function recordPart(state, partId) {
 
   if (!animation) return [];
 
-  const part = state.parts.find(
+  const part = state.parts?.find(
     item => item.id === partId
   );
 
@@ -95,58 +172,51 @@ export function recordPart(state, partId) {
     "opacity"
   ];
 
-  const time = state.animationManager.currentTime || 0;
+  const validProperties = properties.filter(
+    property => Number.isFinite(part[property])
+  );
+
+  if (validProperties.length === 0) return [];
+
+  const time = getCurrentTime(state);
+
+  recordHistory(state);
+
   const recorded = [];
 
-  for (const property of properties) {
-    let track = animation.tracks.find(
-      item =>
-        item.targetType === "part" &&
-        item.partId === part.id &&
-        item.property === property
+  for (const property of validProperties) {
+    const track = createPartTrack(
+      state,
+      animation.id,
+      part.id,
+      property,
+      part.name
     );
 
-    if (!track) {
-      track = {
-        id: `part_track_${Date.now()}_${property}`,
-        name: `${part.name} / ${property}`,
-        targetType: "part",
-        partId: part.id,
-        property,
-        keyframes: [],
-        enabled: true,
-        createdAt: Date.now()
-      };
+    if (!track) continue;
 
-      animation.tracks.push(track);
-    }
-
-    let keyframe = track.keyframes.find(
-      item => Math.abs(item.time - time) < 0.0001
+    const keyframe = addKeyframe(
+      state,
+      animation.id,
+      track.id,
+      time,
+      part[property]
     );
 
     if (keyframe) {
-      keyframe.value = part[property];
-    } else {
-      keyframe = {
-        id: `keyframe_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-        time,
-        value: part[property],
-        interpolation: "linear"
-      };
-
-      track.keyframes.push(keyframe);
+      recorded.push(keyframe);
     }
-
-    track.keyframes.sort(
-      (a, b) => a.time - b.time
-    );
-
-    recorded.push(keyframe);
   }
 
-  state.project.modified = true;
-  state.requestTimelineRender?.();
+  if (recorded.length > 0) {
+    recordHistory(state);
+
+    if (state.project) {
+      state.project.modified = true;
+    }
+
+    state.requestTimelineRender?.();
+  }
 
   return recorded;
 }
@@ -164,10 +234,104 @@ export function recordSelectedPart(state) {
 
 // すべてのパーツを記録
 export function recordAllParts(state) {
+  const animation = getSelectedAnimation(state);
+
+  if (!animation) return [];
+
+  const parts = state.parts || [];
+
+  if (parts.length === 0) return [];
+
+  const validParts = parts.filter(part =>
+    [
+      "x",
+      "y",
+      "width",
+      "height",
+      "rotation",
+      "scaleX",
+      "scaleY",
+      "opacity"
+    ].some(property =>
+      Number.isFinite(part[property])
+    )
+  );
+
+  if (validParts.length === 0) return [];
+
+  recordHistory(state);
+
   const recorded = [];
 
-  for (const part of state.parts) {
-    recorded.push(...recordPart(state, part.id));
+  for (const part of validParts) {
+    const result = recordPartWithoutHistory(
+      state,
+      animation,
+      part
+    );
+
+    recorded.push(...result);
+  }
+
+  if (recorded.length > 0) {
+    recordHistory(state);
+
+    if (state.project) {
+      state.project.modified = true;
+    }
+
+    state.requestTimelineRender?.();
+  }
+
+  return recorded;
+}
+
+// 履歴記録なしでパーツを記録する内部処理
+function recordPartWithoutHistory(
+  state,
+  animation,
+  part
+) {
+  const properties = [
+    "x",
+    "y",
+    "width",
+    "height",
+    "rotation",
+    "scaleX",
+    "scaleY",
+    "opacity"
+  ];
+
+  const time = getCurrentTime(state);
+  const recorded = [];
+
+  for (const property of properties) {
+    if (!Number.isFinite(part[property])) {
+      continue;
+    }
+
+    const track = createPartTrack(
+      state,
+      animation.id,
+      part.id,
+      property,
+      part.name
+    );
+
+    if (!track) continue;
+
+    const keyframe = addKeyframe(
+      state,
+      animation.id,
+      track.id,
+      time,
+      part[property]
+    );
+
+    if (keyframe) {
+      recorded.push(keyframe);
+    }
   }
 
   return recorded;
