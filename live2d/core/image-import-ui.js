@@ -163,6 +163,7 @@ export function initializeImageImportUI(state) {
       emptyMessage.style.display = "none";
     }
 
+    state.refreshPartList?.();
     state.requestRender?.();
   });
 
