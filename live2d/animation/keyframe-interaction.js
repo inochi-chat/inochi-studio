@@ -19,7 +19,6 @@ import {
   recordHistory
 } from "../core/history-manager.js";
 
-// キーフレーム操作を初期化
 export function initializeKeyframeInteraction(state, canvas) {
   if (!canvas) {
     throw new Error("Timeline canvas was not found.");
@@ -35,39 +34,33 @@ export function initializeKeyframeInteraction(state, canvas) {
 
   state.keyframeInteraction = interaction;
 
+  canvas.style.touchAction = "none";
+
   canvas.addEventListener("pointerdown", event => {
-    if (event.button !== 0) return;
     if (interaction.dragging) return;
 
     const rect = canvas.getBoundingClientRect();
-
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
 
-    const hit = findKeyframeAtPosition(
-      state,
-      x,
-      y
-    );
+    const hit = findKeyframeAtPosition(state, x, y);
 
     if (!hit) {
       if (y >= state.timeline.rulerHeight) {
         clearKeyframeSelection(state);
         state.requestTimelineRender?.();
       }
-
       return;
     }
 
-    const selected = selectKeyframe(
+    if (!selectKeyframe(
       state,
       hit.animationId,
       hit.trackId,
-      hit.keyframeId,
-      event.shiftKey
-    );
-
-    if (!selected) return;
+      hit.keyframeId
+    )) {
+      return;
+    }
 
     interaction.dragging = true;
     interaction.selected = hit;
@@ -78,7 +71,7 @@ export function initializeKeyframeInteraction(state, canvas) {
     try {
       canvas.setPointerCapture(event.pointerId);
     } catch {
-      // Pointer Capture が利用できない環境では通常操作を続ける
+      // 対応していない環境では通常操作を続ける
     }
 
     state.requestTimelineRender?.();
@@ -113,8 +106,7 @@ export function initializeKeyframeInteraction(state, canvas) {
     );
 
     const frame = track?.keyframes.find(
-      item =>
-        item.id === interaction.selected.keyframeId
+      item => item.id === interaction.selected.keyframeId
     );
 
     if (!frame) {
@@ -146,10 +138,7 @@ export function initializeKeyframeInteraction(state, canvas) {
   });
 
   function finishDrag() {
-    if (
-      interaction.historyStarted &&
-      interaction.moved
-    ) {
+    if (interaction.historyStarted && interaction.moved) {
       recordHistory(state);
     }
 
@@ -181,20 +170,15 @@ export function initializeKeyframeInteraction(state, canvas) {
   return interaction;
 }
 
-// クリック位置のキーフレームを探す
 export function findKeyframeAtPosition(state, x, y) {
   const animation = state.animations?.find(
     item =>
-      item.id ===
-      state.animationManager?.selectedAnimationId
+      item.id === state.animationManager?.selectedAnimationId
   );
 
-  if (!animation) return null;
+  if (!animation || !state.timeline) return null;
 
   const timeline = state.timeline;
-
-  if (!timeline) return null;
-
   const trackHeight = timeline.trackHeight;
   const rulerHeight = timeline.rulerHeight;
 
@@ -212,14 +196,12 @@ export function findKeyframeAtPosition(state, x, y) {
 
   const track = animation.tracks?.[trackIndex];
 
-  // 明示的に無効なトラックだけ操作不可
   if (!track || track.enabled === false) {
     return null;
   }
 
   const time = positionToTime(state, x);
-
-  const hitRadius = 10;
+  const hitRadius = 16;
 
   let closest = null;
   let closestDistance = Infinity;
