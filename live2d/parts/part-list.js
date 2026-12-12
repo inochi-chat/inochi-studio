@@ -4,32 +4,19 @@ import {
   renamePart,
   setPartVisibility,
   setPartLocked,
-  removePart
+  removePart,
+  bringPartToFront,
+  sendPartToBack,
+  movePartForward,
+  movePartBackward
 } from "./part-manager.js";
 
 const PART_CATEGORIES = [
-  "未分類",
-  "顔",
-  "前髪",
-  "後ろ髪",
-  "横髪",
-  "眉",
-  "白目",
-  "虹彩",
-  "瞳孔",
-  "まつ毛",
-  "鼻",
-  "口",
-  "耳",
-  "首",
-  "体",
-  "上半身の服",
-  "下半身の服",
-  "手袋",
-  "靴",
-  "帽子",
-  "しっぽ",
-  "その他"
+  "未分類", "顔", "前髪", "後ろ髪", "横髪",
+  "眉", "白目", "虹彩", "瞳孔", "まつ毛",
+  "鼻", "口", "耳", "首", "体",
+  "上半身の服", "下半身の服", "手袋",
+  "靴", "帽子", "しっぽ", "その他"
 ];
 
 export function initializePartList(state) {
@@ -40,7 +27,6 @@ export function initializePartList(state) {
   }
 
   renderPartList(state);
-
   state.refreshPartList = () => renderPartList(state);
 
   console.log("Part List: Ready");
@@ -49,44 +35,46 @@ export function initializePartList(state) {
 export function renderPartList(state) {
   const container = state.partListElement;
 
-  if (!state.partCategoryFilter) {
-  state.partCategoryFilter = "すべて";
-  }
-  
   if (!container) return;
+
+  if (!state.partCategoryFilter) {
+    state.partCategoryFilter = "すべて";
+  }
 
   container.innerHTML = "";
 
   const filterSelect = document.createElement("select");
-filterSelect.className = "part-category-filter";
+  filterSelect.className = "part-category-filter";
 
-filterSelect.style.setProperty("display", "block", "important");
-filterSelect.style.setProperty("width", "100%", "important");
-filterSelect.style.setProperty("padding", "10px", "important");
-filterSelect.style.setProperty("margin", "8px 0", "important");
-filterSelect.style.setProperty("background", "#34364b", "important");
-filterSelect.style.setProperty("color", "white", "important");
-filterSelect.style.setProperty("border", "1px solid #777", "important");
-filterSelect.style.setProperty("border-radius", "6px", "important");
-  
-["すべて", ...PART_CATEGORIES].forEach((category) => {
-  const option = document.createElement("option");
-  option.value = category;
-  option.textContent = category;
-  filterSelect.appendChild(option);
-});
+  Object.assign(filterSelect.style, {
+    display: "block",
+    width: "100%",
+    padding: "10px",
+    margin: "8px 0",
+    background: "#34364b",
+    color: "white",
+    border: "1px solid #777",
+    borderRadius: "6px"
+  });
 
-filterSelect.value = state.partCategoryFilter;
+  ["すべて", ...PART_CATEGORIES].forEach(category => {
+    const option = document.createElement("option");
+    option.value = category;
+    option.textContent = category;
+    filterSelect.appendChild(option);
+  });
 
-filterSelect.addEventListener("change", () => {
-  state.partCategoryFilter = filterSelect.value;
-  renderPartList(state);
-});
+  filterSelect.value = state.partCategoryFilter;
 
-container.appendChild(filterSelect);
+  filterSelect.addEventListener("change", () => {
+    state.partCategoryFilter = filterSelect.value;
+    renderPartList(state);
+  });
+
+  container.appendChild(filterSelect);
 
   if (state.parts.length === 0) {
-    container.innerHTML = `
+    container.innerHTML += `
       <div class="empty-message">
         まだパーツがありません
       </div>
@@ -94,15 +82,14 @@ container.appendChild(filterSelect);
     return;
   }
 
-  const filteredParts = state.parts.filter((part) => {
-  return (
-    state.partCategoryFilter === "すべて" ||
-    (part.category || "未分類") === state.partCategoryFilter
-  );
-});
+  const filteredParts = state.parts.filter(part => {
+    return (
+      state.partCategoryFilter === "すべて" ||
+      (part.category || "未分類") === state.partCategoryFilter
+    );
+  });
 
-filteredParts.forEach((part) => {
-
+  filteredParts.forEach(part => {
     const item = document.createElement("div");
     item.className = "part-list-item";
 
@@ -116,9 +103,12 @@ filteredParts.forEach((part) => {
 
     const categorySelect = document.createElement("select");
     categorySelect.className = "part-category-select";
-    categorySelect.setAttribute("aria-label", `${part.name}のカテゴリ`);
+    categorySelect.setAttribute(
+      "aria-label",
+      `${part.name}のカテゴリ`
+    );
 
-    PART_CATEGORIES.forEach((category) => {
+    PART_CATEGORIES.forEach(category => {
       const option = document.createElement("option");
       option.value = category;
       option.textContent = category;
@@ -129,11 +119,11 @@ filteredParts.forEach((part) => {
       ? part.category
       : "未分類";
 
-    categorySelect.addEventListener("click", (event) => {
+    categorySelect.addEventListener("click", event => {
       event.stopPropagation();
     });
 
-    categorySelect.addEventListener("change", (event) => {
+    categorySelect.addEventListener("change", event => {
       event.stopPropagation();
       part.category = categorySelect.value;
     });
@@ -151,8 +141,49 @@ filteredParts.forEach((part) => {
       "lock-button"
     );
 
+    const frontButton = createButton("最前", "order-button");
+    const forwardButton = createButton("↑", "order-button");
+    const backwardButton = createButton("↓", "order-button");
+    const backButton = createButton("最背", "order-button");
+
     const renameButton = createButton("✎", "rename-button");
     const deleteButton = createButton("×", "delete-button");
+
+    const index = state.parts.indexOf(part);
+
+    frontButton.disabled = index === state.parts.length - 1;
+    forwardButton.disabled = index === state.parts.length - 1;
+    backwardButton.disabled = index === 0;
+    backButton.disabled = index === 0;
+
+    const changeOrder = (event, action) => {
+      event.stopPropagation();
+
+      action(state, part.id);
+      renderPartList(state);
+      state.requestRender?.();
+    };
+
+    frontButton.title = "最前面へ";
+    forwardButton.title = "1つ前へ";
+    backwardButton.title = "1つ後ろへ";
+    backButton.title = "最背面へ";
+
+    frontButton.addEventListener("click", event => {
+      changeOrder(event, bringPartToFront);
+    });
+
+    forwardButton.addEventListener("click", event => {
+      changeOrder(event, movePartForward);
+    });
+
+    backwardButton.addEventListener("click", event => {
+      changeOrder(event, movePartBackward);
+    });
+
+    backButton.addEventListener("click", event => {
+      changeOrder(event, sendPartToBack);
+    });
 
     item.addEventListener("click", () => {
       selectPart(state, part.id);
@@ -163,20 +194,20 @@ filteredParts.forEach((part) => {
       }
     });
 
-    visibilityButton.addEventListener("click", (event) => {
+    visibilityButton.addEventListener("click", event => {
       event.stopPropagation();
       setPartVisibility(state, part.id, !part.visible);
       renderPartList(state);
       state.requestRender?.();
     });
 
-    lockButton.addEventListener("click", (event) => {
+    lockButton.addEventListener("click", event => {
       event.stopPropagation();
       setPartLocked(state, part.id, !part.locked);
       renderPartList(state);
     });
 
-    renameButton.addEventListener("click", (event) => {
+    renameButton.addEventListener("click", event => {
       event.stopPropagation();
 
       const newName = window.prompt(
@@ -189,7 +220,7 @@ filteredParts.forEach((part) => {
       }
     });
 
-    deleteButton.addEventListener("click", (event) => {
+    deleteButton.addEventListener("click", event => {
       event.stopPropagation();
 
       if (!window.confirm(`「${part.name}」を削除しますか？`)) {
@@ -202,6 +233,10 @@ filteredParts.forEach((part) => {
     });
 
     controls.append(
+      frontButton,
+      forwardButton,
+      backwardButton,
+      backButton,
       visibilityButton,
       lockButton,
       renameButton,
