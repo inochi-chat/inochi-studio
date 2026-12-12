@@ -216,3 +216,62 @@ export function movePartBackward(state, partId) {
 
   return true;
 }
+
+
+// 親パーツを設定
+export function setPartParent(state, childId, parentId) {
+  const child = getPartById(state, childId);
+
+  if (!child) return false;
+
+  // 親を解除
+  if (parentId === null) {
+    child.parentId = null;
+    return true;
+  }
+
+  const parent = getPartById(state, parentId);
+
+  if (!parent) return false;
+
+  // 自分自身を親にはできない
+  if (childId === parentId) return false;
+
+  // 自分の子孫を親にはできない（循環防止）
+  let current = parent;
+
+  while (current) {
+    if (current.id === childId) {
+      return false;
+    }
+
+    current = current.parentId
+      ? getPartById(state, current.parentId)
+      : null;
+  }
+
+  child.parentId = parentId;
+
+  return true;
+}
+
+// 子パーツ一覧を取得
+export function getChildParts(state, parentId) {
+  return state.parts.filter(
+    part => part.parentId === parentId
+  );
+}
+
+// 親パーツを取得
+export function getParentPart(state, partId) {
+  const part = getPartById(state, partId);
+
+  if (!part || !part.parentId) return null;
+
+  return getPartById(state, part.parentId);
+}
+
+// 親子関係を解除
+export function clearPartParent(state, childId) {
+  return setPartParent(state, childId, null);
+}
