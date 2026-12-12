@@ -1,27 +1,41 @@
 
 /* =====================================
    INOCHI STUDIO - LIVE2D EDITOR
+   Responsive UI
 ===================================== */
+
+* {
+  box-sizing: border-box;
+}
 
 .live2d-editor {
   margin: 0;
   padding: 0;
+  width: 100%;
   min-height: 100vh;
+  min-height: 100dvh;
   overflow: hidden;
   background: #11121a;
   color: #e9e9f2;
   font-family: Arial, "Noto Sans JP", sans-serif;
 }
 
-/* ヘッダー */
+.live2d-editor button {
+  font-family: inherit;
+  touch-action: manipulation;
+}
+
+/* =====================================
+   HEADER
+===================================== */
 
 .editor-header {
   height: 58px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 0 18px;
+  gap: 12px;
+  padding: 0 16px;
   background: #191a25;
   border-bottom: 1px solid #30313e;
 }
@@ -30,13 +44,15 @@
 .header-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  min-width: 0;
 }
 
 .editor-logo {
   font-size: 14px;
   font-weight: bold;
   letter-spacing: 1px;
+  white-space: nowrap;
 }
 
 .editor-mode {
@@ -51,20 +67,25 @@
   color: #bda9ff;
   text-decoration: none;
   font-size: 12px;
+  white-space: nowrap;
 }
 
 .header-center {
   color: #b9b9c8;
   font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .editor-header button,
 .editor-menu button,
 .canvas-controls button,
 .timeline-header button {
+  min-height: 34px;
   padding: 7px 12px;
   border: 1px solid #393a49;
-  border-radius: 6px;
+  border-radius: 7px;
   background: #252633;
   color: #eeeef7;
   cursor: pointer;
@@ -77,41 +98,68 @@
   background: #39334f;
 }
 
-/* メニュー */
+/* =====================================
+   MENU
+===================================== */
 
 .editor-menu {
-  height: 36px;
+  height: 40px;
   display: flex;
   align-items: center;
   gap: 5px;
   padding: 0 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
   background: #1d1e29;
   border-bottom: 1px solid #30313e;
+  scrollbar-width: none;
+}
+
+.editor-menu::-webkit-scrollbar {
+  display: none;
 }
 
 .editor-menu button {
-  padding: 5px 11px;
+  flex: 0 0 auto;
+  padding: 6px 12px;
   border: none;
   background: transparent;
   font-size: 12px;
 }
 
-/* メインレイアウト */
+.menu-dropdown {
+  z-index: 100;
+  position: relative;
+}
+
+/* =====================================
+   MAIN LAYOUT
+===================================== */
 
 .editor-layout {
   display: grid;
-  grid-template-columns: 220px minmax(300px, 1fr) 260px;
-  height: calc(100vh - 58px - 36px - 190px);
-  min-height: 350px;
+  grid-template-columns: 220px minmax(0, 1fr) 260px;
+  height: calc(100vh - 58px - 40px - 190px);
+  height: calc(100dvh - 58px - 40px - 190px);
+  min-height: 300px;
+  min-width: 0;
+  overflow: hidden;
 }
 
-/* 左右パネル */
+/* =====================================
+   SIDE PANELS
+===================================== */
 
 .left-panel,
 .right-panel {
   min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   background: #191a25;
+  scrollbar-width: thin;
+  scrollbar-color: #414253 transparent;
 }
 
 .left-panel {
@@ -123,7 +171,8 @@
 }
 
 .panel-section {
-  padding: 15px;
+  min-width: 0;
+  padding: 14px;
   border-bottom: 1px solid #30313e;
 }
 
@@ -139,35 +188,42 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
 }
 
 .panel-heading button {
-  width: 27px;
-  height: 27px;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
   border: 1px solid #51466f;
-  border-radius: 6px;
+  border-radius: 7px;
   background: #342b4e;
   color: white;
   cursor: pointer;
 }
 
-/* ツール */
+/* =====================================
+   TOOL BUTTONS
+===================================== */
 
 .tool-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 7px;
 }
 
 .tool-button {
-  min-height: 65px;
+  width: 100%;
+  min-width: 0;
+  min-height: 64px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 6px;
+  padding: 7px 4px;
   border: 1px solid #373847;
-  border-radius: 8px;
+  border-radius: 9px;
   background: #242532;
   color: #e5e3ef;
   font-size: 19px;
@@ -175,7 +231,12 @@
 }
 
 .tool-button span {
-  font-size: 10px;
+  max-width: 100%;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 
 .tool-button:hover,
@@ -184,33 +245,38 @@
   background: #393052;
 }
 
-/* パーツ一覧 */
+/* =====================================
+   PARTS LIST
+===================================== */
 
 .parts-section {
-  min-height: 200px;
+  min-height: 180px;
 }
 
 .parts-list {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  min-height: 100px;
+  min-height: 80px;
+  min-width: 0;
 }
 
 .empty-message {
   padding: 18px 8px;
-  color: #77798b;
+  color: #9292a5;
   text-align: center;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.7;
+  overflow-wrap: anywhere;
 }
 
 .wide-button {
   width: 100%;
+  min-height: 42px;
   margin-top: 12px;
   padding: 10px;
   border: 1px solid #65519b;
-  border-radius: 7px;
+  border-radius: 8px;
   background: #393052;
   color: #eeeaff;
   cursor: pointer;
@@ -220,7 +286,9 @@
   background: #4b3c70;
 }
 
-/* キャンバスエリア */
+/* =====================================
+   CANVAS AREA
+===================================== */
 
 .canvas-area {
   display: flex;
@@ -232,12 +300,13 @@
 }
 
 .canvas-toolbar {
-  height: 42px;
+  min-height: 46px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 14px;
+  gap: 8px;
+  padding: 0 12px;
   background: #191a25;
   border-bottom: 1px solid #30313e;
   color: #a9a8ba;
@@ -247,22 +316,28 @@
 .canvas-controls {
   display: flex;
   align-items: center;
-  gap: 7px;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
 }
 
 .canvas-controls button {
-  padding: 5px 9px;
+  flex-shrink: 0;
+  min-width: 34px;
+  padding: 6px 9px;
   font-size: 11px;
 }
 
 #zoomValue {
   min-width: 42px;
   text-align: center;
+  white-space: nowrap;
 }
 
 .canvas-wrapper {
   position: relative;
   flex: 1 1 0;
+  min-width: 0;
   min-height: 0;
   display: flex;
   align-items: center;
@@ -283,6 +358,7 @@
 
 .canvas-empty {
   position: absolute;
+  max-width: 90%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -304,13 +380,15 @@
 .canvas-empty p {
   color: #9292a5;
   font-size: 12px;
+  line-height: 1.6;
 }
 
 .canvas-empty button {
+  min-height: 42px;
   margin-top: 12px;
   padding: 10px 18px;
   border: 1px solid #8165c5;
-  border-radius: 7px;
+  border-radius: 8px;
   background: #514078;
   color: white;
   cursor: pointer;
@@ -318,11 +396,12 @@
 }
 
 .canvas-status {
-  height: 25px;
+  min-height: 27px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 0 12px;
   background: #191a25;
   border-top: 1px solid #30313e;
@@ -330,24 +409,68 @@
   font-size: 10px;
 }
 
-/* タイムライン */
+/* =====================================
+   RESIZE HANDLE
+===================================== */
+
+.panel-resize-handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #252633;
+  border-top: 1px solid #393a49;
+  border-bottom: 1px solid #393a49;
+  touch-action: none;
+  cursor: row-resize;
+}
+
+.panel-resize-handle span {
+  width: 42px;
+  height: 4px;
+  border-radius: 4px;
+  background: #a58be8;
+}
+
+/* =====================================
+   TIMELINE
+===================================== */
 
 .timeline-panel {
   height: 190px;
   box-sizing: border-box;
+  overflow: hidden;
   background: #191a25;
   border-top: 1px solid #30313e;
+  transition: height 0.2s ease;
 }
 
 .timeline-header {
-  height: 42px;
+  min-height: 43px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 15px;
+  gap: 8px;
+  padding: 0 14px;
   border-bottom: 1px solid #30313e;
   font-size: 12px;
   font-weight: bold;
+}
+
+.timeline-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.timeline-header button {
+  padding: 6px 10px;
+  font-size: 11px;
+}
+
+#timelineToggleButton {
+  border-color: #65519b;
+  background: #393052;
+  color: #eeeaff;
 }
 
 .timeline-content {
@@ -362,217 +485,17 @@
   font-size: 12px;
 }
 
-/* スクロールバー */
-
-.left-panel::-webkit-scrollbar,
-.right-panel::-webkit-scrollbar {
-  width: 6px;
-}
-
-.left-panel::-webkit-scrollbar-thumb,
-.right-panel::-webkit-scrollbar-thumb {
-  border-radius: 5px;
-  background: #414253;
-}
-
-/* タブレット */
-
-@media (max-width: 900px) {
-  .editor-layout {
-    grid-template-columns: 170px minmax(250px, 1fr);
-  }
-
-  .editor-header {
-    padding: 0 10px;
-  }
-
-  .editor-logo {
-    font-size: 11px;
-  }
-
-  .header-center {
-    display: none;
-  }
-}
-
-/* スマートフォン */
-
-@media (max-width: 600px) {
-  .editor-header {
-    height: 52px;
-    gap: 5px;
-    padding: 0 10px;
-  }
-
-  .header-left {
-    gap: 6px;
-  }
-
-  .editor-mode {
-    display: none;
-  }
-
-  .header-right {
-    gap: 4px;
-  }
-
-  .editor-header button {
-    padding: 6px 8px;
-    font-size: 10px;
-  }
-
-  .editor-menu {
-    overflow-x: auto;
-  }
-
-  .editor-menu button {
-    white-space: nowrap;
-    font-size: 10px;
-  }
-
-  /* 上段・仕切り・下段の3段構成 */
-
-  .editor-layout {
-    grid-template-columns: 105px minmax(0, 1fr);
-    grid-template-rows: minmax(160px, 1fr) 14px minmax(120px, 1fr);
-    height: calc(100dvh - 52px - 36px - 150px);
-    min-height: 320px;
-  }
-
-  .left-panel {
-    min-height: 0;
-    height: 100%;
-    overflow-y: auto;
-  }
-
-  .canvas-area {
-    min-height: 0;
-    height: 100%;
-    overflow: hidden;
-  }
-
-  .canvas-wrapper {
-    flex: 1 1 0;
-    min-height: 0;
-  }
-
-  /* ドラッグ用仕切り */
-
-  .panel-resize-handle {
-    grid-column: 1 / -1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 14px;
-    background: #252633;
-    border-top: 1px solid #393a49;
-    border-bottom: 1px solid #393a49;
-    touch-action: none;
-    cursor: row-resize;
-  }
-
-  .panel-resize-handle span {
-    width: 42px;
-    height: 4px;
-    border-radius: 4px;
-    background: #a58be8;
-  }
-
-  /* プロパティ・パラメータ */
-
-  .right-panel {
-    display: block;
-    grid-column: 1 / -1;
-    min-height: 0;
-    max-height: none;
-    overflow-y: auto;
-    border-left: none;
-    border-top: 1px solid #30313e;
-  }
-
-  .panel-section {
-    padding: 8px;
-  }
-
-  /* ツール */
-
-  .tool-grid {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 4px;
-  }
-
-  .tool-button {
-    min-height: 52px;
-    font-size: 16px;
-  }
-
-  .tool-button span {
-    font-size: 9px;
-  }
-
-  .panel-title,
-  .panel-heading {
-    font-size: 11px;
-  }
-
-  /* キャンバス操作 */
-
-  .canvas-toolbar {
-    padding: 0 6px;
-  }
-
-  .canvas-controls {
-    gap: 3px;
-  }
-
-  .canvas-controls button {
-    padding: 5px;
-  }
-
-  /* タイムライン */
-
-  .timeline-panel {
-    height: 150px;
-  }
-
-  .timeline-content {
-    height: 107px;
-  }
-}
-
-/* タイムライン開閉 */
-
-.timeline-panel {
-  transition: height 0.2s ease;
-}
-
 .timeline-panel.collapsed {
-  height: 42px !important;
-  overflow: hidden;
+  height: 43px !important;
 }
 
 .timeline-panel.collapsed .timeline-content {
   display: none;
 }
 
-.timeline-controls {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-#timelineToggleButton {
-  padding: 5px 9px;
-  border: 1px solid #65519b;
-  border-radius: 6px;
-  background: #393052;
-  color: #eeeaff;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-
-/* 表情プリセット */
+/* =====================================
+   EXPRESSION PRESETS
+===================================== */
 
 .expression-presets {
   display: flex;
@@ -617,7 +540,240 @@
   transform: scale(0.97);
 }
 
+/* =====================================
+   TABLET
+===================================== */
+
+@media (max-width: 900px) {
+  .editor-layout {
+    grid-template-columns: 175px minmax(0, 1fr);
+  }
+
+  .right-panel,
+  .panel-resize-handle {
+    display: none;
+  }
+
+  .editor-header {
+    padding: 0 10px;
+  }
+
+  .header-center {
+    display: none;
+  }
+}
+
+/* =====================================
+   SMARTPHONE
+===================================== */
+
 @media (max-width: 600px) {
+  .editor-header {
+    height: 52px;
+    gap: 5px;
+    padding: 0 8px;
+  }
+
+  .header-left {
+    gap: 6px;
+  }
+
+  .editor-logo {
+    font-size: 11px;
+  }
+
+  .editor-mode {
+    display: none;
+  }
+
+  .header-right {
+    gap: 4px;
+  }
+
+  .editor-header button {
+    min-height: 34px;
+    padding: 6px 8px;
+    font-size: 10px;
+  }
+
+  .editor-menu {
+    height: 38px;
+    padding: 0 6px;
+  }
+
+  .editor-menu button {
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+
+  /* Main: tools + canvas + properties */
+
+  .editor-layout {
+    grid-template-columns: 145px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) 12px minmax(105px, 0.38fr);
+    height: calc(100dvh - 52px - 38px - 120px);
+    min-height: 260px;
+  }
+
+  .left-panel {
+    grid-column: 1;
+    grid-row: 1;
+    min-height: 0;
+    height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .canvas-area {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+  }
+
+  .panel-resize-handle {
+    display: flex;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    height: 12px;
+  }
+
+  .right-panel {
+    display: block;
+    grid-column: 1 / -1;
+    grid-row: 3;
+    min-height: 0;
+    max-height: none;
+    overflow-x: hidden;
+    overflow-y: auto;
+    border-left: none;
+    border-top: 1px solid #30313e;
+  }
+
+  .panel-section {
+    padding: 9px;
+  }
+
+  .panel-title,
+  .panel-heading {
+    margin-bottom: 9px;
+    font-size: 12px;
+  }
+
+  /* Tools */
+
+  .tool-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .tool-button {
+    min-height: 58px;
+    padding: 5px 3px;
+    font-size: 17px;
+  }
+
+  .tool-button span {
+    font-size: 10px;
+    line-height: 1.35;
+    overflow-wrap: normal;
+    word-break: keep-all;
+  }
+
+  .wide-button {
+    min-height: 40px;
+    padding: 8px 4px;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+
+  /* Canvas controls */
+
+  .canvas-toolbar {
+    min-height: 42px;
+    gap: 3px;
+    padding: 0 5px;
+    font-size: 9px;
+  }
+
+  .canvas-controls {
+    gap: 3px;
+  }
+
+  .canvas-controls button {
+    min-width: 28px;
+    min-height: 30px;
+    padding: 4px 6px;
+    font-size: 10px;
+  }
+
+  #zoomValue {
+    min-width: 34px;
+    font-size: 10px;
+  }
+
+  .canvas-status {
+    min-height: 23px;
+    padding: 0 6px;
+    font-size: 8px;
+  }
+
+  .canvas-empty h2 {
+    font-size: 16px;
+  }
+
+  .canvas-empty p {
+    font-size: 10px;
+  }
+
+  .empty-icon {
+    font-size: 42px;
+  }
+
+  /* Properties */
+
+  .right-panel .panel-section {
+    padding: 8px 10px;
+  }
+
+  .empty-message {
+    padding: 10px 5px;
+    font-size: 11px;
+  }
+
+  /* Timeline */
+
+  .timeline-panel {
+    height: 120px;
+  }
+
+  .timeline-header {
+    min-height: 43px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+
+  .timeline-controls {
+    gap: 4px;
+  }
+
+  .timeline-header button {
+    min-height: 32px;
+    padding: 5px 7px;
+    font-size: 10px;
+  }
+
+  .timeline-content {
+    height: 77px;
+  }
+
+  .timeline-panel.collapsed {
+    height: 43px !important;
+  }
+
+  /* Expression presets */
+
   .expression-presets {
     gap: 6px;
     padding: 9px;
@@ -627,5 +783,52 @@
     min-width: 0;
     min-height: 44px;
     font-size: 11px;
+  }
+}
+
+/* =====================================
+   SMALL SMARTPHONE
+===================================== */
+
+@media (max-width: 380px) {
+  .editor-logo {
+    font-size: 10px;
+  }
+
+  .back-button {
+    font-size: 10px;
+  }
+
+  .editor-header button {
+    padding: 5px 6px;
+    font-size: 9px;
+  }
+
+  .editor-layout {
+    grid-template-columns: 125px minmax(0, 1fr);
+  }
+
+  .canvas-toolbar > span {
+    display: none;
+  }
+
+  .timeline-header {
+    padding: 0 5px;
+  }
+
+  .timeline-header button {
+    padding: 4px 5px;
+    font-size: 9px;
+  }
+}
+
+/* =====================================
+   SAFE AREA
+===================================== */
+
+@supports (padding: env(safe-area-inset-top)) {
+  .editor-header {
+    padding-left: max(8px, env(safe-area-inset-left));
+    padding-right: max(8px, env(safe-area-inset-right));
   }
 }
