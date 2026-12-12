@@ -59,7 +59,10 @@ import {
   generatePartMesh,
   enableMeshEditor,
   resetSelectedVertex,
-  resetMeshVertices
+  resetMeshVertices,
+  addMeshTriangle,
+  deleteSelectedTriangle,
+  selectTriangle
 } from "./mesh/mesh-editor.js";
 
 import {
@@ -84,28 +87,36 @@ const menuItems = {
     { label: "プロジェクト読み込み", target: "loadProjectButton" },
     { label: "書き出し", target: "exportButton" }
   ],
+
   edit: [
     { label: "元に戻す", target: "undoButton" },
     { label: "やり直す", target: "redoButton" }
   ],
+
   view: [
     { label: "拡大", target: "zoomInButton" },
     { label: "縮小", target: "zoomOutButton" },
     { label: "全体表示", target: "fitCanvasButton" }
   ],
+
   model: [
     { label: "パーツを追加", target: "addPartButton" },
     { label: "パラメータを追加", target: "addParameterButton" },
     { label: "デフォーマを追加", target: "addDeformerButton" }
   ],
+
   mesh: [
-    { label: "メッシュツール", tool: "mesh" }
+    { label: "メッシュツール", tool: "mesh" },
+    { label: "三角形を追加", target: "addTriangleButton" },
+    { label: "三角形を削除", target: "deleteTriangleButton" }
   ],
+
   animation: [
     { label: "再生", target: "playButton" },
     { label: "停止", target: "stopButton" },
     { label: "キーフレームを追加", target: "addKeyframeButton" }
   ],
+
   help: [
     { label: "操作について", message: "各メニューから機能を呼び出せるよ！" }
   ]
@@ -473,7 +484,6 @@ function initializeProjectControls() {
       state.requestRender?.();
       state.requestTimelineRender?.();
 
-      // 読み込んだ状態を新しい履歴の開始点にする
       initializeHistory(state);
 
       alert("プロジェクトを読み込んだよ！");
@@ -497,30 +507,49 @@ function initializeMeshControls() {
 
   const buttonArea = meshButton.parentElement;
 
-  const detailButton = document.createElement("button");
+  if (!buttonArea) return;
 
-  detailButton.textContent = "メッシュ細分化";
-  detailButton.className = "wide-button";
-  detailButton.style.marginTop = "8px";
+  function createMeshButton(id, label) {
+    const button = document.createElement("button");
 
-  buttonArea.appendChild(detailButton);
+    button.id = id;
+    button.type = "button";
+    button.textContent = label;
+    button.className = "wide-button";
+    button.style.marginTop = "8px";
 
-  const resetButton = document.createElement("button");
+    buttonArea.appendChild(button);
 
-  resetButton.textContent = "選択頂点をリセット";
-  resetButton.className = "wide-button";
-  resetButton.style.marginTop = "8px";
+    return button;
+  }
 
-  buttonArea.appendChild(resetButton);
+  const detailButton = createMeshButton(
+    "meshDetailButton",
+    "メッシュ細分化"
+  );
 
-  const resetAllButton = document.createElement("button");
+  const resetButton = createMeshButton(
+    "resetVertexButton",
+    "選択頂点をリセット"
+  );
 
-  resetAllButton.textContent = "全頂点をリセット";
-  resetAllButton.className = "wide-button";
-  resetAllButton.style.marginTop = "8px";
+  const resetAllButton = createMeshButton(
+    "resetAllVerticesButton",
+    "全頂点をリセット"
+  );
 
-  buttonArea.appendChild(resetAllButton);
+  const addTriangleButton = createMeshButton(
+    "addTriangleButton",
+    "三角形を追加"
+  );
 
+  const deleteTriangleButton = createMeshButton(
+    "deleteTriangleButton",
+    "選択三角形を削除"
+  );
+
+
+  // メッシュツール
   meshButton.addEventListener("click", () => {
     const part = state.parts.find(
       item => item.id === state.selectedPartId
@@ -542,12 +571,19 @@ function initializeMeshControls() {
       });
     }
 
+    if (!mesh) {
+      alert("メッシュを作成できませんでした。");
+      return;
+    }
+
     enableMeshEditor(state, mesh.id);
 
     state.activeTool = "mesh";
     state.requestRender?.();
   });
 
+
+  // メッシュ細分化
   detailButton.addEventListener("click", () => {
     const part = state.parts.find(
       item => item.id === state.selectedPartId
@@ -567,19 +603,31 @@ function initializeMeshControls() {
       return;
     }
 
-    const columns = Number(
-      prompt("横の分割数を入力してね（1〜50）", "8")
+    const columnsInput = prompt(
+      "横の分割数を入力してね（1〜50）",
+      "8"
     );
 
+    if (columnsInput === null) return;
+
+    const columns = Number(columnsInput);
+
     if (!Number.isInteger(columns) || columns < 1 || columns > 50) {
+      alert("分割数は1〜50の整数にしてね！");
       return;
     }
 
-    const rows = Number(
-      prompt("縦の分割数を入力してね（1〜50）", "8")
+    const rowsInput = prompt(
+      "縦の分割数を入力してね（1〜50）",
+      "8"
     );
 
+    if (rowsInput === null) return;
+
+    const rows = Number(rowsInput);
+
     if (!Number.isInteger(rows) || rows < 1 || rows > 50) {
+      alert("分割数は1〜50の整数にしてね！");
       return;
     }
 
@@ -589,11 +637,15 @@ function initializeMeshControls() {
     });
 
     state.meshEditor.selectedVertexIndex = null;
+    state.meshEditor.selectedTriangleId = null;
+
     state.requestRender?.();
 
     alert("メッシュを細かくしたよ！");
   });
 
+
+  // 選択頂点をリセット
   resetButton.addEventListener("click", () => {
     const success = resetSelectedVertex(state);
 
@@ -607,6 +659,8 @@ function initializeMeshControls() {
     alert("頂点を元の位置に戻したよ！");
   });
 
+
+  // 全頂点をリセット
   resetAllButton.addEventListener("click", () => {
     const success = resetMeshVertices(state);
 
@@ -620,37 +674,88 @@ function initializeMeshControls() {
 
     alert("すべての頂点を元の位置に戻したよ！");
   });
-}
 
 
-// エディター起動
-function startEditor() {
-  initializeEditor(state);
+  // 三角形を追加
+  addTriangleButton.addEventListener("click", () => {
+    const mesh = state.meshes.find(
+      item => item.id === state.meshManager?.selectedMeshId
+    );
 
-  initializeMeshManager(state);
-  initializeMeshEditor(state);
-  initializeMeshControls();
-  initializePanelResizer();
-  initializeTimelineToggle();
+    if (!mesh) {
+      alert("先にメッシュツールを選択してね！");
+      return;
+    }
 
-  state.requestRender = () => {
-    renderCanvas(state);
-    state.requestTimelineRender?.();
-  };
+    const askIndex = (label) => {
+      const value = prompt(
+        `${label}の頂点番号を入力してね（0から開始）`
+      );
 
-  renderCanvas(state);
+      if (value === null || value.trim() === "") {
+        return null;
+      }
 
-  initializeParameterControls();
-  initializeAnimationControls();
-  initializeTimelineUI();
-  initializeEditorMenu();
-  initializeProjectControls();
+      const index = Number(value);
 
-  // 履歴を初期化してボタンを接続
-  initializeHistory(state);
-  initializeHistoryControls();
+      if (
+        !Number.isInteger(index) ||
+        index < 0 ||
+        index >= mesh.vertices.length
+      ) {
+        alert("存在する頂点番号を入力してね！");
+        return null;
+      }
 
-  console.log("Inochi Live2D Studio 起動完了");
+      return index;
+    };
+
+    const a = askIndex("1つ目");
+
+    if (a === null) return;
+
+    const b = askIndex("2つ目");
+
+    if (b === null) return;
+
+    const c = askIndex("3つ目");
+
+    if (c === null) return;
+
+    if (new Set([a, b, c]).size !== 3) {
+      alert("3つの異なる頂点番号を入力してね！");
+      return;
+    }
+
+    const triangle = addMeshTriangle(state, a, b, c);
+
+    if (!triangle) {
+      alert("三角形を追加できませんでした。");
+      return;
+    }
+
+    selectTriangle(state, triangle.id);
+
+    state.meshEditor.selectedVertexIndex = null;
+    state.requestRender?.();
+
+    alert("三角形を追加したよ！");
+  });
+
+
+  // 選択三角形を削除
+  deleteTriangleButton.addEventListener("click", () => {
+    const success = deleteSelectedTriangle(state);
+
+    if (!success) {
+      alert("先に削除したい三角形をタップして選択してね！");
+      return;
+    }
+
+    state.requestRender?.();
+
+    alert("選択した三角形を削除したよ！");
+  });
 }
 
 
@@ -678,6 +783,37 @@ function initializeTimelineToggle() {
       button.textContent = "▲ 閉じる";
     }
   });
+}
+
+
+// エディター起動
+function startEditor() {
+  initializeEditor(state);
+
+  initializeMeshManager(state);
+  initializeMeshEditor(state);
+  initializeMeshControls();
+
+  initializePanelResizer();
+  initializeTimelineToggle();
+
+  state.requestRender = () => {
+    renderCanvas(state);
+    state.requestTimelineRender?.();
+  };
+
+  renderCanvas(state);
+
+  initializeParameterControls();
+  initializeAnimationControls();
+  initializeTimelineUI();
+  initializeEditorMenu();
+  initializeProjectControls();
+
+  initializeHistory(state);
+  initializeHistoryControls();
+
+  console.log("Inochi Live2D Studio 起動完了");
 }
 
 
