@@ -1,4 +1,7 @@
 
+import { recordHistory } from "../core/history-manager.js";
+
+
 export function initializePartManager(state) {
   if (!Array.isArray(state.parts)) {
     state.parts = [];
@@ -12,7 +15,11 @@ export function initializePartManager(state) {
   console.log("Part Manager: Ready");
 }
 
+
+// パーツ作成
 export function createPart(state, options = {}) {
+  recordHistory(state);
+
   const part = {
     id: `part_${state.partManager.nextId++}`,
 
@@ -49,31 +56,42 @@ export function createPart(state, options = {}) {
 
   selectPart(state, part.id);
 
+  recordHistory(state);
+
+  state.refreshPartList?.();
+  state.requestRender?.();
+
   return part;
 }
 
+
+// IDからパーツを取得
 export function getPartById(state, partId) {
   return state.parts.find(
     part => part.id === partId
   ) || null;
 }
 
+
+// 全パーツを取得
 export function getAllParts(state) {
   return [...state.parts];
 }
 
+
+// パーツ削除
 export function removePart(state, partId) {
   const index = state.parts.findIndex(
     part => part.id === partId
   );
 
-  if (index === -1) {
-    return false;
-  }
+  if (index === -1) return false;
+
+  recordHistory(state);
 
   state.parts.splice(index, 1);
 
-  // 削除されたパーツを親にしていた子パーツは親を解除
+  // 子パーツの親を解除
   state.parts.forEach(part => {
     if (part.parentId === partId) {
       part.parentId = null;
@@ -85,15 +103,20 @@ export function removePart(state, partId) {
     state.selectedPartId = null;
   }
 
+  recordHistory(state);
+
+  state.refreshPartList?.();
+  state.requestRender?.();
+
   return true;
 }
 
+
+// パーツ選択
 export function selectPart(state, partId) {
   const part = getPartById(state, partId);
 
-  if (!part) {
-    return false;
-  }
+  if (!part) return false;
 
   state.partManager.selectedPartId = partId;
   state.selectedPartId = partId;
@@ -101,6 +124,8 @@ export function selectPart(state, partId) {
   return true;
 }
 
+
+// 名前変更
 export function renamePart(state, partId, newName) {
   const part = getPartById(state, partId);
 
@@ -110,45 +135,74 @@ export function renamePart(state, partId, newName) {
 
   const name = newName.trim();
 
-  if (!name) {
+  if (!name || name === part.name) {
     return false;
   }
+
+  recordHistory(state);
 
   part.name = name;
 
+  recordHistory(state);
+
+  state.refreshPartList?.();
+
   return true;
 }
 
+
+// 表示切り替え
 export function setPartVisibility(state, partId, visible) {
   const part = getPartById(state, partId);
 
-  if (!part) {
-    return false;
-  }
+  if (!part) return false;
 
-  part.visible = Boolean(visible);
+  const nextValue = Boolean(visible);
+
+  if (part.visible === nextValue) return true;
+
+  recordHistory(state);
+
+  part.visible = nextValue;
+
+  recordHistory(state);
+
+  state.requestRender?.();
+  state.refreshPartList?.();
 
   return true;
 }
 
+
+// ロック切り替え
 export function setPartLocked(state, partId, locked) {
   const part = getPartById(state, partId);
 
-  if (!part) {
-    return false;
-  }
+  if (!part) return false;
 
-  part.locked = Boolean(locked);
+  const nextValue = Boolean(locked);
+
+  if (part.locked === nextValue) return true;
+
+  recordHistory(state);
+
+  part.locked = nextValue;
+
+  recordHistory(state);
+
+  state.refreshPartList?.();
 
   return true;
 }
 
+
+// パーツ複製
 export function duplicatePart(state, partId) {
   const original = getPartById(state, partId);
 
-  if (!original) {
-    return null;
-  }
+  if (!original) return null;
+
+  recordHistory(state);
 
   const duplicate = {
     ...original,
@@ -169,52 +223,96 @@ export function duplicatePart(state, partId) {
 
   selectPart(state, duplicate.id);
 
+  recordHistory(state);
+
+  state.refreshPartList?.();
+  state.requestRender?.();
+
   return duplicate;
 }
 
 
-// パーツを最前面へ
+// 重なり順を変更する共通処理
+function changePartOrder(state, partId, action) {
+  const index = state.parts.findIndex(
+    part => part.id === partId
+  );
+
+  if (index === -1) return false;
+
+  const changed = action(index);
+
+  if (!changed) return false;
+
+  // 順番変更後の状態を記録
+  recordHistory(state);
+
+  state.refreshPartList?.();
+  state.requestRender?.();
+
+  return true;
+}
+
+
+// 最前面へ
 export function bringPartToFront(state, partId) {
-  const index = state.parts.findIndex(part => part.id === partId);
-  if (index === -1) return false;
+  return changePartOrder(state, partId, index => {
+    if (index === state.parts.length - 1) return false;
 
-  const [part] = state.parts.splice(index, 1);
-  state.parts.push(part);
+    const [part] = state.parts.splice(index, 1);
+    state.parts.push(part);
 
-  return true;
+    return true;
+  });
 }
 
-// パーツを最背面へ
+
+// 最背面へ
 export function sendPartToBack(state, partId) {
-  const index = state.parts.findIndex(part => part.id === partId);
-  if (index === -1) return false;
+  return changePartOrder(state, partId, index => {
+    if (index === 0) return false;
 
-  const [part] = state.parts.splice(index, 1);
-  state.parts.unshift(part);
+    const [part] = state.parts.splice(index, 1);
+    state.parts.unshift(part);
 
-  return true;
+    return true;
+  });
 }
 
-// パーツを1つ前へ
+
+// 1つ前へ
 export function movePartForward(state, partId) {
-  const index = state.parts.findIndex(part => part.id === partId);
-  if (index === -1 || index === state.parts.length - 1) return false;
+  return changePartOrder(state, partId, index => {
+    if (index === state.parts.length - 1) return false;
 
-  [state.parts[index], state.parts[index + 1]] =
-    [state.parts[index + 1], state.parts[index]];
+    [
+      state.parts[index],
+      state.parts[index + 1]
+    ] = [
+      state.parts[index + 1],
+      state.parts[index]
+    ];
 
-  return true;
+    return true;
+  });
 }
 
-// パーツを1つ後ろへ
+
+// 1つ後ろへ
 export function movePartBackward(state, partId) {
-  const index = state.parts.findIndex(part => part.id === partId);
-  if (index <= 0) return false;
+  return changePartOrder(state, partId, index => {
+    if (index <= 0) return false;
 
-  [state.parts[index], state.parts[index - 1]] =
-    [state.parts[index - 1], state.parts[index]];
+    [
+      state.parts[index],
+      state.parts[index - 1]
+    ] = [
+      state.parts[index - 1],
+      state.parts[index]
+    ];
 
-  return true;
+    return true;
+  });
 }
 
 
@@ -224,9 +322,17 @@ export function setPartParent(state, childId, parentId) {
 
   if (!child) return false;
 
-  // 親を解除
   if (parentId === null) {
+    if (child.parentId === null) return true;
+
+    recordHistory(state);
+
     child.parentId = null;
+
+    recordHistory(state);
+
+    state.refreshPartList?.();
+
     return true;
   }
 
@@ -234,10 +340,9 @@ export function setPartParent(state, childId, parentId) {
 
   if (!parent) return false;
 
-  // 自分自身を親にはできない
   if (childId === parentId) return false;
 
-  // 自分の子孫を親にはできない（循環防止）
+  // 循環する親子関係を防止
   let current = parent;
 
   while (current) {
@@ -250,17 +355,27 @@ export function setPartParent(state, childId, parentId) {
       : null;
   }
 
+  if (child.parentId === parentId) return true;
+
+  recordHistory(state);
+
   child.parentId = parentId;
+
+  recordHistory(state);
+
+  state.refreshPartList?.();
 
   return true;
 }
 
-// 子パーツ一覧を取得
+
+// 子パーツ一覧
 export function getChildParts(state, parentId) {
   return state.parts.filter(
     part => part.parentId === parentId
   );
 }
+
 
 // 親パーツを取得
 export function getParentPart(state, partId) {
@@ -270,6 +385,7 @@ export function getParentPart(state, partId) {
 
   return getPartById(state, part.parentId);
 }
+
 
 // 親子関係を解除
 export function clearPartParent(state, childId) {
