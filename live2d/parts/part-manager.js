@@ -171,3 +171,48 @@ export function duplicatePart(state, partId) {
 
   return duplicate;
 }
+
+
+// パーツを最前面へ
+export function bringPartToFront(state, partId) {
+  const index = state.parts.findIndex(part => part.id === partId);
+  if (index === -1) return false;
+
+  const [part] = state.parts.splice(index, 1);
+  state.parts.push(part);
+
+  return true;
+}
+
+// パーツを最背面へ
+export function sendPartToBack(state, partId) {
+  const index = state.parts.findIndex(part => part.id === partId);
+  if (index === -1) return false;
+
+  const [part] = state.parts.splice(index, 1);
+  state.parts.unshift(part);
+
+  return true;
+}
+
+// パーツを1つ前へ
+export function movePartForward(state, partId) {
+  const index = state.parts.findIndex(part => part.id === partId);
+  if (index === -1 || index === state.parts.length - 1) return false;
+
+  [state.parts[index], state.parts[index + 1]] =
+    [state.parts[index + 1], state.parts[index]];
+
+  return true;
+}
+
+// パーツを1つ後ろへ
+export function movePartBackward(state, partId) {
+  const index = state.parts.findIndex(part => part.id === partId);
+  if (index <= 0) return false;
+
+  [state.parts[index], state.parts[index - 1]] =
+    [state.parts[index - 1], state.parts[index]];
+
+  return true;
+}
