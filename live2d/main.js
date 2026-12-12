@@ -71,6 +71,10 @@ import {
 } from "./animation/keyframe-editor.js";
 
 import {
+  initializeTrackUI
+} from "./animation/track-ui.js";
+
+import {
   initializeMeshManager
 } from "./mesh/mesh-manager.js";
 
@@ -403,11 +407,11 @@ function initializeAnimationManagement(controls) {
 
   select.addEventListener("change", () => {
     stopAnimation(state);
-
     selectAnimation(state, select.value);
 
     state.requestTimelineRender?.();
     state.requestRender?.();
+    state.refreshTrackUI?.();
   });
 
 
@@ -438,6 +442,7 @@ function initializeAnimationManagement(controls) {
 
       refreshAnimationSelect();
       state.requestTimelineRender?.();
+      state.refreshTrackUI?.();
     }
   );
 
@@ -480,7 +485,6 @@ function initializeAnimationManagement(controls) {
       recordHistory(state);
 
       state.project.modified = true;
-
       refreshAnimationSelect();
     }
   );
@@ -616,6 +620,7 @@ function initializeAnimationManagement(controls) {
       refreshAnimationSelect();
       state.requestTimelineRender?.();
       state.requestRender?.();
+      state.refreshTrackUI?.();
     }
   );
 
@@ -659,6 +664,7 @@ function initializeAnimationControls() {
     }
 
     state.requestTimelineRender?.();
+    state.refreshTrackUI?.();
 
     console.log("キーフレームを記録したよ！", recorded);
   });
@@ -699,6 +705,7 @@ function initializeAnimationControls() {
       }
 
       state.requestTimelineRender?.();
+      state.refreshTrackUI?.();
     }
   );
 
@@ -736,6 +743,7 @@ function initializeAnimationControls() {
       }
 
       state.requestTimelineRender?.();
+      state.refreshTrackUI?.();
     }
   );
 
@@ -753,12 +761,16 @@ function initializeAnimationControls() {
       }
 
       state.requestTimelineRender?.();
+      state.refreshTrackUI?.();
     }
   );
 
 
   // アニメーション管理
   initializeAnimationManagement(controls);
+
+  // トラック管理
+  initializeTrackUI(state, controls);
 }
 
 
@@ -879,6 +891,7 @@ function initializeProjectControls() {
       state.requestTimelineRender?.();
 
       state.refreshAnimationSelect?.();
+      state.refreshTrackUI?.();
 
       initializeHistory(state);
 
