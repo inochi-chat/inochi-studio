@@ -832,3 +832,65 @@
     padding-right: max(8px, env(safe-area-inset-right));
   }
 }
+
+
+
+/* =====================================
+   WORKSPACE DISPLAY CONTROLS
+===================================== */
+
+/* 操作ボタン */
+.workspace-control-button {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 6px 9px;
+  border: 1px solid #65519b;
+  border-radius: 7px;
+  background: #342b4e;
+  color: #eeeaff;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.workspace-control-button:hover {
+  background: #514078;
+}
+
+/* ツール欄を隠す */
+body.hide-tools .left-panel {
+  display: none !important;
+}
+
+body.hide-tools .editor-layout {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+/* 設定欄を隠す */
+body.hide-properties .right-panel,
+body.hide-properties .panel-resize-handle {
+  display: none !important;
+}
+
+/* 集中表示 */
+body.workspace-focus .left-panel,
+body.workspace-focus .right-panel,
+body.workspace-focus .panel-resize-handle,
+body.workspace-focus .timeline-panel {
+  display: none !important;
+}
+
+body.workspace-focus .editor-layout {
+  display: block !important;
+  height: calc(100dvh - 98px) !important;
+}
+
+body.workspace-focus .canvas-area {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+body.workspace-focus .canvas-wrapper {
+  flex: 1 1 0;
+  min-height: 0;
+}
