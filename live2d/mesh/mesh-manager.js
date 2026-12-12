@@ -1,4 +1,6 @@
 
+import { recordHistory } from "../core/history-manager.js";
+
 export function initializeMeshManager(state) {
   if (!Array.isArray(state.meshes)) {
     state.meshes = [];
@@ -13,23 +15,25 @@ export function initializeMeshManager(state) {
 }
 
 export function createMesh(state, options = {}) {
+  const useHistory = options.skipHistory !== true;
+
+  if (useHistory) recordHistory(state);
+
   const mesh = {
     id: `mesh_${state.meshManager.nextId++}`,
     name: options.name || "新しいメッシュ",
     partId: options.partId || null,
-
     vertices: [],
     triangles: [],
-
     visible: true,
     locked: false,
-
     createdAt: Date.now()
   };
 
   state.meshes.push(mesh);
-
   selectMesh(state, mesh.id);
+
+  if (useHistory) recordHistory(state);
 
   return mesh;
 }
@@ -47,9 +51,7 @@ export function getAllMeshes(state) {
 export function selectMesh(state, meshId) {
   const mesh = getMeshById(state, meshId);
 
-  if (!mesh) {
-    return false;
-  }
+  if (!mesh) return false;
 
   state.meshManager.selectedMeshId = meshId;
 
@@ -68,15 +70,19 @@ export function removeMesh(state, meshId) {
     mesh => mesh.id === meshId
   );
 
-  if (index === -1) {
-    return false;
-  }
+  if (index === -1) return false;
+
+  recordHistory(state);
 
   state.meshes.splice(index, 1);
 
   if (state.meshManager.selectedMeshId === meshId) {
     state.meshManager.selectedMeshId = null;
   }
+
+  recordHistory(state);
+
+  state.requestRender?.();
 
   return true;
 }
@@ -90,11 +96,13 @@ export function renameMesh(state, meshId, newName) {
 
   const name = newName.trim();
 
-  if (!name) {
+  if (!name || name === mesh.name) {
     return false;
   }
 
+  recordHistory(state);
   mesh.name = name;
+  recordHistory(state);
 
   return true;
 }
@@ -102,11 +110,17 @@ export function renameMesh(state, meshId, newName) {
 export function setMeshVisibility(state, meshId, visible) {
   const mesh = getMeshById(state, meshId);
 
-  if (!mesh) {
-    return false;
-  }
+  if (!mesh) return false;
 
-  mesh.visible = Boolean(visible);
+  const nextValue = Boolean(visible);
+
+  if (mesh.visible === nextValue) return true;
+
+  recordHistory(state);
+  mesh.visible = nextValue;
+  recordHistory(state);
+
+  state.requestRender?.();
 
   return true;
 }
@@ -114,11 +128,15 @@ export function setMeshVisibility(state, meshId, visible) {
 export function setMeshLocked(state, meshId, locked) {
   const mesh = getMeshById(state, meshId);
 
-  if (!mesh) {
-    return false;
-  }
+  if (!mesh) return false;
 
-  mesh.locked = Boolean(locked);
+  const nextValue = Boolean(locked);
+
+  if (mesh.locked === nextValue) return true;
+
+  recordHistory(state);
+  mesh.locked = nextValue;
+  recordHistory(state);
 
   return true;
 }
