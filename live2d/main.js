@@ -4,6 +4,12 @@ import { initializeEditor } from "./core/editor-init.js";
 import { renderCanvas } from "./canvas/canvas-renderer.js";
 
 import {
+  initializeHistory,
+  undo,
+  redo
+} from "./core/history-manager.js";
+
+import {
   initializeParameterManager,
   createParameter
 } from "./parameters/parameter-manager.js";
@@ -106,6 +112,22 @@ const menuItems = {
 };
 
 
+// 編集履歴ボタン
+function initializeHistoryControls() {
+  const undoButton = document.getElementById("undoButton");
+  const redoButton = document.getElementById("redoButton");
+
+  undoButton?.addEventListener("click", () => {
+    undo(state);
+  });
+
+  redoButton?.addEventListener("click", () => {
+    redo(state);
+  });
+}
+
+
+// メニュー
 function initializeEditorMenu() {
   const menuButtons = document.querySelectorAll(
     ".editor-menu button[data-menu]"
@@ -401,7 +423,6 @@ function initializeProjectControls() {
 
   if (!buttonArea) return;
 
-  // 読み込みボタン
   let loadButton = document.getElementById("loadProjectButton");
 
   if (!loadButton) {
@@ -418,7 +439,6 @@ function initializeProjectControls() {
     }
   }
 
-  // ファイル選択欄
   const fileInput = document.createElement("input");
   fileInput.type = "file";
   fileInput.accept = ".json,.inochi.json,application/json";
@@ -426,7 +446,6 @@ function initializeProjectControls() {
 
   document.body.appendChild(fileInput);
 
-  // 保存
   saveButton.addEventListener("click", () => {
     try {
       downloadProjectFile(state);
@@ -437,12 +456,10 @@ function initializeProjectControls() {
     }
   });
 
-  // 読み込み画面を開く
   loadButton.addEventListener("click", () => {
     fileInput.click();
   });
 
-  // ファイル読み込み
   fileInput.addEventListener("change", async () => {
     const file = fileInput.files?.[0];
 
@@ -455,6 +472,9 @@ function initializeProjectControls() {
       renderParameterUI(state);
       state.requestRender?.();
       state.requestTimelineRender?.();
+
+      // 読み込んだ状態を新しい履歴の開始点にする
+      initializeHistory(state);
 
       alert("プロジェクトを読み込んだよ！");
     } catch (error) {
@@ -477,7 +497,6 @@ function initializeMeshControls() {
 
   const buttonArea = meshButton.parentElement;
 
-  // メッシュ細分化ボタン
   const detailButton = document.createElement("button");
 
   detailButton.textContent = "メッシュ細分化";
@@ -486,7 +505,6 @@ function initializeMeshControls() {
 
   buttonArea.appendChild(detailButton);
 
-  // 選択頂点リセットボタン
   const resetButton = document.createElement("button");
 
   resetButton.textContent = "選択頂点をリセット";
@@ -495,7 +513,6 @@ function initializeMeshControls() {
 
   buttonArea.appendChild(resetButton);
 
-  // 全頂点リセットボタン
   const resetAllButton = document.createElement("button");
 
   resetAllButton.textContent = "全頂点をリセット";
@@ -504,7 +521,6 @@ function initializeMeshControls() {
 
   buttonArea.appendChild(resetAllButton);
 
-  // メッシュ作成・編集
   meshButton.addEventListener("click", () => {
     const part = state.parts.find(
       item => item.id === state.selectedPartId
@@ -532,7 +548,6 @@ function initializeMeshControls() {
     state.requestRender?.();
   });
 
-  // メッシュ細分化
   detailButton.addEventListener("click", () => {
     const part = state.parts.find(
       item => item.id === state.selectedPartId
@@ -579,7 +594,6 @@ function initializeMeshControls() {
     alert("メッシュを細かくしたよ！");
   });
 
-  // 選択頂点をリセット
   resetButton.addEventListener("click", () => {
     const success = resetSelectedVertex(state);
 
@@ -593,7 +607,6 @@ function initializeMeshControls() {
     alert("頂点を元の位置に戻したよ！");
   });
 
-  // 全頂点をリセット
   resetAllButton.addEventListener("click", () => {
     const success = resetMeshVertices(state);
 
@@ -632,6 +645,10 @@ function startEditor() {
   initializeTimelineUI();
   initializeEditorMenu();
   initializeProjectControls();
+
+  // 履歴を初期化してボタンを接続
+  initializeHistory(state);
+  initializeHistoryControls();
 
   console.log("Inochi Live2D Studio 起動完了");
 }
