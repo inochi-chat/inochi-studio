@@ -1,6 +1,8 @@
 
 import {
   selectPart,
+  createPart,
+  duplicatePart,
   renamePart,
   setPartVisibility,
   setPartLocked,
@@ -12,6 +14,8 @@ import {
   setPartParent,
   getParentPart
 } from "./part-manager.js";
+
+import { recordHistory } from "../core/history-manager.js";
 
 const PART_CATEGORIES = [
   "未分類",
@@ -45,6 +49,24 @@ export function initializePartList(state) {
     throw new Error("Parts list element was not found.");
   }
 
+  const addButton = document.getElementById("addPartButton");
+
+  if (addButton && !addButton.dataset.connected) {
+    addButton.dataset.connected = "true";
+
+    addButton.addEventListener("click", () => {
+      const part = createPart(state, {
+        name: "新しいパーツ"
+      });
+
+      if (part) {
+        part.category = "未分類";
+        renderPartList(state);
+        state.requestRender?.();
+      }
+    });
+  }
+
   renderPartList(state);
 
   state.refreshPartList = () => renderPartList(state);
@@ -63,7 +85,6 @@ export function renderPartList(state) {
 
   container.innerHTML = "";
 
-  // カテゴリフィルター
   const filterSelect = document.createElement("select");
   filterSelect.className = "part-category-filter";
 
@@ -118,19 +139,13 @@ export function renderPartList(state) {
       item.classList.add("active");
     }
 
-    // パーツ名
     const name = document.createElement("span");
     name.className = "part-name";
     name.textContent = part.name;
 
-    // カテゴリ選択
     const categorySelect = document.createElement("select");
     categorySelect.className = "part-category-select";
-
-    categorySelect.setAttribute(
-      "aria-label",
-      `${part.name}のカテゴリ`
-    );
+    categorySelect.setAttribute("aria-label", `${part.name}のカテゴリ`);
 
     PART_CATEGORIES.forEach(category => {
       const option = document.createElement("option");
@@ -149,22 +164,26 @@ export function renderPartList(state) {
 
     categorySelect.addEventListener("change", event => {
       event.stopPropagation();
-      part.category = categorySelect.value;
+
+      const nextCategory = categorySelect.value;
+      const previousCategory = part.category || "未分類";
+
+      if (nextCategory === previousCategory) return;
+
+      recordHistory(state);
+      part.category = nextCategory;
+      recordHistory(state);
+
+      renderPartList(state);
     });
 
-    // 親パーツ選択
     const parentSelect = document.createElement("select");
     parentSelect.className = "part-parent-select";
-
-    parentSelect.setAttribute(
-      "aria-label",
-      `${part.name}の親パーツ`
-    );
+    parentSelect.setAttribute("aria-label", `${part.name}の親パーツ`);
 
     const noParentOption = document.createElement("option");
     noParentOption.value = "";
     noParentOption.textContent = "親なし";
-
     parentSelect.appendChild(noParentOption);
 
     state.parts.forEach(candidate => {
@@ -173,15 +192,11 @@ export function renderPartList(state) {
       const option = document.createElement("option");
       option.value = candidate.id;
       option.textContent = candidate.name;
-
       parentSelect.appendChild(option);
     });
 
     const currentParent = getParentPart(state, part.id);
-
-    parentSelect.value = currentParent
-      ? currentParent.id
-      : "";
+    parentSelect.value = currentParent ? currentParent.id : "";
 
     parentSelect.addEventListener("click", event => {
       event.stopPropagation();
@@ -193,10 +208,7 @@ export function renderPartList(state) {
       const parentId = parentSelect.value || null;
 
       if (!setPartParent(state, part.id, parentId)) {
-        window.alert(
-          "この親子関係は設定できません。"
-        );
-
+        window.alert("この親子関係は設定できません。");
         renderPartList(state);
         return;
       }
@@ -204,75 +216,41 @@ export function renderPartList(state) {
       renderPartList(state);
     });
 
-    // 操作ボタン
     const controls = document.createElement("div");
     controls.className = "part-controls";
 
+    const duplicateButton = createButton("複製", "duplicate-button");
     const visibilityButton = createButton(
       part.visible ? "表示" : "非表示",
       "visibility-button"
     );
-
     const lockButton = createButton(
       part.locked ? "🔒" : "🔓",
       "lock-button"
     );
+    const frontButton = createButton("最前", "order-button");
+    const forwardButton = createButton("↑", "order-button");
+    const backwardButton = createButton("↓", "order-button");
+    const backButton = createButton("最背", "order-button");
+    const renameButton = createButton("✎", "rename-button");
+    const deleteButton = createButton("×", "delete-button");
 
-    const frontButton = createButton(
-      "最前",
-      "order-button"
-    );
-
-    const forwardButton = createButton(
-      "↑",
-      "order-button"
-    );
-
-    const backwardButton = createButton(
-      "↓",
-      "order-button"
-    );
-
-    const backButton = createButton(
-      "最背",
-      "order-button"
-    );
-
-    const renameButton = createButton(
-      "✎",
-      "rename-button"
-    );
-
-    const deleteButton = createButton(
-      "×",
-      "delete-button"
-    );
-
-    // 重なり順の制限
     const index = state.parts.indexOf(part);
 
-    frontButton.disabled =
-      index === state.parts.length - 1;
-
-    forwardButton.disabled =
-      index === state.parts.length - 1;
-
-    backwardButton.disabled =
-      index === 0;
-
-    backButton.disabled =
-      index === 0;
+    frontButton.disabled = index === state.parts.length - 1;
+    forwardButton.disabled = index === state.parts.length - 1;
+    backwardButton.disabled = index === 0;
+    backButton.disabled = index === 0;
 
     frontButton.title = "最前面へ";
     forwardButton.title = "1つ前へ";
     backwardButton.title = "1つ後ろへ";
     backButton.title = "最背面へ";
+    duplicateButton.title = "このパーツを複製";
 
     const changeOrder = (event, action) => {
       event.stopPropagation();
-
       action(state, part.id);
-
       renderPartList(state);
       state.requestRender?.();
     };
@@ -293,7 +271,17 @@ export function renderPartList(state) {
       changeOrder(event, sendPartToBack);
     });
 
-    // パーツ選択
+    duplicateButton.addEventListener("click", event => {
+      event.stopPropagation();
+
+      const duplicate = duplicatePart(state, part.id);
+
+      if (duplicate) {
+        renderPartList(state);
+        state.requestRender?.();
+      }
+    });
+
     item.addEventListener("click", () => {
       selectPart(state, part.id);
       renderPartList(state);
@@ -303,34 +291,21 @@ export function renderPartList(state) {
       }
     });
 
-    // 表示切り替え
     visibilityButton.addEventListener("click", event => {
       event.stopPropagation();
 
-      setPartVisibility(
-        state,
-        part.id,
-        !part.visible
-      );
-
+      setPartVisibility(state, part.id, !part.visible);
       renderPartList(state);
       state.requestRender?.();
     });
 
-    // ロック切り替え
     lockButton.addEventListener("click", event => {
       event.stopPropagation();
 
-      setPartLocked(
-        state,
-        part.id,
-        !part.locked
-      );
-
+      setPartLocked(state, part.id, !part.locked);
       renderPartList(state);
     });
 
-    // 名前変更
     renameButton.addEventListener("click", event => {
       event.stopPropagation();
 
@@ -339,34 +314,25 @@ export function renderPartList(state) {
         part.name
       );
 
-      if (
-        newName !== null &&
-        renamePart(state, part.id, newName)
-      ) {
+      if (newName !== null && renamePart(state, part.id, newName)) {
         renderPartList(state);
       }
     });
 
-    // 削除
     deleteButton.addEventListener("click", event => {
       event.stopPropagation();
 
-      if (
-        !window.confirm(
-          `「${part.name}」を削除しますか？`
-        )
-      ) {
+      if (!window.confirm(`「${part.name}」を削除しますか？`)) {
         return;
       }
 
       removePart(state, part.id);
-
       renderPartList(state);
       state.requestRender?.();
     });
 
-    // ボタンを配置
     controls.append(
+      duplicateButton,
       frontButton,
       forwardButton,
       backwardButton,
