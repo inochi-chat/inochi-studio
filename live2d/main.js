@@ -55,6 +55,14 @@ import {
 } from "./animation/keyframe-interaction.js";
 
 import {
+  duplicateKeyframe,
+  copySelectedKeyframes,
+  pasteKeyframes,
+  deleteSelectedKeyframes,
+  getSelectedKeyframes
+} from "./animation/keyframe-editor.js";
+
+import {
   initializeKeyframeEditor
 } from "./animation/keyframe-editor.js";
 
@@ -374,6 +382,78 @@ function initializeAnimationControls() {
 
     console.log("キーフレームを記録したよ！", recorded);
   });
+
+    // キーフレーム操作ボタン
+  const controls = keyframeButton?.parentElement;
+
+  if (controls) {
+    const createButton = (id, label, action) => {
+      const button = document.createElement("button");
+      button.id = id;
+      button.type = "button";
+      button.textContent = label;
+      button.addEventListener("click", action);
+      controls.appendChild(button);
+    };
+
+    // 複製
+    createButton("duplicateKeyframeButton", "複製", () => {
+      const selected = getSelectedKeyframes(state);
+
+      if (selected.length === 0) {
+        alert("複製するキーフレームを選択してね！");
+        return;
+      }
+
+      for (const item of selected) {
+        duplicateKeyframe(
+          state,
+          item.animationId,
+          item.trackId,
+          item.keyframeId
+        );
+      }
+
+      state.requestTimelineRender?.();
+    });
+
+    // コピー
+    createButton("copyKeyframeButton", "コピー", () => {
+      if (!copySelectedKeyframes(state)) {
+        alert("コピーするキーフレームを選択してね！");
+      }
+    });
+
+    // 貼り付け
+    createButton("pasteKeyframeButton", "貼り付け", () => {
+      const animationId =
+        state.animationManager.selectedAnimationId;
+
+      const pasted = pasteKeyframes(
+        state,
+        animationId,
+        state.animationManager.currentTime
+      );
+
+      if (pasted.length === 0) {
+        alert("貼り付けできなかったよ！");
+      }
+
+      state.requestTimelineRender?.();
+    });
+
+    // 削除
+    createButton("deleteKeyframeButton", "削除", () => {
+      const deleted = deleteSelectedKeyframes(state);
+
+      if (deleted === 0) {
+        alert("削除するキーフレームを選択してね！");
+      }
+
+      state.requestTimelineRender?.();
+    });
+  }
+  
 }
 
 
