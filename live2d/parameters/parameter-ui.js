@@ -14,6 +14,10 @@ import {
   getAllParts
 } from "../parts/part-manager.js";
 
+import {
+  recordHistory
+} from "../core/history-manager.js";
+
 const PART_PROPERTIES = [
   { value: "x", label: "横位置" },
   { value: "y", label: "縦位置" },
@@ -26,7 +30,8 @@ const PART_PROPERTIES = [
 export function initializeParameterUI(state) {
   state.parameterUI = {
     container: document.getElementById("parameterList"),
-    controls: new Map()
+    controls: new Map(),
+    editingParameters: new Set()
   };
 
   if (!state.parameterUI.container) {
@@ -44,14 +49,12 @@ export function initializeParameterUI(state) {
 export function renderParameterUI(state) {
   const container = state.parameterUI?.container;
 
-  if (!container) {
-    return;
-  }
+  if (!container) return;
 
   container.replaceChildren();
   state.parameterUI.controls.clear();
 
-    // 表情プリセット
+  // 表情プリセット
   const expressionPanel = document.createElement("div");
   expressionPanel.className = "expression-presets";
 
@@ -62,34 +65,46 @@ export function renderParameterUI(state) {
   expressionPanel.appendChild(expressionTitle);
 
   const presets = [
-    { name: "😊 笑顔", values: {
-      "左目の開閉": 0.8,
-      "右目の開閉": 0.8,
-      "眉の角度": 0.2,
-      "口の開閉": 0.3,
-      "口角": 0.8
-    }},
-    { name: "😠 怒り", values: {
-      "左目の開閉": 0.6,
-      "右目の開閉": 0.6,
-      "眉の角度": -0.8,
-      "口の開閉": 0.2,
-      "口角": -0.8
-    }},
-    { name: "😢 悲しみ", values: {
-      "左目の開閉": 0.5,
-      "右目の開閉": 0.5,
-      "眉の角度": 0.7,
-      "口の開閉": 0.15,
-      "口角": -0.8
-    }},
-    { name: "😲 驚き", values: {
-      "左目の開閉": 1,
-      "右目の開閉": 1,
-      "眉の角度": 1,
-      "口の開閉": 1,
-      "口角": 0
-    }}
+    {
+      name: "😊 笑顔",
+      values: {
+        "左目の開閉": 0.8,
+        "右目の開閉": 0.8,
+        "眉の角度": 0.2,
+        "口の開閉": 0.3,
+        "口角": 0.8
+      }
+    },
+    {
+      name: "😠 怒り",
+      values: {
+        "左目の開閉": 0.6,
+        "右目の開閉": 0.6,
+        "眉の角度": -0.8,
+        "口の開閉": 0.2,
+        "口角": -0.8
+      }
+    },
+    {
+      name: "😢 悲しみ",
+      values: {
+        "左目の開閉": 0.5,
+        "右目の開閉": 0.5,
+        "眉の角度": 0.7,
+        "口の開閉": 0.15,
+        "口角": -0.8
+      }
+    },
+    {
+      name: "😲 驚き",
+      values: {
+        "左目の開閉": 1,
+        "右目の開閉": 1,
+        "眉の角度": 1,
+        "口の開閉": 1,
+        "口角": 0
+      }
+    }
   ];
 
   presets.forEach(preset => {
@@ -99,6 +114,8 @@ export function renderParameterUI(state) {
     button.className = "expression-preset-button";
 
     button.addEventListener("click", () => {
+      recordHistory(state);
+
       for (const [name, value] of Object.entries(preset.values)) {
         const parameter = state.parameters.find(
           item => item.name === name
@@ -111,6 +128,8 @@ export function renderParameterUI(state) {
         updateParameterUI(state, parameter.id);
       }
 
+      recordHistory(state);
+
       state.project.modified = true;
       state.requestRender?.();
     });
@@ -119,7 +138,7 @@ export function renderParameterUI(state) {
   });
 
   container.appendChild(expressionPanel);
-  
+
   if (state.parameters.length === 0) {
     const empty = document.createElement("div");
     empty.className = "empty-message";
@@ -152,6 +171,32 @@ export function renderParameterUI(state) {
     slider.value = String(parameter.value);
     slider.disabled = parameter.locked;
 
+    // 編集開始時に履歴を保存
+    const beginEdit = () => {
+      if (state.parameterUI.editingParameters.has(parameter.id)) {
+        return;
+      }
+
+      state.parameterUI.editingParameters.add(parameter.id);
+      recordHistory(state);
+    };
+
+    // 編集終了時に履歴を確定
+    const finishEdit = () => {
+      if (!state.parameterUI.editingParameters.has(parameter.id)) {
+        return;
+      }
+
+      state.parameterUI.editingParameters.delete(parameter.id);
+      recordHistory(state);
+    };
+
+    slider.addEventListener("pointerdown", beginEdit);
+    slider.addEventListener("keydown", beginEdit);
+    slider.addEventListener("change", finishEdit);
+    slider.addEventListener("pointercancel", finishEdit);
+    slider.addEventListener("blur", finishEdit);
+
     slider.addEventListener("input", () => {
       const nextValue = Number(slider.value);
 
@@ -177,11 +222,18 @@ export function renderParameterUI(state) {
     resetButton.disabled = parameter.locked;
 
     resetButton.addEventListener("click", () => {
+      if (parameter.value === parameter.defaultValue) return;
+
+      recordHistory(state);
+
       if (resetParameter(state, parameter.id)) {
         slider.value = String(parameter.value);
         value.textContent = formatValue(parameter.value);
 
         applyParameterBindings(state, parameter.id);
+
+        recordHistory(state);
+
         state.requestRender?.();
       }
     });
@@ -337,6 +389,8 @@ function createBindingPanel(state, parameter) {
     }
 
     try {
+      recordHistory(state);
+
       createBinding(state, {
         parameterId: parameter.id,
         targetType: "part",
@@ -347,6 +401,9 @@ function createBindingPanel(state, parameter) {
       });
 
       applyParameterBindings(state, parameter.id);
+
+      recordHistory(state);
+
       state.requestRender?.();
 
       status.textContent = "パーツとの連動を追加しました";
@@ -391,12 +448,16 @@ export function updateParameterUI(state, parameterId) {
 }
 
 export function resetParameterUI(state) {
+  recordHistory(state);
+
   resetAllParameters(state);
 
   for (const parameter of state.parameters) {
     updateParameterUI(state, parameter.id);
     applyParameterBindings(state, parameter.id);
   }
+
+  recordHistory(state);
 
   state.requestRender?.();
 }
