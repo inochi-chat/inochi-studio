@@ -894,7 +894,9 @@ function initializeProjectControls() {
     try {
       await readProjectFile(state, file);
 
+      state.refreshDeformerList?.();
       state.refreshPartList?.();
+      
       renderParameterUI(state);
       state.requestRender?.();
       state.requestTimelineRender?.();
