@@ -9,6 +9,10 @@ import {
   selectTriangle
 } from "../mesh/mesh-editor.js";
 
+import {
+  moveWarpVertex
+} from "../deformers/warp-deformer.js";
+
 import { recordHistory } from "./history-manager.js";
 
 export function initializeEditorEvents(state) {
@@ -25,16 +29,24 @@ export function initializeEditorEvents(state) {
     draggingPart: false,
     resizingPart: false,
     rotatingPart: false,
+
+    draggingWarp: false,
+    warpDeformerId: null,
+    warpVertexIndex: null,
+
     rotateStartAngle: 0,
     rotateStartValue: 0,
+
     resizeAnchorX: 0,
     resizeAnchorY: 0,
+
     pointers: new Map(),
     pinching: false,
     pinchStartDistance: 0,
     pinchStartZoom: 1,
     pinchAnchorX: 0,
     pinchAnchorY: 0,
+
     lastX: 0,
     lastY: 0,
     historyGesture: false
@@ -157,8 +169,10 @@ export function initializeEditorEvents(state) {
     );
 
     return (
-      Math.abs(local.x - width / 2) <= width / 2 &&
-      Math.abs(local.y - height / 2) <= height / 2
+      local.x >= 0 &&
+      local.x <= width &&
+      local.y >= 0 &&
+      local.y <= height
     );
   }
 
@@ -166,10 +180,7 @@ export function initializeEditorEvents(state) {
     for (let i = state.parts.length - 1; i >= 0; i--) {
       const part = state.parts[i];
 
-      if (
-        !part.visible ||
-        !part.image
-      ) {
+      if (!part.visible || !part.image) {
         continue;
       }
 
@@ -281,6 +292,14 @@ export function initializeEditorEvents(state) {
     if (interaction.pointers.size === 2) {
       finishHistoryGesture();
 
+      interaction.draggingWarp = false;
+      interaction.warpDeformerId = null;
+      interaction.warpVertexIndex = null;
+
+      if (state.meshEditor) {
+        state.meshEditor.dragging = false;
+      }
+
       const points = [
         ...interaction.pointers.values()
       ];
@@ -325,9 +344,81 @@ export function initializeEditorEvents(state) {
     interaction.lastX = event.clientX;
     interaction.lastY = event.clientY;
 
+    // デフォーマ頂点選択
+    if (tool === "deform") {
+      const deformer = state.deformers?.find(
+        item =>
+          item.id === state.deformerManager?.selectedDeformerId
+      );
+
+      const part = deformer && state.parts.find(
+        item => item.id === deformer.partId
+      );
+
+      if (
+        !deformer ||
+        !part ||
+        !part.visible ||
+        !deformer.visible ||
+        deformer.locked ||
+        part.locked ||
+        !deformer.warp
+      ) {
+        interaction.pointerId = null;
+        return;
+      }
+
+      const local = screenToPartLocal(
+        point,
+        part,
+        zoom
+      );
+
+      const offsetX = deformer.x - part.x;
+      const offsetY = deformer.y - part.y;
+
+      let nearestIndex = -1;
+      let nearestDistance = 18 / zoom;
+
+      for (
+        let i = 0;
+        i < deformer.warp.vertices.length;
+        i++
+      ) {
+        const vertex = deformer.warp.vertices[i];
+
+        if (!vertex || vertex.locked) continue;
+
+        const currentDistance = Math.hypot(
+          local.x - (offsetX + vertex.x),
+          local.y - (offsetY + vertex.y)
+        );
+
+        if (currentDistance < nearestDistance) {
+          nearestDistance = currentDistance;
+          nearestIndex = i;
+        }
+      }
+
+      if (nearestIndex === -1) {
+        interaction.pointerId = null;
+        return;
+      }
+
+      beginHistoryGesture();
+
+      interaction.draggingWarp = true;
+      interaction.warpDeformerId = deformer.id;
+      interaction.warpVertexIndex = nearestIndex;
+      interaction.dragging = true;
+
+      render();
+      return;
+    }
+
     // メッシュ・変形ツール
     if (
-      (tool === "mesh" || tool === "deform") &&
+      tool === "mesh" &&
       state.meshEditor?.enabled
     ) {
       const mesh = state.meshes?.find(
@@ -620,14 +711,42 @@ export function initializeEditorEvents(state) {
 
     const zoom = state.zoom || 1;
 
+    // デフォーマ頂点移動
+    if (interaction.draggingWarp) {
+      const deformer = state.deformers?.find(
+        item => item.id === interaction.warpDeformerId
+      );
+
+      const part = deformer && state.parts.find(
+        item => item.id === deformer.partId
+      );
+
+      if (deformer && part && deformer.warp) {
+        const local = screenToPartLocal(
+          point,
+          part,
+          zoom
+        );
+
+        moveWarpVertex(
+          deformer.warp,
+          interaction.warpVertexIndex,
+          local.x - (deformer.x - part.x),
+          local.y - (deformer.y - part.y)
+        );
+
+        state.project.modified = true;
+      }
+
+      render();
+      return;
+    }
+
     // メッシュ頂点移動
     if (
       state.meshEditor?.enabled &&
       state.meshEditor.dragging &&
-      (
-        state.activeTool === "mesh" ||
-        state.activeTool === "deform"
-      )
+      state.activeTool === "mesh"
     ) {
       const mesh = state.meshes?.find(
         item =>
@@ -783,6 +902,11 @@ export function initializeEditorEvents(state) {
     interaction.draggingPart = false;
     interaction.resizingPart = false;
     interaction.rotatingPart = false;
+
+    interaction.draggingWarp = false;
+    interaction.warpDeformerId = null;
+    interaction.warpVertexIndex = null;
+
     interaction.pointerId = null;
 
     if (state.meshEditor) {
@@ -790,6 +914,7 @@ export function initializeEditorEvents(state) {
     }
 
     state.refreshPartList?.();
+    state.refreshDeformerList?.();
 
     render();
   }
