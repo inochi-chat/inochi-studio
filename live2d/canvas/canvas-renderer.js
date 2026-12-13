@@ -16,6 +16,7 @@ export function renderCanvas(state) {
   }
 
   drawParts(state, context);
+  drawPaintStrokes(state, context);
   drawMeshes(state, context);
   drawDeformers(state, context);
   drawSelection(state, context);
@@ -74,7 +75,6 @@ function getPartSize(part) {
   };
 }
 
-// パーツ内の座標を画面座標へ変換
 function partPointToScreen(state, part, localX, localY) {
   const scale = state.zoom || 1;
   const { width, height } = getPartSize(part);
@@ -139,17 +139,10 @@ function drawParts(state, context) {
       Math.min(1, part.opacity ?? 1)
     );
 
-    // デフォーマがある場合は格子に合わせて画像を描画
     const deformer = getWarpDeformer(state, part.id);
 
     if (deformer) {
-      drawWarpedImage(
-        state,
-        context,
-        part,
-        deformer
-      );
-
+      drawWarpedImage(state, context, part, deformer);
       context.restore();
       continue;
     }
@@ -205,13 +198,7 @@ function drawParts(state, context) {
       continue;
     }
 
-    drawMeshImage(
-      state,
-      context,
-      part,
-      mesh
-    );
-
+    drawMeshImage(state, context, part, mesh);
     context.restore();
   }
 
@@ -245,15 +232,8 @@ function drawNormalPart(
   );
 }
 
-// デフォーマ格子に沿って画像を三角形分割して描画
-function drawWarpedImage(
-  state,
-  context,
-  part,
-  deformer
-) {
+function drawWarpedImage(state, context, part, deformer) {
   const warp = deformer.warp;
-
   const columns = warp.columns;
   const rows = warp.rows;
 
@@ -268,17 +248,12 @@ function drawWarpedImage(
   }
 
   const sourceWidth =
-    part.image.naturalWidth ||
-    part.image.width;
+    part.image.naturalWidth || part.image.width;
 
   const sourceHeight =
-    part.image.naturalHeight ||
-    part.image.height;
+    part.image.naturalHeight || part.image.height;
 
   if (!sourceWidth || !sourceHeight) return;
-
-  const partWidth = getPartSize(part).width;
-  const partHeight = getPartSize(part).height;
 
   const offsetX =
     (deformer.x || 0) - (part.x || 0);
@@ -287,122 +262,58 @@ function drawWarpedImage(
     (deformer.y || 0) - (part.y || 0);
 
   function getVertex(column, row) {
-    const index =
-      row * (columns + 1) + column;
-
-    return warp.vertices[index];
+    return warp.vertices[
+      row * (columns + 1) + column
+    ];
   }
 
   for (let row = 0; row < rows; row++) {
     for (let column = 0; column < columns; column++) {
-      const topLeft = getVertex(column, row);
-      const topRight = getVertex(column + 1, row);
-      const bottomLeft = getVertex(column, row + 1);
-      const bottomRight = getVertex(column + 1, row + 1);
+      const tl = getVertex(column, row);
+      const tr = getVertex(column + 1, row);
+      const bl = getVertex(column, row + 1);
+      const br = getVertex(column + 1, row + 1);
 
-      if (
-        !topLeft ||
-        !topRight ||
-        !bottomLeft ||
-        !bottomRight
-      ) {
-        continue;
-      }
+      if (!tl || !tr || !bl || !br) continue;
 
-      const sourceX1 =
-        (column / columns) * sourceWidth;
+      const sx1 = column / columns * sourceWidth;
+      const sx2 = (column + 1) / columns * sourceWidth;
+      const sy1 = row / rows * sourceHeight;
+      const sy2 = (row + 1) / rows * sourceHeight;
 
-      const sourceX2 =
-        ((column + 1) / columns) * sourceWidth;
+      const sourceTL = { x: sx1, y: sy1 };
+      const sourceTR = { x: sx2, y: sy1 };
+      const sourceBL = { x: sx1, y: sy2 };
+      const sourceBR = { x: sx2, y: sy2 };
 
-      const sourceY1 =
-        (row / rows) * sourceHeight;
-
-      const sourceY2 =
-        ((row + 1) / rows) * sourceHeight;
-
-      const sourceTopLeft = {
-        x: sourceX1,
-        y: sourceY1
-      };
-
-      const sourceTopRight = {
-        x: sourceX2,
-        y: sourceY1
-      };
-
-      const sourceBottomLeft = {
-        x: sourceX1,
-        y: sourceY2
-      };
-
-      const sourceBottomRight = {
-        x: sourceX2,
-        y: sourceY2
-      };
-
-      const destinationTopLeft =
-        partPointToScreen(
-          state,
-          part,
-          offsetX + topLeft.x,
-          offsetY + topLeft.y
-        );
-
-      const destinationTopRight =
-        partPointToScreen(
-          state,
-          part,
-          offsetX + topRight.x,
-          offsetY + topRight.y
-        );
-
-      const destinationBottomLeft =
-        partPointToScreen(
-          state,
-          part,
-          offsetX + bottomLeft.x,
-          offsetY + bottomLeft.y
-        );
-
-      const destinationBottomRight =
-        partPointToScreen(
-          state,
-          part,
-          offsetX + bottomRight.x,
-          offsetY + bottomRight.y
-        );
-
-      // 左上・右上・左下
-      drawImageTriangle(
-        context,
-        part.image,
-        [
-          sourceTopLeft,
-          sourceTopRight,
-          sourceBottomLeft
-        ],
-        [
-          destinationTopLeft,
-          destinationTopRight,
-          destinationBottomLeft
-        ]
+      const destTL = partPointToScreen(
+        state, part, offsetX + tl.x, offsetY + tl.y
       );
 
-      // 右上・右下・左下
+      const destTR = partPointToScreen(
+        state, part, offsetX + tr.x, offsetY + tr.y
+      );
+
+      const destBL = partPointToScreen(
+        state, part, offsetX + bl.x, offsetY + bl.y
+      );
+
+      const destBR = partPointToScreen(
+        state, part, offsetX + br.x, offsetY + br.y
+      );
+
       drawImageTriangle(
         context,
         part.image,
-        [
-          sourceTopRight,
-          sourceBottomRight,
-          sourceBottomLeft
-        ],
-        [
-          destinationTopRight,
-          destinationBottomRight,
-          destinationBottomLeft
-        ]
+        [sourceTL, sourceTR, sourceBL],
+        [destTL, destTR, destBL]
+      );
+
+      drawImageTriangle(
+        context,
+        part.image,
+        [sourceTR, sourceBR, sourceBL],
+        [destTR, destBR, destBL]
       );
     }
   }
@@ -449,26 +360,15 @@ function drawMeshImage(state, context, part, mesh) {
     if (!a || !b || !c) continue;
 
     const sourceWidth =
-      part.image.naturalWidth ||
-      part.image.width;
+      part.image.naturalWidth || part.image.width;
 
     const sourceHeight =
-      part.image.naturalHeight ||
-      part.image.height;
+      part.image.naturalHeight || part.image.height;
 
     const source = [
-      {
-        x: a.u * sourceWidth,
-        y: a.v * sourceHeight
-      },
-      {
-        x: b.u * sourceWidth,
-        y: b.v * sourceHeight
-      },
-      {
-        x: c.u * sourceWidth,
-        y: c.v * sourceHeight
-      }
+      { x: a.u * sourceWidth, y: a.v * sourceHeight },
+      { x: b.u * sourceWidth, y: b.v * sourceHeight },
+      { x: c.u * sourceWidth, y: c.v * sourceHeight }
     ];
 
     const destination = [
@@ -477,21 +377,11 @@ function drawMeshImage(state, context, part, mesh) {
       partPointToScreen(state, part, c.x, c.y)
     ];
 
-    drawImageTriangle(
-      context,
-      part.image,
-      source,
-      destination
-    );
+    drawImageTriangle(context, part.image, source, destination);
   }
 }
 
-function drawImageTriangle(
-  context,
-  image,
-  source,
-  destination
-) {
+function drawImageTriangle(context, image, source, destination) {
   const [s0, s1, s2] = source;
   const [d0, d1, d2] = destination;
 
@@ -530,7 +420,6 @@ function drawImageTriangle(
   const F = d0.y - C * s0.x - D * s0.y;
 
   context.save();
-
   context.beginPath();
   context.moveTo(d0.x, d0.y);
   context.lineTo(d1.x, d1.y);
@@ -540,8 +429,111 @@ function drawImageTriangle(
 
   context.transform(A, C, B, D, E, F);
   context.drawImage(image, 0, 0);
-
   context.restore();
+}
+
+// ペイントレイヤー
+function drawPaintStrokes(state, context) {
+  for (const part of state.parts || []) {
+    if (!part.visible || !part.image) continue;
+
+    const strokes = part.paintStrokes || [];
+    if (!strokes.length) continue;
+
+    const { width, height } = getPartSize(part);
+    if (!width || !height) continue;
+
+    const layer = document.createElement("canvas");
+    layer.width = Math.max(1, Math.ceil(width));
+    layer.height = Math.max(1, Math.ceil(height));
+
+    const paintContext = layer.getContext("2d");
+    if (!paintContext) continue;
+
+    for (const stroke of strokes) {
+      const points = stroke.points || [];
+      if (!points.length) continue;
+
+      paintContext.save();
+      paintContext.globalAlpha = Math.max(
+        0,
+        Math.min(1, stroke.opacity ?? 1)
+      );
+
+      paintContext.globalCompositeOperation =
+        stroke.eraser ? "destination-out" : "source-over";
+
+      paintContext.strokeStyle = stroke.color || "#ff6699";
+      paintContext.fillStyle = stroke.color || "#ff6699";
+      paintContext.lineWidth = Math.max(1, stroke.size || 1);
+      paintContext.lineCap = "round";
+      paintContext.lineJoin = "round";
+
+      if (points.length === 1) {
+        paintContext.beginPath();
+        paintContext.arc(
+          points[0].x,
+          points[0].y,
+          Math.max(1, (stroke.size || 1) / 2),
+          0,
+          Math.PI * 2
+        );
+        paintContext.fill();
+      } else {
+        paintContext.beginPath();
+        paintContext.moveTo(points[0].x, points[0].y);
+
+        for (let i = 1; i < points.length; i++) {
+          paintContext.lineTo(points[i].x, points[i].y);
+        }
+
+        paintContext.stroke();
+      }
+
+      paintContext.restore();
+    }
+
+    // パーツ画像の透明部分には塗りを表示しない
+    paintContext.save();
+    paintContext.globalCompositeOperation = "destination-in";
+    paintContext.drawImage(
+      part.image,
+      0,
+      0,
+      layer.width,
+      layer.height
+    );
+    paintContext.restore();
+
+    const scale = state.zoom || 1;
+    const centerX =
+      ((part.x || 0) + width / 2) * scale +
+      (state.panX || 0);
+
+    const centerY =
+      ((part.y || 0) + height / 2) * scale +
+      (state.panY || 0);
+
+    context.save();
+    context.globalAlpha = Math.max(
+      0,
+      Math.min(1, part.opacity ?? 1)
+    );
+
+    context.translate(centerX, centerY);
+    context.rotate((part.rotation || 0) * Math.PI / 180);
+    context.scale(part.scaleX ?? 1, part.scaleY ?? 1);
+
+    context.drawImage(
+      layer,
+      -width * scale / 2,
+      -height * scale / 2,
+      width * scale,
+      height * scale
+    );
+
+    context.restore();
+  }
 }
 
 function drawMeshes(state, context) {
@@ -557,9 +549,6 @@ function drawMeshes(state, context) {
     );
 
     if (!part || !part.visible || !part.image) continue;
-
-    // デフォーマが画像を変形している場合は
-    // その格子を優先して表示する
     if (getWarpDeformer(state, part.id)) continue;
 
     const vertices = mesh.vertices || [];
@@ -571,7 +560,6 @@ function drawMeshes(state, context) {
 
     for (const triangle of triangles) {
       const indices = triangle.vertices;
-
       if (!indices || indices.length !== 3) continue;
 
       const a = vertices[indices[0]];
@@ -718,18 +706,14 @@ function drawDeformers(state, context) {
       );
 
     context.save();
-
     context.strokeStyle = "#ffb347";
     context.lineWidth = 2;
 
-    // 横方向の格子
     for (let row = 0; row <= rows; row++) {
       context.beginPath();
 
       for (let column = 0; column <= columns; column++) {
-        const index =
-          row * (columns + 1) + column;
-
+        const index = row * (columns + 1) + column;
         const vertex = warp.vertices[index];
 
         if (!vertex) continue;
@@ -746,14 +730,11 @@ function drawDeformers(state, context) {
       context.stroke();
     }
 
-    // 縦方向の格子
     for (let column = 0; column <= columns; column++) {
       context.beginPath();
 
       for (let row = 0; row <= rows; row++) {
-        const index =
-          row * (columns + 1) + column;
-
+        const index = row * (columns + 1) + column;
         const vertex = warp.vertices[index];
 
         if (!vertex) continue;
@@ -770,7 +751,6 @@ function drawDeformers(state, context) {
       context.stroke();
     }
 
-    // 頂点
     for (const vertex of warp.vertices) {
       const point = toScreen(vertex);
 
@@ -782,7 +762,6 @@ function drawDeformers(state, context) {
         : "#ffffff";
 
       context.fill();
-
       context.strokeStyle = "#ff8c42";
       context.lineWidth = 2;
       context.stroke();
