@@ -11,9 +11,14 @@ import { initializeSegmentationUI } from "../ai/segmentation-ui.js?v=4";
 import { initializeSeeThroughUI } from "../ai/see-through-ui.js";
 import { initializeWorkspaceControls } from "./workspace-controls.js";
 import { renderCanvas } from "../canvas/canvas-renderer.js";
+
 import {
   initializePaintManager
 } from "../painting/paint-manager.js";
+
+import {
+  initializePaintUI
+} from "../painting/paint-ui.js";
 
 export function initializeEditor(state) {
   if (state.initialized) return state;
@@ -33,6 +38,7 @@ export function initializeEditor(state) {
   initializeImageImportUI(state);
   initializeEditorToolbar(state);
   
+  initializePaintUI(state);
   initializePaintManager(state);
   initializeEditorEvents(state);
 
