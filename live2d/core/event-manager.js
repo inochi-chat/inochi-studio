@@ -9,10 +9,7 @@ import {
   selectTriangle
 } from "../mesh/mesh-editor.js";
 
-import {
-  recordHistory
-} from "./history-manager.js";
-
+import { recordHistory } from "./history-manager.js";
 
 export function initializeEditorEvents(state) {
   const canvas = state.canvas;
@@ -27,231 +24,283 @@ export function initializeEditorEvents(state) {
     dragging: false,
     draggingPart: false,
     resizingPart: false,
+    rotatingPart: false,
+    rotateStartAngle: 0,
+    rotateStartValue: 0,
     resizeAnchorX: 0,
     resizeAnchorY: 0,
-    resizeCorner: -1,
-    lastX: 0,
-    lastY: 0,
     pointers: new Map(),
     pinching: false,
     pinchStartDistance: 0,
     pinchStartZoom: 1,
     pinchAnchorX: 0,
     pinchAnchorY: 0,
+    lastX: 0,
+    lastY: 0,
     historyGesture: false
   };
 
   state.canvasInteraction = interaction;
   canvas.style.touchAction = "none";
 
-  function getDistance(a, b) {
-    const dx = a.x - b.x;
-    const dy = a.y - b.y;
-    return Math.hypot(dx, dy);
+  function render() {
+    renderCanvas(state);
   }
 
-  function getMidpoint(a, b) {
+  function beginHistoryGesture() {
+    if (interaction.historyGesture) return;
+    recordHistory(state);
+    interaction.historyGesture = true;
+  }
+
+  function finishHistoryGesture() {
+    if (!interaction.historyGesture) return;
+    recordHistory(state);
+    interaction.historyGesture = false;
+  }
+
+  function distance(a, b) {
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  }
+
+  function midpoint(a, b) {
     return {
       x: (a.x + b.x) / 2,
       y: (a.y + b.y) / 2
     };
   }
 
-  // 点が三角形の内側にあるか判定
-function isPointInTriangle(px, py, a, b, c) {
-  const cross = (p1, p2, p3) =>
-    (p2.x - p1.x) * (p3.y - p1.y) -
-    (p2.y - p1.y) * (p3.x - p1.x);
+  function getCanvasPoint(event) {
+    const rect = canvas.getBoundingClientRect();
 
-  const p = { x: px, y: py };
-
-  const d1 = cross(a, b, p);
-  const d2 = cross(b, c, p);
-  const d3 = cross(c, a, p);
-
-  const hasNegative =
-    d1 < 0 || d2 < 0 || d3 < 0;
-
-  const hasPositive =
-    d1 > 0 || d2 > 0 || d3 > 0;
-
-  return !(hasNegative && hasPositive);
-}
-
-  
-  // 履歴付き編集を開始
-  function beginHistoryGesture() {
-    if (interaction.historyGesture) return;
-
-    recordHistory(state);
-    interaction.historyGesture = true;
+    return {
+      x: event.clientX - rect.left,
+      y: event.clientY - rect.top
+    };
   }
 
-  // 履歴付き編集を終了
-  function finishHistoryGesture() {
-    if (!interaction.historyGesture) return;
+  function getPartCenter(part) {
+    const width = part.width || part.image?.width || 0;
+    const height = part.height || part.image?.height || 0;
 
-    recordHistory(state);
-    interaction.historyGesture = false;
+    return {
+      x: part.x + width / 2,
+      y: part.y + height / 2
+    };
   }
 
-  // 親パーツとすべての子孫パーツを移動
   function movePartHierarchy(partId, dx, dy) {
     const visited = new Set();
 
-    function moveRecursive(currentId) {
-      if (visited.has(currentId)) return;
+    function moveRecursive(id) {
+      if (visited.has(id)) return;
+      visited.add(id);
 
-      visited.add(currentId);
-
-      const part = state.parts.find(
-        item => item.id === currentId
-      );
-
+      const part = state.parts.find(item => item.id === id);
       if (!part) return;
 
       part.x = (part.x || 0) + dx;
       part.y = (part.y || 0) + dy;
 
-      const children = state.parts.filter(
-        item => item.parentId === currentId
-      );
-
-      children.forEach(child => {
-        moveRecursive(child.id);
-      });
+      state.parts
+        .filter(item => item.parentId === id)
+        .forEach(child => moveRecursive(child.id));
     }
 
     moveRecursive(partId);
   }
 
-  // 操作開始
+  function isPointInPart(point, part, zoom) {
+    const width = part.width || part.image.width;
+    const height = part.height || part.image.height;
+    const center = getPartCenter(part);
+
+    const worldX = (point.x - state.panX) / zoom;
+    const worldY = (point.y - state.panY) / zoom;
+
+    const angle = -(part.rotation || 0) * Math.PI / 180;
+
+    const dx = worldX - center.x;
+    const dy = worldY - center.y;
+
+    const localX = dx * Math.cos(angle) - dy * Math.sin(angle);
+    const localY = dx * Math.sin(angle) + dy * Math.cos(angle);
+
+    return (
+      Math.abs(localX) <= width / 2 &&
+      Math.abs(localY) <= height / 2
+    );
+  }
+
+  function findPartAt(point, zoom) {
+    for (let i = state.parts.length - 1; i >= 0; i--) {
+      const part = state.parts[i];
+
+      if (!part.visible || !part.image) continue;
+
+      if (isPointInPart(point, part, zoom)) {
+        return part;
+      }
+    }
+
+    return null;
+  }
+
+  function isPointInTriangle(px, py, a, b, c) {
+    const cross = (p1, p2, p3) =>
+      (p2.x - p1.x) * (p3.y - p1.y) -
+      (p2.y - p1.y) * (p3.x - p1.x);
+
+    const p = { x: px, y: py };
+
+    const d1 = cross(a, b, p);
+    const d2 = cross(b, c, p);
+    const d3 = cross(c, a, p);
+
+    const negative = d1 < 0 || d2 < 0 || d3 < 0;
+    const positive = d1 > 0 || d2 > 0 || d3 > 0;
+
+    return !(negative && positive);
+  }
+
+  function selectTool(tool) {
+    state.activeTool = tool;
+
+    document.querySelectorAll(".tool-button").forEach(button => {
+      button.classList.toggle(
+        "active",
+        button.dataset.tool === tool
+      );
+    });
+
+    if (tool !== "mesh" && tool !== "deform" && state.meshEditor) {
+      state.meshEditor.dragging = false;
+    }
+
+    render();
+  }
+
+  // ツール切り替え
+  document.querySelectorAll(".tool-button").forEach(button => {
+    button.addEventListener("click", () => {
+      const tool = button.dataset.tool;
+      if (!tool) return;
+
+      selectTool(tool);
+    });
+  });
+
+  // ポインター開始
   canvas.addEventListener("pointerdown", event => {
     if (event.button !== 0) return;
 
-    const rect = canvas.getBoundingClientRect();
-
-    const point = {
-      x: event.clientX - rect.left,
-      y: event.clientY - rect.top
-    };
+    const point = getCanvasPoint(event);
 
     interaction.pointers.set(event.pointerId, point);
 
-    canvas.setPointerCapture(event.pointerId);
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {}
 
-    // 2本指ズーム
+    // 2本指ズーム開始
     if (interaction.pointers.size === 2) {
       finishHistoryGesture();
+
       const points = [...interaction.pointers.values()];
-      const midpoint = getMidpoint(points[0], points[1]);
-      const distance = getDistance(points[0], points[1]);
+      const middle = midpoint(points[0], points[1]);
 
       interaction.pinching = true;
       interaction.dragging = false;
       interaction.draggingPart = false;
       interaction.resizingPart = false;
+      interaction.rotatingPart = false;
       interaction.pointerId = null;
 
-      interaction.pinchStartDistance = Math.max(distance, 1);
+      interaction.pinchStartDistance = Math.max(
+        distance(points[0], points[1]),
+        1
+      );
+
       interaction.pinchStartZoom = state.zoom || 1;
 
       interaction.pinchAnchorX =
-        (midpoint.x - state.panX) / interaction.pinchStartZoom;
+        (middle.x - state.panX) / interaction.pinchStartZoom;
 
       interaction.pinchAnchorY =
-        (midpoint.y - state.panY) / interaction.pinchStartZoom;
+        (middle.y - state.panY) / interaction.pinchStartZoom;
 
       return;
     }
 
     if (interaction.pointers.size > 1) return;
 
-    const x = point.x;
-    const y = point.y;
     const zoom = state.zoom || 1;
+    const tool = state.activeTool || "select";
 
-    // メッシュ編集
+    interaction.pointerId = event.pointerId;
+    interaction.lastX = event.clientX;
+    interaction.lastY = event.clientY;
+
+    // メッシュ・変形ツール
     if (
-      state.meshEditor?.enabled &&
-      state.activeTool === "mesh"
+      (tool === "mesh" || tool === "deform") &&
+      state.meshEditor?.enabled
     ) {
       const mesh = state.meshes.find(
-        item => item.id === state.meshManager.selectedMeshId
+        item => item.id === state.meshManager?.selectedMeshId
       );
 
-      if (mesh) {
-        const part = state.parts.find(
-          item => item.id === mesh.partId
+      const part = mesh && state.parts.find(
+        item => item.id === mesh.partId
+      );
+
+      if (mesh && part) {
+        const localX =
+          (point.x - state.panX) / zoom - part.x;
+
+        const localY =
+          (point.y - state.panY) / zoom - part.y;
+
+        const found = findVertexAt(
+          state,
+          localX,
+          localY,
+          22 / zoom
         );
 
-        if (part) {
-          const localX =
-            (x - state.panX) / zoom - part.x;
+        if (found) {
+          beginHistoryGesture();
+          selectVertex(state, found.index);
 
-          const localY =
-            (y - state.panY) / zoom - part.y;
+          state.meshEditor.dragging = true;
+          interaction.dragging = true;
 
-          const found = findVertexAt(
-            state,
-            localX,
-            localY,
-            20 / zoom
-          );
+          render();
+          return;
+        }
 
-                    // 頂点が見つからなければ三角形を選択
-          if (!found) {
-            const triangles = mesh.triangles || [];
+        // 頂点がなければ三角形を選択
+        for (const triangle of mesh.triangles || []) {
+          const [ia, ib, ic] = triangle.vertices;
 
-            for (const triangle of triangles) {
-              const [ia, ib, ic] = triangle.vertices;
+          const a = mesh.vertices[ia];
+          const b = mesh.vertices[ib];
+          const c = mesh.vertices[ic];
 
-              const a = mesh.vertices[ia];
-              const b = mesh.vertices[ib];
-              const c = mesh.vertices[ic];
+          if (!a || !b || !c) continue;
 
-              if (!a || !b || !c) continue;
-
-              if (
-                isPointInTriangle(
-                  localX,
-                  localY,
-                  a,
-                  b,
-                  c
-                )
-              ) {
-                selectTriangle(state, triangle.id);
-
-                state.meshEditor.selectedVertexIndex = null;
-
-                renderCanvas(state);
-                return;
-              }
-            }
-
-            state.meshEditor.selectedTriangleId = null;
-          }
-
-          if (found) {
-            // 移動前の状態を保存
-            beginHistoryGesture();
-
-            selectVertex(state, found.index);
-
-            state.meshEditor.dragging = true;
-
-            interaction.pointerId = event.pointerId;
-            interaction.dragging = true;
-            interaction.draggingPart = false;
-            interaction.resizingPart = false;
-            interaction.lastX = event.clientX;
-            interaction.lastY = event.clientY;
-
-            renderCanvas(state);
+          if (isPointInTriangle(localX, localY, a, b, c)) {
+            selectTriangle(state, triangle.id);
+            state.meshEditor.selectedVertexIndex = null;
+            render();
             return;
           }
         }
+
+        state.meshEditor.selectedTriangleId = null;
+        state.meshEditor.selectedVertexIndex = null;
+        render();
+        return;
       }
     }
 
@@ -259,157 +308,145 @@ function isPointInTriangle(px, py, a, b, c) {
       item => item.id === state.selectedPartId
     );
 
-    let resizeCorner = -1;
-
-    // 選択中パーツの四隅を確認
+    // 選択ツールの四隅ハンドル
     if (
+      tool === "select" &&
       selectedPart &&
       selectedPart.visible &&
-      selectedPart.image
+      selectedPart.image &&
+      !selectedPart.locked
     ) {
-      const partX =
-        (selectedPart.x || 0) * zoom + state.panX;
+      const width = selectedPart.width || selectedPart.image.width;
+      const height = selectedPart.height || selectedPart.image.height;
+      const center = getPartCenter(selectedPart);
 
-      const partY =
-        (selectedPart.y || 0) * zoom + state.panY;
-
-      const width =
-        (selectedPart.width || selectedPart.image.width) * zoom;
-
-      const height =
-        (selectedPart.height || selectedPart.image.height) * zoom;
+      const angle = (selectedPart.rotation || 0) * Math.PI / 180;
 
       const corners = [
-        [partX, partY],
-        [partX + width, partY],
-        [partX, partY + height],
-        [partX + width, partY + height]
+        [-width / 2, -height / 2],
+        [width / 2, -height / 2],
+        [-width / 2, height / 2],
+        [width / 2, height / 2]
       ];
 
-      for (let i = 0; i < corners.length; i++) {
-        const [cx, cy] = corners[i];
+      const handleIndex = corners.findIndex(([cx, cy]) => {
+        const rx = cx * Math.cos(angle) - cy * Math.sin(angle);
+        const ry = cx * Math.sin(angle) + cy * Math.cos(angle);
 
-        if (
-          Math.abs(x - cx) <= 18 &&
-          Math.abs(y - cy) <= 18
-        ) {
-          resizeCorner = i;
-          break;
-        }
-      }
+        const hx = (center.x + rx) * zoom + state.panX;
+        const hy = (center.y + ry) * zoom + state.panY;
 
-      // サイズ変更
-      if (resizeCorner !== -1 && !selectedPart.locked) {
+        return Math.abs(point.x - hx) <= 18 &&
+          Math.abs(point.y - hy) <= 18;
+      });
+
+      if (handleIndex !== -1) {
         beginHistoryGesture();
 
-        interaction.pointerId = event.pointerId;
-        interaction.dragging = true;
-        interaction.draggingPart = true;
+        const anchor = corners[[
+          3, 2, 1, 0
+        ][handleIndex]];
+
+        const rotatedX =
+          anchor[0] * Math.cos(angle) -
+          anchor[1] * Math.sin(angle);
+
+        const rotatedY =
+          anchor[0] * Math.sin(angle) +
+          anchor[1] * Math.cos(angle);
+
+        interaction.resizeAnchorX = center.x + rotatedX;
+        interaction.resizeAnchorY = center.y + rotatedY;
         interaction.resizingPart = true;
-
-        const partWidth =
-          selectedPart.width || selectedPart.image.width;
-
-        const partHeight =
-          selectedPart.height || selectedPart.image.height;
-
-        interaction.resizeAnchorX =
-          selectedPart.x +
-          (resizeCorner % 2 === 0 ? partWidth : 0);
-
-        interaction.resizeAnchorY =
-          selectedPart.y +
-          (resizeCorner < 2 ? partHeight : 0);
-
-        interaction.resizeCorner = resizeCorner;
-        interaction.lastX = event.clientX;
-        interaction.lastY = event.clientY;
+        interaction.dragging = true;
 
         return;
       }
     }
 
-    let hitPart = null;
-
-    // 手前のパーツから調べる
-    for (let i = state.parts.length - 1; i >= 0; i--) {
-      const part = state.parts[i];
-
-      if (!part.visible || !part.image) continue;
-
-      const partX =
-        (part.x || 0) * zoom + state.panX;
-
-      const partY =
-        (part.y || 0) * zoom + state.panY;
-
-      const width =
-        (part.width || part.image.width) * zoom;
-
-      const height =
-        (part.height || part.image.height) * zoom;
-
-      if (
-        x >= partX &&
-        x <= partX + width &&
-        y >= partY &&
-        y <= partY + height
-      ) {
-        hitPart = part;
-        break;
-      }
-    }
-
-    interaction.pointerId = event.pointerId;
-    interaction.lastX = event.clientX;
-    interaction.lastY = event.clientY;
-    interaction.resizingPart = false;
+    const hitPart = findPartAt(point, zoom);
 
     if (hitPart) {
       selectPart(state, hitPart.id);
 
-      interaction.draggingPart = true;
-      interaction.dragging = !hitPart.locked;
-
-      // ロックされていないパーツだけ履歴を開始
-      if (!hitPart.locked) {
-        beginHistoryGesture();
-      }
-
       state.refreshPartList?.();
+      state.onPartSelected?.(hitPart);
 
-      if (typeof state.onPartSelected === "function") {
-        state.onPartSelected(hitPart);
+      // 選択ツールは選択だけ
+      if (tool === "select") {
+        interaction.dragging = false;
+        render();
+        return;
       }
-    } else {
-      interaction.draggingPart = false;
-      interaction.dragging = true;
+
+      if (hitPart.locked) {
+        interaction.dragging = false;
+        render();
+        return;
+      }
+
+      // 移動
+      if (tool === "move") {
+        beginHistoryGesture();
+
+        interaction.dragging = true;
+        interaction.draggingPart = true;
+
+        render();
+        return;
+      }
+
+      // 回転
+      if (tool === "rotate") {
+        beginHistoryGesture();
+
+        const center = getPartCenter(hitPart);
+        const worldX = (point.x - state.panX) / zoom;
+        const worldY = (point.y - state.panY) / zoom;
+
+        interaction.rotateStartAngle = Math.atan2(
+          worldY - center.y,
+          worldX - center.x
+        );
+
+        interaction.rotateStartValue = hitPart.rotation || 0;
+        interaction.rotatingPart = true;
+        interaction.dragging = true;
+
+        render();
+        return;
+      }
+
+      // その他のツールではパーツ選択
+      render();
+      return;
     }
 
-    renderCanvas(state);
+    // 空白部分はキャンバス移動
+    interaction.dragging = true;
+    interaction.draggingPart = false;
+    interaction.resizingPart = false;
+    interaction.rotatingPart = false;
   });
 
-  // 操作中
+  // ポインター移動
   canvas.addEventListener("pointermove", event => {
-    const rect = canvas.getBoundingClientRect();
+    const point = getCanvasPoint(event);
 
     // ピンチズーム
     if (interaction.pinching) {
       if (!interaction.pointers.has(event.pointerId)) return;
 
-      interaction.pointers.set(event.pointerId, {
-        x: event.clientX - rect.left,
-        y: event.clientY - rect.top
-      });
+      interaction.pointers.set(event.pointerId, point);
 
       if (interaction.pointers.size < 2) return;
 
       const points = [...interaction.pointers.values()];
-      const midpoint = getMidpoint(points[0], points[1]);
-      const distance = getDistance(points[0], points[1]);
+      const middle = midpoint(points[0], points[1]);
 
       const ratio =
-        distance / interaction.pinchStartDistance;
+        distance(points[0], points[1]) /
+        interaction.pinchStartDistance;
 
       const newZoom = Math.min(
         8,
@@ -419,12 +456,12 @@ function isPointInTriangle(px, py, a, b, c) {
       state.zoom = newZoom;
 
       state.panX =
-        midpoint.x - interaction.pinchAnchorX * newZoom;
+        middle.x - interaction.pinchAnchorX * newZoom;
 
       state.panY =
-        midpoint.y - interaction.pinchAnchorY * newZoom;
+        middle.y - interaction.pinchAnchorY * newZoom;
 
-      renderCanvas(state);
+      render();
       return;
     }
 
@@ -437,22 +474,16 @@ function isPointInTriangle(px, py, a, b, c) {
     interaction.lastX = event.clientX;
     interaction.lastY = event.clientY;
 
-    // メッシュ頂点の移動
+    const zoom = state.zoom || 1;
+
+    // メッシュ頂点移動
     if (
       state.meshEditor?.enabled &&
       state.meshEditor.dragging &&
-      state.activeTool === "mesh"
+      (state.activeTool === "mesh" || state.activeTool === "deform")
     ) {
-      const zoom = state.zoom || 1;
-
-      const localX =
-        (event.clientX - rect.left - state.panX) / zoom;
-
-      const localY =
-        (event.clientY - rect.top - state.panY) / zoom;
-
       const mesh = state.meshes.find(
-        item => item.id === state.meshManager.selectedMeshId
+        item => item.id === state.meshManager?.selectedMeshId
       );
 
       const part = mesh && state.parts.find(
@@ -460,18 +491,20 @@ function isPointInTriangle(px, py, a, b, c) {
       );
 
       if (part) {
-        moveSelectedVertex(
-          state,
-          localX - part.x,
-          localY - part.y
-        );
+        const localX =
+          (point.x - state.panX) / zoom - part.x;
+
+        const localY =
+          (point.y - state.panY) / zoom - part.y;
+
+        moveSelectedVertex(state, localX, localY);
       }
 
-      renderCanvas(state);
+      render();
       return;
     }
 
-    // サイズ変更
+    // パーツサイズ変更
     if (interaction.resizingPart) {
       const part = state.parts.find(
         item => item.id === state.selectedPartId
@@ -479,55 +512,80 @@ function isPointInTriangle(px, py, a, b, c) {
 
       if (!part || part.locked || !part.image) return;
 
-      const zoom = state.zoom || 1;
-
       const pointerX =
-        (event.clientX - rect.left - state.panX) / zoom;
+        (point.x - state.panX) / zoom;
 
       const pointerY =
-        (event.clientY - rect.top - state.panY) / zoom;
+        (point.y - state.panY) / zoom;
 
-      const anchorX = interaction.resizeAnchorX;
-      const anchorY = interaction.resizeAnchorY;
-
-      part.x = Math.min(pointerX, anchorX);
-      part.y = Math.min(pointerY, anchorY);
+      part.x = Math.min(pointerX, interaction.resizeAnchorX);
+      part.y = Math.min(pointerY, interaction.resizeAnchorY);
 
       part.width = Math.max(
         10,
-        Math.abs(pointerX - anchorX)
+        Math.abs(pointerX - interaction.resizeAnchorX)
       );
 
       part.height = Math.max(
         10,
-        Math.abs(pointerY - anchorY)
+        Math.abs(pointerY - interaction.resizeAnchorY)
       );
 
-    } else if (interaction.draggingPart) {
+      render();
+      return;
+    }
+
+    // パーツ回転
+    if (interaction.rotatingPart) {
       const part = state.parts.find(
         item => item.id === state.selectedPartId
       );
 
       if (!part || part.locked) return;
 
-      const zoom = state.zoom || 1;
+      const center = getPartCenter(part);
 
-      const moveX = deltaX / zoom;
-      const moveY = deltaY / zoom;
+      const worldX = (point.x - state.panX) / zoom;
+      const worldY = (point.y - state.panY) / zoom;
+
+      const currentAngle = Math.atan2(
+        worldY - center.y,
+        worldX - center.x
+      );
+
+      const difference =
+        (currentAngle - interaction.rotateStartAngle) *
+        180 / Math.PI;
+
+      part.rotation = interaction.rotateStartValue + difference;
+
+      render();
+      return;
+    }
+
+    // パーツ移動
+    if (interaction.draggingPart) {
+      const part = state.parts.find(
+        item => item.id === state.selectedPartId
+      );
+
+      if (!part || part.locked) return;
 
       movePartHierarchy(
         part.id,
-        moveX,
-        moveY
+        deltaX / zoom,
+        deltaY / zoom
       );
 
-    } else {
-      // キャンバス移動
-      state.panX = (state.panX || 0) + deltaX;
-      state.panY = (state.panY || 0) + deltaY;
+      render();
+      return;
     }
 
-    renderCanvas(state);
+    // キャンバス移動
+    state.panX = (state.panX || 0) + deltaX;
+    state.panY = (state.panY || 0) + deltaY;
+
+    render();
   });
 
   // 操作終了
@@ -539,8 +597,6 @@ function isPointInTriangle(px, py, a, b, c) {
         interaction.pinching = false;
         interaction.pointerId = null;
         interaction.dragging = false;
-        interaction.draggingPart = false;
-        interaction.resizingPart = false;
       }
 
       return;
@@ -548,12 +604,12 @@ function isPointInTriangle(px, py, a, b, c) {
 
     if (interaction.pointerId !== event.pointerId) return;
 
-    // 編集後の状態を保存
     finishHistoryGesture();
 
     interaction.dragging = false;
     interaction.draggingPart = false;
     interaction.resizingPart = false;
+    interaction.rotatingPart = false;
     interaction.pointerId = null;
 
     if (state.meshEditor) {
@@ -561,16 +617,14 @@ function isPointInTriangle(px, py, a, b, c) {
     }
 
     state.refreshPartList?.();
-    renderCanvas(state);
+    render();
   }
 
   canvas.addEventListener("pointerup", stopDragging);
   canvas.addEventListener("pointercancel", stopDragging);
   canvas.addEventListener("lostpointercapture", stopDragging);
 
-  state.requestRender = () => {
-    renderCanvas(state);
-  };
+  state.requestRender = render;
 
   console.log("Editor events initialized");
 }
