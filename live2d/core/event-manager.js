@@ -13,6 +13,12 @@ import {
   moveWarpVertex
 } from "../deformers/warp-deformer.js";
 
+import {
+  beginPaintStroke,
+  appendPaintPoint,
+  endPaintStroke
+} from "../painting/paint-manager.js";
+
 import { recordHistory } from "./history-manager.js";
 
 export function initializeEditorEvents(state) {
@@ -33,6 +39,9 @@ export function initializeEditorEvents(state) {
     draggingWarp: false,
     warpDeformerId: null,
     warpVertexIndex: null,
+
+    painting: false,
+    paintPartId: null,
 
     rotateStartAngle: 0,
     rotateStartValue: 0,
@@ -71,6 +80,15 @@ export function initializeEditorEvents(state) {
 
     recordHistory(state);
     interaction.historyGesture = false;
+  }
+
+  function finishPainting() {
+    if (!interaction.painting) return;
+
+    endPaintStroke(state);
+
+    interaction.painting = false;
+    interaction.paintPartId = null;
   }
 
   function distance(a, b) {
@@ -177,7 +195,7 @@ export function initializeEditorEvents(state) {
   }
 
   function findPartAt(point, zoom) {
-    for (let i = state.parts.length - 1; i >= 0; i--) {
+    for (let i = (state.parts || []).length - 1; i >= 0; i--) {
       const part = state.parts[i];
 
       if (!part.visible || !part.image) {
@@ -192,43 +210,39 @@ export function initializeEditorEvents(state) {
     return null;
   }
 
-  
-function movePartHierarchy(partId, dx, dy) {
-  const visited = new Set();
+  function movePartHierarchy(partId, dx, dy) {
+    const visited = new Set();
 
-  function moveRecursive(id) {
-    if (visited.has(id)) return;
+    function moveRecursive(id) {
+      if (visited.has(id)) return;
 
-    visited.add(id);
+      visited.add(id);
 
-    const part = state.parts.find(
-      item => item.id === id
-    );
+      const part = state.parts.find(
+        item => item.id === id
+      );
 
-    if (!part) return;
+      if (!part) return;
 
-    part.x = (part.x || 0) + dx;
-    part.y = (part.y || 0) + dy;
+      part.x = (part.x || 0) + dx;
+      part.y = (part.y || 0) + dy;
 
-    // パーツに付属するデフォーマも一緒に移動
-    state.deformers
-      ?.filter(deformer => deformer.partId === id)
-      .forEach(deformer => {
-        deformer.x = (deformer.x || 0) + dx;
-        deformer.y = (deformer.y || 0) + dy;
-      });
+      state.deformers
+        ?.filter(deformer => deformer.partId === id)
+        .forEach(deformer => {
+          deformer.x = (deformer.x || 0) + dx;
+          deformer.y = (deformer.y || 0) + dy;
+        });
 
-    // 子パーツも一緒に移動
-    state.parts
-      .filter(item => item.parentId === id)
-      .forEach(child => {
-        moveRecursive(child.id);
-      });
+      state.parts
+        .filter(item => item.parentId === id)
+        .forEach(child => {
+          moveRecursive(child.id);
+        });
+    }
+
+    moveRecursive(partId);
   }
-
-  moveRecursive(partId);
-}
-
 
   function isPointInTriangle(px, py, a, b, c) {
     const cross = (p1, p2, p3) =>
@@ -251,6 +265,12 @@ function movePartHierarchy(partId, dx, dy) {
   }
 
   function selectTool(tool) {
+    if (interaction.painting) {
+      finishPainting();
+    }
+
+    finishHistoryGesture();
+
     state.activeTool = tool;
 
     document
@@ -301,6 +321,7 @@ function movePartHierarchy(partId, dx, dy) {
 
     // 2本指ズーム
     if (interaction.pointers.size === 2) {
+      finishPainting();
       finishHistoryGesture();
 
       interaction.draggingWarp = false;
@@ -427,7 +448,7 @@ function movePartHierarchy(partId, dx, dy) {
       return;
     }
 
-    // メッシュ・変形ツール
+    // メッシュ編集
     if (
       tool === "mesh" &&
       state.meshEditor?.enabled
@@ -605,7 +626,31 @@ function movePartHierarchy(partId, dx, dy) {
         return;
       }
 
-      // 移動
+      // ブラシ描画
+      if (tool === "brush") {
+        const local = screenToPartLocal(
+          point,
+          hitPart,
+          zoom
+        );
+
+        const started = beginPaintStroke(
+          state,
+          hitPart.id,
+          local
+        );
+
+        if (started) {
+          interaction.painting = true;
+          interaction.paintPartId = hitPart.id;
+          interaction.dragging = true;
+        }
+
+        render();
+        return;
+      }
+
+      // パーツ移動
       if (tool === "move") {
         beginHistoryGesture();
 
@@ -616,7 +661,7 @@ function movePartHierarchy(partId, dx, dy) {
         return;
       }
 
-      // 回転
+      // パーツ回転
       if (tool === "rotate") {
         beginHistoryGesture();
 
@@ -644,6 +689,13 @@ function movePartHierarchy(partId, dx, dy) {
       }
 
       render();
+      return;
+    }
+
+    // ブラシ使用中、パーツ外では何もしない
+    if (tool === "brush") {
+      interaction.pointerId = null;
+      interaction.dragging = false;
       return;
     }
 
@@ -721,6 +773,25 @@ function movePartHierarchy(partId, dx, dy) {
     interaction.lastY = event.clientY;
 
     const zoom = state.zoom || 1;
+
+    // ブラシ描画
+    if (interaction.painting) {
+      const part = state.parts.find(
+        item => item.id === interaction.paintPartId
+      );
+
+      if (part) {
+        const local = screenToPartLocal(
+          point,
+          part,
+          zoom
+        );
+
+        appendPaintPoint(state, local);
+      }
+
+      return;
+    }
 
     // デフォーマ頂点移動
     if (interaction.draggingWarp) {
@@ -907,6 +978,7 @@ function movePartHierarchy(partId, dx, dy) {
       return;
     }
 
+    finishPainting();
     finishHistoryGesture();
 
     interaction.dragging = false;
