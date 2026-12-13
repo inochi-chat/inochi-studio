@@ -11,6 +11,9 @@ import { initializeSegmentationUI } from "../ai/segmentation-ui.js?v=4";
 import { initializeSeeThroughUI } from "../ai/see-through-ui.js";
 import { initializeWorkspaceControls } from "./workspace-controls.js";
 import { renderCanvas } from "../canvas/canvas-renderer.js";
+import {
+  initializePaintManager
+} from "../painting/paint-manager.js";
 
 export function initializeEditor(state) {
   if (state.initialized) return state;
@@ -29,6 +32,8 @@ export function initializeEditor(state) {
 
   initializeImageImportUI(state);
   initializeEditorToolbar(state);
+  
+  initializePaintManager(state);
   initializeEditorEvents(state);
 
   // AIパーツ切り抜き
