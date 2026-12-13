@@ -9,7 +9,6 @@ export function renderCanvas(state) {
   const height = state.canvasHeight || canvas.clientHeight;
 
   context.clearRect(0, 0, width, height);
-
   drawBackground(context, width, height);
 
   if (state.gridEnabled) {
@@ -31,11 +30,10 @@ function drawBackground(context, width, height) {
 
 function drawGrid(state, context, width, height) {
   const gridSize = 24 * (state.zoom || 1);
-
   if (gridSize < 4) return;
 
-  const offsetX = width / 2 + state.panX;
-  const offsetY = height / 2 + state.panY;
+  const offsetX = width / 2 + (state.panX || 0);
+  const offsetY = height / 2 + (state.panY || 0);
 
   context.save();
   context.strokeStyle = "rgba(255,255,255,0.06)";
@@ -59,84 +57,109 @@ function drawGrid(state, context, width, height) {
   context.restore();
 }
 
+function getPartSize(part) {
+  return {
+    width: part.width || part.image?.naturalWidth || part.image?.width || 0,
+    height: part.height || part.image?.naturalHeight || part.image?.height || 0
+  };
+}
+
+// パーツ内の座標を、回転・拡大縮小後の画面座標へ変換
+function partPointToScreen(state, part, localX, localY) {
+  const scale = state.zoom || 1;
+  const { width, height } = getPartSize(part);
+
+  const centerX = width / 2;
+  const centerY = height / 2;
+
+  let dx = localX - centerX;
+  let dy = localY - centerY;
+
+  dx *= part.scaleX ?? 1;
+  dy *= part.scaleY ?? 1;
+
+  const angle = (part.rotation || 0) * Math.PI / 180;
+
+  const rotatedX = dx * Math.cos(angle) - dy * Math.sin(angle);
+  const rotatedY = dx * Math.sin(angle) + dy * Math.cos(angle);
+
+  return {
+    x: ((part.x || 0) + centerX + rotatedX) * scale + (state.panX || 0),
+    y: ((part.y || 0) + centerY + rotatedY) * scale + (state.panY || 0)
+  };
+}
+
 function drawParts(state, context) {
   const scale = state.zoom || 1;
 
   context.save();
 
-  for (const part of state.parts) {
+  for (const part of state.parts || []) {
     if (!part.visible || !part.image) continue;
 
-    const width = part.width || part.image.naturalWidth || part.image.width;
-    const height = part.height || part.image.naturalHeight || part.image.height;
+    const { width, height } = getPartSize(part);
+    if (!width || !height) continue;
 
-    const x = (part.x || 0) * scale + state.panX;
-    const y = (part.y || 0) * scale + state.panY;
+    const x = (part.x || 0) * scale + (state.panX || 0);
+    const y = (part.y || 0) * scale + (state.panY || 0);
 
     const mesh = state.meshes?.find(
       item => item.partId === part.id
     );
 
-        // メッシュがない場合はパーツの変形を反映して描画
+    context.save();
+    context.globalAlpha = Math.max(
+      0,
+      Math.min(1, part.opacity ?? 1)
+    );
+
     if (!mesh || !mesh.vertices?.length || !mesh.triangles?.length) {
-      const drawWidth = width * scale;
-      const drawHeight = height * scale;
-
-      const centerX = x + drawWidth / 2;
-      const centerY = y + drawHeight / 2;
-
-      context.save();
-
-      context.globalAlpha = Math.max(
-        0,
-        Math.min(1, part.opacity ?? 1)
-      );
+      const centerX = x + width * scale / 2;
+      const centerY = y + height * scale / 2;
 
       context.translate(centerX, centerY);
-
-      context.rotate(
-        (part.rotation || 0) * Math.PI / 180
-      );
-
-      context.scale(
-        part.scaleX ?? 1,
-        part.scaleY ?? 1
-      );
+      context.rotate((part.rotation || 0) * Math.PI / 180);
+      context.scale(part.scaleX ?? 1, part.scaleY ?? 1);
 
       context.drawImage(
         part.image,
-        -drawWidth / 2,
-        -drawHeight / 2,
-        drawWidth,
-        drawHeight
+        -width * scale / 2,
+        -height * scale / 2,
+        width * scale,
+        height * scale
       );
 
       context.restore();
-
       continue;
     }
 
-    // 頂点が元の位置から動いていない場合は通常描画
     const isUndeformed = mesh.vertices.every(vertex =>
       Math.abs(vertex.x - vertex.originalX) < 0.001 &&
       Math.abs(vertex.y - vertex.originalY) < 0.001
     );
 
     if (isUndeformed) {
+      const centerX = x + width * scale / 2;
+      const centerY = y + height * scale / 2;
+
+      context.translate(centerX, centerY);
+      context.rotate((part.rotation || 0) * Math.PI / 180);
+      context.scale(part.scaleX ?? 1, part.scaleY ?? 1);
+
       context.drawImage(
         part.image,
-        x,
-        y,
+        -width * scale / 2,
+        -height * scale / 2,
         width * scale,
         height * scale
       );
+
+      context.restore();
       continue;
     }
 
-    // 頂点が動いた場合だけ三角形変形描画
     for (const triangle of mesh.triangles) {
       const indices = triangle.vertices;
-
       if (!indices || indices.length !== 3) continue;
 
       const a = mesh.vertices[indices[0]];
@@ -145,11 +168,8 @@ function drawParts(state, context) {
 
       if (!a || !b || !c) continue;
 
-      const sourceWidth =
-        part.image.naturalWidth || part.image.width;
-
-      const sourceHeight =
-        part.image.naturalHeight || part.image.height;
+      const sourceWidth = part.image.naturalWidth || part.image.width;
+      const sourceHeight = part.image.naturalHeight || part.image.height;
 
       const source = [
         { x: a.u * sourceWidth, y: a.v * sourceHeight },
@@ -158,27 +178,15 @@ function drawParts(state, context) {
       ];
 
       const destination = [
-        {
-          x: x + a.x * scale,
-          y: y + a.y * scale
-        },
-        {
-          x: x + b.x * scale,
-          y: y + b.y * scale
-        },
-        {
-          x: x + c.x * scale,
-          y: y + c.y * scale
-        }
+        partPointToScreen(state, part, a.x, a.y),
+        partPointToScreen(state, part, b.x, b.y),
+        partPointToScreen(state, part, c.x, c.y)
       ];
 
-      drawImageTriangle(
-        context,
-        part.image,
-        source,
-        destination
-      );
+      drawImageTriangle(context, part.image, source, destination);
     }
+
+    context.restore();
   }
 
   context.restore();
@@ -223,7 +231,6 @@ function drawImageTriangle(context, image, source, destination) {
   const F = d0.y - C * s0.x - D * s0.y;
 
   context.save();
-
   context.beginPath();
   context.moveTo(d0.x, d0.y);
   context.lineTo(d1.x, d1.y);
@@ -232,16 +239,12 @@ function drawImageTriangle(context, image, source, destination) {
   context.clip();
 
   context.transform(A, C, B, D, E, F);
-
   context.drawImage(image, 0, 0);
-
   context.restore();
 }
 
 function drawMeshes(state, context) {
   if (!state.meshes) return;
-
-  const scale = state.zoom || 1;
 
   context.save();
 
@@ -263,7 +266,6 @@ function drawMeshes(state, context) {
 
     for (const triangle of triangles) {
       const indices = triangle.vertices;
-
       if (!indices || indices.length !== 3) continue;
 
       const a = vertices[indices[0]];
@@ -272,29 +274,28 @@ function drawMeshes(state, context) {
 
       if (!a || !b || !c) continue;
 
-      const ax = (part.x + a.x) * scale + state.panX;
-      const ay = (part.y + a.y) * scale + state.panY;
+      const pa = partPointToScreen(state, part, a.x, a.y);
+      const pb = partPointToScreen(state, part, b.x, b.y);
+      const pc = partPointToScreen(state, part, c.x, c.y);
 
-      const bx = (part.x + b.x) * scale + state.panX;
-      const by = (part.y + b.y) * scale + state.panY;
-
-      const cx = (part.x + c.x) * scale + state.panX;
-      const cy = (part.y + c.y) * scale + state.panY;
-
-      context.moveTo(ax, ay);
-      context.lineTo(bx, by);
-      context.lineTo(cx, cy);
+      context.moveTo(pa.x, pa.y);
+      context.lineTo(pb.x, pb.y);
+      context.lineTo(pc.x, pc.y);
       context.closePath();
     }
 
     context.stroke();
 
     for (const vertex of vertices) {
-      const x = (part.x + vertex.x) * scale + state.panX;
-      const y = (part.y + vertex.y) * scale + state.panY;
+      const point = partPointToScreen(
+        state,
+        part,
+        vertex.x,
+        vertex.y
+      );
 
       context.beginPath();
-      context.arc(x, y, 3.5, 0, Math.PI * 2);
+      context.arc(point.x, point.y, 3.5, 0, Math.PI * 2);
       context.fillStyle = "#ffffff";
       context.fill();
       context.strokeStyle = "#8b5cf6";
@@ -313,19 +314,27 @@ function drawSelection(state, context) {
 
   if (!part || !part.image) return;
 
-  const scale = state.zoom || 1;
-
-  const x = (part.x || 0) * scale + state.panX;
-  const y = (part.y || 0) * scale + state.panY;
-
-  const width = (part.width || part.image.width) * scale;
-  const height = (part.height || part.image.height) * scale;
+  const { width, height } = getPartSize(part);
+  const points = [
+    partPointToScreen(state, part, 0, 0),
+    partPointToScreen(state, part, width, 0),
+    partPointToScreen(state, part, width, height),
+    partPointToScreen(state, part, 0, height)
+  ];
 
   context.save();
   context.strokeStyle = "#a78bfa";
   context.lineWidth = 2;
   context.setLineDash([6, 4]);
-  context.strokeRect(x, y, width, height);
+  context.beginPath();
+  context.moveTo(points[0].x, points[0].y);
+
+  for (let i = 1; i < points.length; i++) {
+    context.lineTo(points[i].x, points[i].y);
+  }
+
+  context.closePath();
+  context.stroke();
   context.restore();
 }
 
@@ -336,20 +345,14 @@ function drawResizeHandles(state, context) {
 
   if (!part || !part.image) return;
 
-  const scale = state.zoom || 1;
-
-  const x = (part.x || 0) * scale + state.panX;
-  const y = (part.y || 0) * scale + state.panY;
-  const width = (part.width || part.image.width) * scale;
-  const height = (part.height || part.image.height) * scale;
-
+  const { width, height } = getPartSize(part);
   const handleSize = 12;
 
   const points = [
-    [x, y],
-    [x + width, y],
-    [x, y + height],
-    [x + width, y + height]
+    partPointToScreen(state, part, 0, 0),
+    partPointToScreen(state, part, width, 0),
+    partPointToScreen(state, part, 0, height),
+    partPointToScreen(state, part, width, height)
   ];
 
   context.save();
@@ -357,11 +360,11 @@ function drawResizeHandles(state, context) {
   context.strokeStyle = "#8b5cf6";
   context.lineWidth = 2;
 
-  for (const [px, py] of points) {
+  for (const point of points) {
     context.beginPath();
     context.rect(
-      px - handleSize / 2,
-      py - handleSize / 2,
+      point.x - handleSize / 2,
+      point.y - handleSize / 2,
       handleSize,
       handleSize
     );
