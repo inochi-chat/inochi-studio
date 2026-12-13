@@ -192,32 +192,43 @@ export function initializeEditorEvents(state) {
     return null;
   }
 
-  function movePartHierarchy(partId, dx, dy) {
-    const visited = new Set();
+  
+function movePartHierarchy(partId, dx, dy) {
+  const visited = new Set();
 
-    function moveRecursive(id) {
-      if (visited.has(id)) return;
+  function moveRecursive(id) {
+    if (visited.has(id)) return;
 
-      visited.add(id);
+    visited.add(id);
 
-      const part = state.parts.find(
-        item => item.id === id
-      );
+    const part = state.parts.find(
+      item => item.id === id
+    );
 
-      if (!part) return;
+    if (!part) return;
 
-      part.x = (part.x || 0) + dx;
-      part.y = (part.y || 0) + dy;
+    part.x = (part.x || 0) + dx;
+    part.y = (part.y || 0) + dy;
 
-      state.parts
-        .filter(item => item.parentId === id)
-        .forEach(child => {
-          moveRecursive(child.id);
-        });
-    }
+    // パーツに付属するデフォーマも一緒に移動
+    state.deformers
+      ?.filter(deformer => deformer.partId === id)
+      .forEach(deformer => {
+        deformer.x = (deformer.x || 0) + dx;
+        deformer.y = (deformer.y || 0) + dy;
+      });
 
-    moveRecursive(partId);
+    // 子パーツも一緒に移動
+    state.parts
+      .filter(item => item.parentId === id)
+      .forEach(child => {
+        moveRecursive(child.id);
+      });
   }
+
+  moveRecursive(partId);
+}
+
 
   function isPointInTriangle(px, py, a, b, c) {
     const cross = (p1, p2, p3) =>
