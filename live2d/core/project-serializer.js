@@ -165,6 +165,29 @@ export async function restoreProjectData(state, data) {
   state.images = images;
   state.parts = parts;
 
+  
+  // ペイント管理のIDを復元
+  if (state.paintManager) {
+    let maxPaintId = 0;
+
+    for (const part of state.parts) {
+      for (const stroke of part.paintStrokes || []) {
+        const match = String(stroke.id).match(/^paint_(\d+)$/);
+
+        if (match) {
+          maxPaintId = Math.max(
+            maxPaintId,
+            Number(match[1])
+          );
+        }
+      }
+    }
+
+    state.paintManager.nextId = maxPaintId + 1;
+    state.paintManager.currentStroke = null;
+  }
+
+  
   state.meshes = cloneData(data.meshes || []);
   state.deformers = cloneData(data.deformers || []);
   state.parameters = cloneData(data.parameters || []);
