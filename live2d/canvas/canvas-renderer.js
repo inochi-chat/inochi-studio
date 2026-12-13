@@ -17,6 +17,7 @@ export function renderCanvas(state) {
 
   drawParts(state, context);
   drawMeshes(state, context);
+  drawDeformers(state, context);
   drawSelection(state, context);
   drawResizeHandles(state, context);
 }
@@ -373,4 +374,106 @@ function drawResizeHandles(state, context) {
   }
 
   context.restore();
+}
+
+
+function drawDeformers(state, context) {
+  const deformers = state.deformers || [];
+  const selectedId = state.deformerManager?.selectedDeformerId;
+
+  for (const deformer of deformers) {
+    if (!deformer.visible || !deformer.warp) continue;
+    if (deformer.id !== selectedId) continue;
+
+    const part = state.parts.find(
+      item => item.id === deformer.partId
+    );
+
+    if (!part || !part.visible) continue;
+
+    const warp = deformer.warp;
+    const columns = warp.columns;
+    const rows = warp.rows;
+
+    if (!columns || !rows) continue;
+
+    const toScreen = vertex => {
+      return partPointToScreen(
+        state,
+        part,
+        deformer.x - part.x + vertex.x,
+        deformer.y - part.y + vertex.y
+      );
+    };
+
+    context.save();
+
+    context.strokeStyle = "#ffb347";
+    context.lineWidth = 2;
+    context.fillStyle = "#ffffff";
+
+    // 横方向の格子
+    for (let row = 0; row <= rows; row++) {
+      context.beginPath();
+
+      for (let column = 0; column <= columns; column++) {
+        const index = row * (columns + 1) + column;
+        const vertex = warp.vertices[index];
+
+        if (!vertex) continue;
+
+        const point = toScreen(vertex);
+
+        if (column === 0) {
+          context.moveTo(point.x, point.y);
+        } else {
+          context.lineTo(point.x, point.y);
+        }
+      }
+
+      context.stroke();
+    }
+
+    // 縦方向の格子
+    for (let column = 0; column <= columns; column++) {
+      context.beginPath();
+
+      for (let row = 0; row <= rows; row++) {
+        const index = row * (columns + 1) + column;
+        const vertex = warp.vertices[index];
+
+        if (!vertex) continue;
+
+        const point = toScreen(vertex);
+
+        if (row === 0) {
+          context.moveTo(point.x, point.y);
+        } else {
+          context.lineTo(point.x, point.y);
+        }
+      }
+
+      context.stroke();
+    }
+
+    // 頂点
+    for (const vertex of warp.vertices) {
+      const point = toScreen(vertex);
+
+      context.beginPath();
+      context.arc(point.x, point.y, 6, 0, Math.PI * 2);
+
+      context.fillStyle = vertex.locked
+        ? "#888888"
+        : "#ffffff";
+
+      context.fill();
+
+      context.strokeStyle = "#ff8c42";
+      context.lineWidth = 2;
+      context.stroke();
+    }
+
+    context.restore();
+  }
 }
