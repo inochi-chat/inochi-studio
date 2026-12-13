@@ -4,6 +4,15 @@ import { initializeEditor } from "./core/editor-init.js";
 import { renderCanvas } from "./canvas/canvas-renderer.js";
 
 import {
+  initializeDeformerManager
+} from "./deformers/deformer-manager.js";
+
+import {
+  initializeDeformerUI
+} from "./deformers/deformer-ui.js";
+
+
+import {
   initializeHistory,
   undo,
   redo,
@@ -1195,6 +1204,9 @@ function initializeTimelineToggle() {
 // エディター起動
 function startEditor() {
   initializeEditor(state);
+
+  initializeDeformerManager(state);
+  initializeDeformerUI(state);
 
   initializeMeshManager(state);
   initializeMeshEditor(state);
