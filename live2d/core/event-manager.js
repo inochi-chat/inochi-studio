@@ -110,6 +110,32 @@ export function initializeEditorEvents(state) {
     moveRecursive(partId);
   }
 
+  
+function screenToPartLocal(point, part, zoom) {
+  const worldX = (point.x - (state.panX || 0)) / zoom;
+  const worldY = (point.y - (state.panY || 0)) / zoom;
+
+  const width = part.width || part.image?.naturalWidth || part.image?.width || 0;
+  const height = part.height || part.image?.naturalHeight || part.image?.height || 0;
+
+  const centerX = (part.x || 0) + width / 2;
+  const centerY = (part.y || 0) + height / 2;
+
+  const dx = worldX - centerX;
+  const dy = worldY - centerY;
+
+  const angle = -(part.rotation || 0) * Math.PI / 180;
+
+  const rotatedX = dx * Math.cos(angle) - dy * Math.sin(angle);
+  const rotatedY = dx * Math.sin(angle) + dy * Math.cos(angle);
+
+  return {
+    x: rotatedX / (part.scaleX || 1) + width / 2,
+    y: rotatedY / (part.scaleY || 1) + height / 2
+  };
+}
+
+  
   function isPointInPart(point, part, zoom) {
     const width = part.width || part.image.width;
     const height = part.height || part.image.height;
