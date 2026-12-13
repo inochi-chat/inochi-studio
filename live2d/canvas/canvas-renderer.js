@@ -60,12 +60,21 @@ function drawGrid(state, context, width, height) {
 
 function getPartSize(part) {
   return {
-    width: part.width || part.image?.naturalWidth || part.image?.width || 0,
-    height: part.height || part.image?.naturalHeight || part.image?.height || 0
+    width:
+      part.width ||
+      part.image?.naturalWidth ||
+      part.image?.width ||
+      0,
+
+    height:
+      part.height ||
+      part.image?.naturalHeight ||
+      part.image?.height ||
+      0
   };
 }
 
-// パーツ内の座標を、回転・拡大縮小後の画面座標へ変換
+// パーツ内の座標を画面座標へ変換
 function partPointToScreen(state, part, localX, localY) {
   const scale = state.zoom || 1;
   const { width, height } = getPartSize(part);
@@ -81,13 +90,35 @@ function partPointToScreen(state, part, localX, localY) {
 
   const angle = (part.rotation || 0) * Math.PI / 180;
 
-  const rotatedX = dx * Math.cos(angle) - dy * Math.sin(angle);
-  const rotatedY = dx * Math.sin(angle) + dy * Math.cos(angle);
+  const rotatedX =
+    dx * Math.cos(angle) -
+    dy * Math.sin(angle);
+
+  const rotatedY =
+    dx * Math.sin(angle) +
+    dy * Math.cos(angle);
 
   return {
-    x: ((part.x || 0) + centerX + rotatedX) * scale + (state.panX || 0),
-    y: ((part.y || 0) + centerY + rotatedY) * scale + (state.panY || 0)
+    x:
+      ((part.x || 0) + centerX + rotatedX) *
+      scale +
+      (state.panX || 0),
+
+    y:
+      ((part.y || 0) + centerY + rotatedY) *
+      scale +
+      (state.panY || 0)
   };
+}
+
+function getWarpDeformer(state, partId) {
+  return (state.deformers || []).find(
+    deformer =>
+      deformer.partId === partId &&
+      deformer.visible !== false &&
+      deformer.warp &&
+      Array.isArray(deformer.warp.vertices)
+  ) || null;
 }
 
 function drawParts(state, context) {
@@ -101,33 +132,53 @@ function drawParts(state, context) {
     const { width, height } = getPartSize(part);
     if (!width || !height) continue;
 
-    const x = (part.x || 0) * scale + (state.panX || 0);
-    const y = (part.y || 0) * scale + (state.panY || 0);
-
-    const mesh = state.meshes?.find(
-      item => item.partId === part.id
-    );
-
     context.save();
+
     context.globalAlpha = Math.max(
       0,
       Math.min(1, part.opacity ?? 1)
     );
 
-    if (!mesh || !mesh.vertices?.length || !mesh.triangles?.length) {
-      const centerX = x + width * scale / 2;
-      const centerY = y + height * scale / 2;
+    // デフォーマがある場合は格子に合わせて画像を描画
+    const deformer = getWarpDeformer(state, part.id);
 
-      context.translate(centerX, centerY);
-      context.rotate((part.rotation || 0) * Math.PI / 180);
-      context.scale(part.scaleX ?? 1, part.scaleY ?? 1);
+    if (deformer) {
+      drawWarpedImage(
+        state,
+        context,
+        part,
+        deformer
+      );
 
-      context.drawImage(
-        part.image,
-        -width * scale / 2,
-        -height * scale / 2,
-        width * scale,
-        height * scale
+      context.restore();
+      continue;
+    }
+
+    const x =
+      (part.x || 0) * scale +
+      (state.panX || 0);
+
+    const y =
+      (part.y || 0) * scale +
+      (state.panY || 0);
+
+    const mesh = state.meshes?.find(
+      item => item.partId === part.id
+    );
+
+    if (
+      !mesh ||
+      !mesh.vertices?.length ||
+      !mesh.triangles?.length
+    ) {
+      drawNormalPart(
+        state,
+        context,
+        part,
+        x,
+        y,
+        width,
+        height
       );
 
       context.restore();
@@ -140,52 +191,26 @@ function drawParts(state, context) {
     );
 
     if (isUndeformed) {
-      const centerX = x + width * scale / 2;
-      const centerY = y + height * scale / 2;
-
-      context.translate(centerX, centerY);
-      context.rotate((part.rotation || 0) * Math.PI / 180);
-      context.scale(part.scaleX ?? 1, part.scaleY ?? 1);
-
-      context.drawImage(
-        part.image,
-        -width * scale / 2,
-        -height * scale / 2,
-        width * scale,
-        height * scale
+      drawNormalPart(
+        state,
+        context,
+        part,
+        x,
+        y,
+        width,
+        height
       );
 
       context.restore();
       continue;
     }
 
-    for (const triangle of mesh.triangles) {
-      const indices = triangle.vertices;
-      if (!indices || indices.length !== 3) continue;
-
-      const a = mesh.vertices[indices[0]];
-      const b = mesh.vertices[indices[1]];
-      const c = mesh.vertices[indices[2]];
-
-      if (!a || !b || !c) continue;
-
-      const sourceWidth = part.image.naturalWidth || part.image.width;
-      const sourceHeight = part.image.naturalHeight || part.image.height;
-
-      const source = [
-        { x: a.u * sourceWidth, y: a.v * sourceHeight },
-        { x: b.u * sourceWidth, y: b.v * sourceHeight },
-        { x: c.u * sourceWidth, y: c.v * sourceHeight }
-      ];
-
-      const destination = [
-        partPointToScreen(state, part, a.x, a.y),
-        partPointToScreen(state, part, b.x, b.y),
-        partPointToScreen(state, part, c.x, c.y)
-      ];
-
-      drawImageTriangle(context, part.image, source, destination);
-    }
+    drawMeshImage(
+      state,
+      context,
+      part,
+      mesh
+    );
 
     context.restore();
   }
@@ -193,7 +218,280 @@ function drawParts(state, context) {
   context.restore();
 }
 
-function drawImageTriangle(context, image, source, destination) {
+function drawNormalPart(
+  state,
+  context,
+  part,
+  x,
+  y,
+  width,
+  height
+) {
+  const scale = state.zoom || 1;
+
+  const centerX = x + width * scale / 2;
+  const centerY = y + height * scale / 2;
+
+  context.translate(centerX, centerY);
+  context.rotate((part.rotation || 0) * Math.PI / 180);
+  context.scale(part.scaleX ?? 1, part.scaleY ?? 1);
+
+  context.drawImage(
+    part.image,
+    -width * scale / 2,
+    -height * scale / 2,
+    width * scale,
+    height * scale
+  );
+}
+
+// デフォーマ格子に沿って画像を三角形分割して描画
+function drawWarpedImage(
+  state,
+  context,
+  part,
+  deformer
+) {
+  const warp = deformer.warp;
+
+  const columns = warp.columns;
+  const rows = warp.rows;
+
+  if (
+    !columns ||
+    !rows ||
+    !Array.isArray(warp.vertices) ||
+    warp.vertices.length !== (columns + 1) * (rows + 1)
+  ) {
+    drawFallbackPart(state, context, part);
+    return;
+  }
+
+  const sourceWidth =
+    part.image.naturalWidth ||
+    part.image.width;
+
+  const sourceHeight =
+    part.image.naturalHeight ||
+    part.image.height;
+
+  if (!sourceWidth || !sourceHeight) return;
+
+  const partWidth = getPartSize(part).width;
+  const partHeight = getPartSize(part).height;
+
+  const offsetX =
+    (deformer.x || 0) - (part.x || 0);
+
+  const offsetY =
+    (deformer.y || 0) - (part.y || 0);
+
+  function getVertex(column, row) {
+    const index =
+      row * (columns + 1) + column;
+
+    return warp.vertices[index];
+  }
+
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const topLeft = getVertex(column, row);
+      const topRight = getVertex(column + 1, row);
+      const bottomLeft = getVertex(column, row + 1);
+      const bottomRight = getVertex(column + 1, row + 1);
+
+      if (
+        !topLeft ||
+        !topRight ||
+        !bottomLeft ||
+        !bottomRight
+      ) {
+        continue;
+      }
+
+      const sourceX1 =
+        (column / columns) * sourceWidth;
+
+      const sourceX2 =
+        ((column + 1) / columns) * sourceWidth;
+
+      const sourceY1 =
+        (row / rows) * sourceHeight;
+
+      const sourceY2 =
+        ((row + 1) / rows) * sourceHeight;
+
+      const sourceTopLeft = {
+        x: sourceX1,
+        y: sourceY1
+      };
+
+      const sourceTopRight = {
+        x: sourceX2,
+        y: sourceY1
+      };
+
+      const sourceBottomLeft = {
+        x: sourceX1,
+        y: sourceY2
+      };
+
+      const sourceBottomRight = {
+        x: sourceX2,
+        y: sourceY2
+      };
+
+      const destinationTopLeft =
+        partPointToScreen(
+          state,
+          part,
+          offsetX + topLeft.x,
+          offsetY + topLeft.y
+        );
+
+      const destinationTopRight =
+        partPointToScreen(
+          state,
+          part,
+          offsetX + topRight.x,
+          offsetY + topRight.y
+        );
+
+      const destinationBottomLeft =
+        partPointToScreen(
+          state,
+          part,
+          offsetX + bottomLeft.x,
+          offsetY + bottomLeft.y
+        );
+
+      const destinationBottomRight =
+        partPointToScreen(
+          state,
+          part,
+          offsetX + bottomRight.x,
+          offsetY + bottomRight.y
+        );
+
+      // 左上・右上・左下
+      drawImageTriangle(
+        context,
+        part.image,
+        [
+          sourceTopLeft,
+          sourceTopRight,
+          sourceBottomLeft
+        ],
+        [
+          destinationTopLeft,
+          destinationTopRight,
+          destinationBottomLeft
+        ]
+      );
+
+      // 右上・右下・左下
+      drawImageTriangle(
+        context,
+        part.image,
+        [
+          sourceTopRight,
+          sourceBottomRight,
+          sourceBottomLeft
+        ],
+        [
+          destinationTopRight,
+          destinationBottomRight,
+          destinationBottomLeft
+        ]
+      );
+    }
+  }
+}
+
+function drawFallbackPart(state, context, part) {
+  const { width, height } = getPartSize(part);
+  const scale = state.zoom || 1;
+
+  const centerX =
+    ((part.x || 0) + width / 2) * scale +
+    (state.panX || 0);
+
+  const centerY =
+    ((part.y || 0) + height / 2) * scale +
+    (state.panY || 0);
+
+  context.save();
+  context.translate(centerX, centerY);
+  context.rotate((part.rotation || 0) * Math.PI / 180);
+  context.scale(part.scaleX ?? 1, part.scaleY ?? 1);
+
+  context.drawImage(
+    part.image,
+    -width * scale / 2,
+    -height * scale / 2,
+    width * scale,
+    height * scale
+  );
+
+  context.restore();
+}
+
+function drawMeshImage(state, context, part, mesh) {
+  for (const triangle of mesh.triangles) {
+    const indices = triangle.vertices;
+
+    if (!indices || indices.length !== 3) continue;
+
+    const a = mesh.vertices[indices[0]];
+    const b = mesh.vertices[indices[1]];
+    const c = mesh.vertices[indices[2]];
+
+    if (!a || !b || !c) continue;
+
+    const sourceWidth =
+      part.image.naturalWidth ||
+      part.image.width;
+
+    const sourceHeight =
+      part.image.naturalHeight ||
+      part.image.height;
+
+    const source = [
+      {
+        x: a.u * sourceWidth,
+        y: a.v * sourceHeight
+      },
+      {
+        x: b.u * sourceWidth,
+        y: b.v * sourceHeight
+      },
+      {
+        x: c.u * sourceWidth,
+        y: c.v * sourceHeight
+      }
+    ];
+
+    const destination = [
+      partPointToScreen(state, part, a.x, a.y),
+      partPointToScreen(state, part, b.x, b.y),
+      partPointToScreen(state, part, c.x, c.y)
+    ];
+
+    drawImageTriangle(
+      context,
+      part.image,
+      source,
+      destination
+    );
+  }
+}
+
+function drawImageTriangle(
+  context,
+  image,
+  source,
+  destination
+) {
   const [s0, s1, s2] = source;
   const [d0, d1, d2] = destination;
 
@@ -232,6 +530,7 @@ function drawImageTriangle(context, image, source, destination) {
   const F = d0.y - C * s0.x - D * s0.y;
 
   context.save();
+
   context.beginPath();
   context.moveTo(d0.x, d0.y);
   context.lineTo(d1.x, d1.y);
@@ -241,6 +540,7 @@ function drawImageTriangle(context, image, source, destination) {
 
   context.transform(A, C, B, D, E, F);
   context.drawImage(image, 0, 0);
+
   context.restore();
 }
 
@@ -258,6 +558,10 @@ function drawMeshes(state, context) {
 
     if (!part || !part.visible || !part.image) continue;
 
+    // デフォーマが画像を変形している場合は
+    // その格子を優先して表示する
+    if (getWarpDeformer(state, part.id)) continue;
+
     const vertices = mesh.vertices || [];
     const triangles = mesh.triangles || [];
 
@@ -267,6 +571,7 @@ function drawMeshes(state, context) {
 
     for (const triangle of triangles) {
       const indices = triangle.vertices;
+
       if (!indices || indices.length !== 3) continue;
 
       const a = vertices[indices[0]];
@@ -316,6 +621,7 @@ function drawSelection(state, context) {
   if (!part || !part.image) return;
 
   const { width, height } = getPartSize(part);
+
   const points = [
     partPointToScreen(state, part, 0, 0),
     partPointToScreen(state, part, width, 0),
@@ -376,13 +682,13 @@ function drawResizeHandles(state, context) {
   context.restore();
 }
 
-
 function drawDeformers(state, context) {
   const deformers = state.deformers || [];
-  const selectedId = state.deformerManager?.selectedDeformerId;
+  const selectedId =
+    state.deformerManager?.selectedDeformerId;
 
   for (const deformer of deformers) {
-    if (!deformer.visible || !deformer.warp) continue;
+    if (deformer.visible === false || !deformer.warp) continue;
     if (deformer.id !== selectedId) continue;
 
     const part = state.parts.find(
@@ -397,27 +703,33 @@ function drawDeformers(state, context) {
 
     if (!columns || !rows) continue;
 
-    const toScreen = vertex => {
-      return partPointToScreen(
+    const offsetX =
+      (deformer.x || 0) - (part.x || 0);
+
+    const offsetY =
+      (deformer.y || 0) - (part.y || 0);
+
+    const toScreen = vertex =>
+      partPointToScreen(
         state,
         part,
-        deformer.x - part.x + vertex.x,
-        deformer.y - part.y + vertex.y
+        offsetX + vertex.x,
+        offsetY + vertex.y
       );
-    };
 
     context.save();
 
     context.strokeStyle = "#ffb347";
     context.lineWidth = 2;
-    context.fillStyle = "#ffffff";
 
     // 横方向の格子
     for (let row = 0; row <= rows; row++) {
       context.beginPath();
 
       for (let column = 0; column <= columns; column++) {
-        const index = row * (columns + 1) + column;
+        const index =
+          row * (columns + 1) + column;
+
         const vertex = warp.vertices[index];
 
         if (!vertex) continue;
@@ -439,7 +751,9 @@ function drawDeformers(state, context) {
       context.beginPath();
 
       for (let row = 0; row <= rows; row++) {
-        const index = row * (columns + 1) + column;
+        const index =
+          row * (columns + 1) + column;
+
         const vertex = warp.vertices[index];
 
         if (!vertex) continue;
