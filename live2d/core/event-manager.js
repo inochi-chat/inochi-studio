@@ -281,11 +281,9 @@ function screenToPartLocal(point, part, zoom) {
       );
 
       if (mesh && part) {
-        const localX =
-          (point.x - state.panX) / zoom - part.x;
-
-        const localY =
-          (point.y - state.panY) / zoom - part.y;
+        const local = screenToPartLocal(point, part, zoom);
+        const localX = local.x;
+        const localY = local.y;
 
         const found = findVertexAt(
           state,
@@ -517,11 +515,9 @@ function screenToPartLocal(point, part, zoom) {
       );
 
       if (part) {
-        const localX =
-          (point.x - state.panX) / zoom - part.x;
-
-        const localY =
-          (point.y - state.panY) / zoom - part.y;
+        const local = screenToPartLocal(point, part, zoom);
+        const localX = local.x;
+        const localY = local.y;
 
         moveSelectedVertex(state, localX, localY);
       }
