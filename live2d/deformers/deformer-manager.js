@@ -39,6 +39,37 @@ function ensureManager(state) {
   }
 }
 
+// パーツの実際の画像サイズを取得
+function getPartDimensions(part) {
+  const imageWidth =
+    part.image?.naturalWidth ||
+    part.image?.videoWidth ||
+    part.image?.width ||
+    0;
+
+  const imageHeight =
+    part.image?.naturalHeight ||
+    part.image?.videoHeight ||
+    part.image?.height ||
+    0;
+
+  const width = Math.max(
+    1,
+    Number(part.width) > 0
+      ? Number(part.width)
+      : imageWidth || 200
+  );
+
+  const height = Math.max(
+    1,
+    Number(part.height) > 0
+      ? Number(part.height)
+      : imageHeight || 200
+  );
+
+  return { width, height };
+}
+
 export function createDeformer(state, options = {}) {
   ensureManager(state);
 
@@ -50,32 +81,55 @@ export function createDeformer(state, options = {}) {
     return null;
   }
 
+  const dimensions = part
+    ? getPartDimensions(part)
+    : { width: 200, height: 200 };
+
   const width = Math.max(
     1,
-    options.width ?? part?.width ?? 200
+    Number(options.width) > 0
+      ? Number(options.width)
+      : dimensions.width
   );
 
   const height = Math.max(
     1,
-    options.height ?? part?.height ?? 200
+    Number(options.height) > 0
+      ? Number(options.height)
+      : dimensions.height
+  );
+
+  const columns = Math.max(
+    1,
+    Math.min(30, Math.floor(options.columns ?? 2))
+  );
+
+  const rows = Math.max(
+    1,
+    Math.min(30, Math.floor(options.rows ?? 2))
   );
 
   const warp = createWarpDeformer({
     width,
     height,
-    columns: options.columns ?? 2,
-    rows: options.rows ?? 2
+    columns,
+    rows
   });
 
   const deformer = {
     id: `deformer_${state.deformerManager.nextId++}`,
-    name: options.name || "新しいデフォーマー",
+
+    name:
+      options.name ||
+      "新しいデフォーマー",
+
     type: options.type || "warp",
 
     partId: options.partId || null,
 
     x: options.x ?? part?.x ?? 0,
     y: options.y ?? part?.y ?? 0,
+
     width,
     height,
 
@@ -106,18 +160,21 @@ export function createDeformer(state, options = {}) {
     part.deformerIds.push(deformer.id);
   }
 
-  state.deformerManager.selectedDeformerId = deformer.id;
+  state.deformerManager.selectedDeformerId =
+    deformer.id;
 
   recordHistory(state);
 
   state.project.modified = true;
+
   state.requestRender?.();
+  state.refreshDeformerList?.();
 
   return deformer;
 }
 
 export function getDeformerById(state, deformerId) {
-  return state.deformers.find(
+  return (state.deformers || []).find(
     item => item.id === deformerId
   ) || null;
 }
@@ -138,11 +195,15 @@ export function getSelectedDeformer(state) {
 export function selectDeformer(state, deformerId) {
   ensureManager(state);
 
-  const deformer = getDeformerById(state, deformerId);
+  const deformer = getDeformerById(
+    state,
+    deformerId
+  );
 
   if (!deformer) return false;
 
-  state.deformerManager.selectedDeformerId = deformerId;
+  state.deformerManager.selectedDeformerId =
+    deformerId;
 
   state.requestRender?.();
 
@@ -167,17 +228,22 @@ export function removeDeformer(state, deformerId) {
       deformer.parentId = null;
     }
 
-    deformer.children = (deformer.children || [])
-      .filter(id => id !== deformerId);
+    deformer.children =
+      (deformer.children || []).filter(
+        id => id !== deformerId
+      );
   }
 
   for (const part of state.parts || []) {
-    part.deformerIds = (part.deformerIds || [])
-      .filter(id => id !== deformerId);
+    part.deformerIds =
+      (part.deformerIds || []).filter(
+        id => id !== deformerId
+      );
   }
 
   if (
-    state.deformerManager.selectedDeformerId === deformerId
+    state.deformerManager.selectedDeformerId ===
+    deformerId
   ) {
     state.deformerManager.selectedDeformerId = null;
   }
@@ -185,6 +251,7 @@ export function removeDeformer(state, deformerId) {
   recordHistory(state);
 
   state.project.modified = true;
+
   state.requestRender?.();
   state.refreshDeformerList?.();
 
@@ -192,7 +259,10 @@ export function removeDeformer(state, deformerId) {
 }
 
 export function renameDeformer(state, deformerId, newName) {
-  const deformer = getDeformerById(state, deformerId);
+  const deformer = getDeformerById(
+    state,
+    deformerId
+  );
 
   if (!deformer || typeof newName !== "string") {
     return false;
@@ -216,14 +286,23 @@ export function renameDeformer(state, deformerId, newName) {
   return true;
 }
 
-export function setDeformerVisibility(state, deformerId, visible) {
-  const deformer = getDeformerById(state, deformerId);
+export function setDeformerVisibility(
+  state,
+  deformerId,
+  visible
+) {
+  const deformer = getDeformerById(
+    state,
+    deformerId
+  );
 
   if (!deformer) return false;
 
   const nextValue = Boolean(visible);
 
-  if (deformer.visible === nextValue) return true;
+  if (deformer.visible === nextValue) {
+    return true;
+  }
 
   recordHistory(state);
 
@@ -232,20 +311,30 @@ export function setDeformerVisibility(state, deformerId, visible) {
   recordHistory(state);
 
   state.project.modified = true;
+
   state.requestRender?.();
   state.refreshDeformerList?.();
 
   return true;
 }
 
-export function setDeformerLocked(state, deformerId, locked) {
-  const deformer = getDeformerById(state, deformerId);
+export function setDeformerLocked(
+  state,
+  deformerId,
+  locked
+) {
+  const deformer = getDeformerById(
+    state,
+    deformerId
+  );
 
   if (!deformer) return false;
 
   const nextValue = Boolean(locked);
 
-  if (deformer.locked === nextValue) return true;
+  if (deformer.locked === nextValue) {
+    return true;
+  }
 
   recordHistory(state);
 
@@ -254,6 +343,8 @@ export function setDeformerLocked(state, deformerId, locked) {
   recordHistory(state);
 
   state.project.modified = true;
+
+  state.requestRender?.();
   state.refreshDeformerList?.();
 
   return true;
