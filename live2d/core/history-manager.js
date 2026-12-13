@@ -300,6 +300,7 @@ function restoreSnapshot(state, snapshot) {
 
   // 画面を更新
   state.refreshPartList?.();
+  state.refreshDeformerList?.();
   state.refreshAnimationSelect?.();
   state.refreshTrackUI?.();
 
