@@ -49,12 +49,14 @@ export function initializeEditorEvents(state) {
 
   function beginHistoryGesture() {
     if (interaction.historyGesture) return;
+
     recordHistory(state);
     interaction.historyGesture = true;
   }
 
   function finishHistoryGesture() {
     if (!interaction.historyGesture) return;
+
     recordHistory(state);
     interaction.historyGesture = false;
   }
@@ -79,82 +81,84 @@ export function initializeEditorEvents(state) {
     };
   }
 
-  function getPartCenter(part) {
-    const width = part.width || part.image?.width || 0;
-    const height = part.height || part.image?.height || 0;
-
+  function getPartSize(part) {
     return {
-      x: part.x + width / 2,
-      y: part.y + height / 2
+      width:
+        part.width ||
+        part.image?.naturalWidth ||
+        part.image?.width ||
+        0,
+
+      height:
+        part.height ||
+        part.image?.naturalHeight ||
+        part.image?.height ||
+        0
     };
   }
 
-  function movePartHierarchy(partId, dx, dy) {
-    const visited = new Set();
+  function getPartCenter(part) {
+    const { width, height } = getPartSize(part);
 
-    function moveRecursive(id) {
-      if (visited.has(id)) return;
-      visited.add(id);
-
-      const part = state.parts.find(item => item.id === id);
-      if (!part) return;
-
-      part.x = (part.x || 0) + dx;
-      part.y = (part.y || 0) + dy;
-
-      state.parts
-        .filter(item => item.parentId === id)
-        .forEach(child => moveRecursive(child.id));
-    }
-
-    moveRecursive(partId);
+    return {
+      x: (part.x || 0) + width / 2,
+      y: (part.y || 0) + height / 2
+    };
   }
 
-  
-function screenToPartLocal(point, part, zoom) {
-  const worldX = (point.x - (state.panX || 0)) / zoom;
-  const worldY = (point.y - (state.panY || 0)) / zoom;
+  function screenToPartLocal(point, part, zoom) {
+    const safeZoom = zoom || 1;
 
-  const width = part.width || part.image?.naturalWidth || part.image?.width || 0;
-  const height = part.height || part.image?.naturalHeight || part.image?.height || 0;
+    const worldX =
+      (point.x - (state.panX || 0)) / safeZoom;
 
-  const centerX = (part.x || 0) + width / 2;
-  const centerY = (part.y || 0) + height / 2;
+    const worldY =
+      (point.y - (state.panY || 0)) / safeZoom;
 
-  const dx = worldX - centerX;
-  const dy = worldY - centerY;
+    const { width, height } = getPartSize(part);
 
-  const angle = -(part.rotation || 0) * Math.PI / 180;
+    const centerX = (part.x || 0) + width / 2;
+    const centerY = (part.y || 0) + height / 2;
 
-  const rotatedX = dx * Math.cos(angle) - dy * Math.sin(angle);
-  const rotatedY = dx * Math.sin(angle) + dy * Math.cos(angle);
+    const dx = worldX - centerX;
+    const dy = worldY - centerY;
 
-  return {
-    x: rotatedX / (part.scaleX || 1) + width / 2,
-    y: rotatedY / (part.scaleY || 1) + height / 2
-  };
-}
+    const angle =
+      -(part.rotation || 0) * Math.PI / 180;
 
-  
+    const rotatedX =
+      dx * Math.cos(angle) -
+      dy * Math.sin(angle);
+
+    const rotatedY =
+      dx * Math.sin(angle) +
+      dy * Math.cos(angle);
+
+    return {
+      x:
+        rotatedX / (part.scaleX || 1) +
+        width / 2,
+
+      y:
+        rotatedY / (part.scaleY || 1) +
+        height / 2
+    };
+  }
+
   function isPointInPart(point, part, zoom) {
-    const width = part.width || part.image.width;
-    const height = part.height || part.image.height;
-    const center = getPartCenter(part);
+    const { width, height } = getPartSize(part);
 
-    const worldX = (point.x - state.panX) / zoom;
-    const worldY = (point.y - state.panY) / zoom;
+    if (!width || !height) return false;
 
-    const angle = -(part.rotation || 0) * Math.PI / 180;
-
-    const dx = worldX - center.x;
-    const dy = worldY - center.y;
-
-    const localX = dx * Math.cos(angle) - dy * Math.sin(angle);
-    const localY = dx * Math.sin(angle) + dy * Math.cos(angle);
+    const local = screenToPartLocal(
+      point,
+      part,
+      zoom
+    );
 
     return (
-      Math.abs(localX) <= width / 2 &&
-      Math.abs(localY) <= height / 2
+      Math.abs(local.x - width / 2) <= width / 2 &&
+      Math.abs(local.y - height / 2) <= height / 2
     );
   }
 
@@ -162,7 +166,12 @@ function screenToPartLocal(point, part, zoom) {
     for (let i = state.parts.length - 1; i >= 0; i--) {
       const part = state.parts[i];
 
-      if (!part.visible || !part.image) continue;
+      if (
+        !part.visible ||
+        !part.image
+      ) {
+        continue;
+      }
 
       if (isPointInPart(point, part, zoom)) {
         return part;
@@ -172,19 +181,49 @@ function screenToPartLocal(point, part, zoom) {
     return null;
   }
 
+  function movePartHierarchy(partId, dx, dy) {
+    const visited = new Set();
+
+    function moveRecursive(id) {
+      if (visited.has(id)) return;
+
+      visited.add(id);
+
+      const part = state.parts.find(
+        item => item.id === id
+      );
+
+      if (!part) return;
+
+      part.x = (part.x || 0) + dx;
+      part.y = (part.y || 0) + dy;
+
+      state.parts
+        .filter(item => item.parentId === id)
+        .forEach(child => {
+          moveRecursive(child.id);
+        });
+    }
+
+    moveRecursive(partId);
+  }
+
   function isPointInTriangle(px, py, a, b, c) {
     const cross = (p1, p2, p3) =>
       (p2.x - p1.x) * (p3.y - p1.y) -
       (p2.y - p1.y) * (p3.x - p1.x);
 
-    const p = { x: px, y: py };
+    const point = { x: px, y: py };
 
-    const d1 = cross(a, b, p);
-    const d2 = cross(b, c, p);
-    const d3 = cross(c, a, p);
+    const d1 = cross(a, b, point);
+    const d2 = cross(b, c, point);
+    const d3 = cross(c, a, point);
 
-    const negative = d1 < 0 || d2 < 0 || d3 < 0;
-    const positive = d1 > 0 || d2 > 0 || d3 > 0;
+    const negative =
+      d1 < 0 || d2 < 0 || d3 < 0;
+
+    const positive =
+      d1 > 0 || d2 > 0 || d3 > 0;
 
     return !(negative && positive);
   }
@@ -192,48 +231,64 @@ function screenToPartLocal(point, part, zoom) {
   function selectTool(tool) {
     state.activeTool = tool;
 
-    document.querySelectorAll(".tool-button").forEach(button => {
-      button.classList.toggle(
-        "active",
-        button.dataset.tool === tool
-      );
-    });
+    document
+      .querySelectorAll(".tool-button")
+      .forEach(button => {
+        button.classList.toggle(
+          "active",
+          button.dataset.tool === tool
+        );
+      });
 
-    if (tool !== "mesh" && tool !== "deform" && state.meshEditor) {
+    if (
+      tool !== "mesh" &&
+      tool !== "deform" &&
+      state.meshEditor
+    ) {
       state.meshEditor.dragging = false;
     }
 
     render();
   }
 
-  // ツール切り替え
-  document.querySelectorAll(".tool-button").forEach(button => {
-    button.addEventListener("click", () => {
-      const tool = button.dataset.tool;
-      if (!tool) return;
+  document
+    .querySelectorAll(".tool-button")
+    .forEach(button => {
+      button.addEventListener("click", () => {
+        const tool = button.dataset.tool;
 
-      selectTool(tool);
+        if (!tool) return;
+
+        selectTool(tool);
+      });
     });
-  });
 
-  // ポインター開始
   canvas.addEventListener("pointerdown", event => {
     if (event.button !== 0) return;
 
     const point = getCanvasPoint(event);
 
-    interaction.pointers.set(event.pointerId, point);
+    interaction.pointers.set(
+      event.pointerId,
+      point
+    );
 
     try {
       canvas.setPointerCapture(event.pointerId);
     } catch {}
 
-    // 2本指ズーム開始
+    // 2本指ズーム
     if (interaction.pointers.size === 2) {
       finishHistoryGesture();
 
-      const points = [...interaction.pointers.values()];
-      const middle = midpoint(points[0], points[1]);
+      const points = [
+        ...interaction.pointers.values()
+      ];
+
+      const middle = midpoint(
+        points[0],
+        points[1]
+      );
 
       interaction.pinching = true;
       interaction.dragging = false;
@@ -247,13 +302,16 @@ function screenToPartLocal(point, part, zoom) {
         1
       );
 
-      interaction.pinchStartZoom = state.zoom || 1;
+      interaction.pinchStartZoom =
+        state.zoom || 1;
 
       interaction.pinchAnchorX =
-        (middle.x - state.panX) / interaction.pinchStartZoom;
+        (middle.x - (state.panX || 0)) /
+        interaction.pinchStartZoom;
 
       interaction.pinchAnchorY =
-        (middle.y - state.panY) / interaction.pinchStartZoom;
+        (middle.y - (state.panY || 0)) /
+        interaction.pinchStartZoom;
 
       return;
     }
@@ -272,8 +330,9 @@ function screenToPartLocal(point, part, zoom) {
       (tool === "mesh" || tool === "deform") &&
       state.meshEditor?.enabled
     ) {
-      const mesh = state.meshes.find(
-        item => item.id === state.meshManager?.selectedMeshId
+      const mesh = state.meshes?.find(
+        item =>
+          item.id === state.meshManager?.selectedMeshId
       );
 
       const part = mesh && state.parts.find(
@@ -281,19 +340,22 @@ function screenToPartLocal(point, part, zoom) {
       );
 
       if (mesh && part) {
-        const local = screenToPartLocal(point, part, zoom);
-        const localX = local.x;
-        const localY = local.y;
+        const local = screenToPartLocal(
+          point,
+          part,
+          zoom
+        );
 
         const found = findVertexAt(
           state,
-          localX,
-          localY,
+          local.x,
+          local.y,
           22 / zoom
         );
 
         if (found) {
           beginHistoryGesture();
+
           selectVertex(state, found.index);
 
           state.meshEditor.dragging = true;
@@ -303,7 +365,6 @@ function screenToPartLocal(point, part, zoom) {
           return;
         }
 
-        // 頂点がなければ三角形を選択
         for (const triangle of mesh.triangles || []) {
           const [ia, ib, ic] = triangle.vertices;
 
@@ -313,9 +374,19 @@ function screenToPartLocal(point, part, zoom) {
 
           if (!a || !b || !c) continue;
 
-          if (isPointInTriangle(localX, localY, a, b, c)) {
+          if (
+            isPointInTriangle(
+              local.x,
+              local.y,
+              a,
+              b,
+              c
+            )
+          ) {
             selectTriangle(state, triangle.id);
+
             state.meshEditor.selectedVertexIndex = null;
+
             render();
             return;
           }
@@ -323,6 +394,7 @@ function screenToPartLocal(point, part, zoom) {
 
         state.meshEditor.selectedTriangleId = null;
         state.meshEditor.selectedVertexIndex = null;
+
         render();
         return;
       }
@@ -340,11 +412,14 @@ function screenToPartLocal(point, part, zoom) {
       selectedPart.image &&
       !selectedPart.locked
     ) {
-      const width = selectedPart.width || selectedPart.image.width;
-      const height = selectedPart.height || selectedPart.image.height;
+      const { width, height } =
+        getPartSize(selectedPart);
+
       const center = getPartCenter(selectedPart);
 
-      const angle = (selectedPart.rotation || 0) * Math.PI / 180;
+      const angle =
+        (selectedPart.rotation || 0) *
+        Math.PI / 180;
 
       const corners = [
         [-width / 2, -height / 2],
@@ -353,23 +428,39 @@ function screenToPartLocal(point, part, zoom) {
         [width / 2, height / 2]
       ];
 
-      const handleIndex = corners.findIndex(([cx, cy]) => {
-        const rx = cx * Math.cos(angle) - cy * Math.sin(angle);
-        const ry = cx * Math.sin(angle) + cy * Math.cos(angle);
+      const handleIndex = corners.findIndex(
+        ([cx, cy]) => {
+          const rx =
+            cx * Math.cos(angle) -
+            cy * Math.sin(angle);
 
-        const hx = (center.x + rx) * zoom + state.panX;
-        const hy = (center.y + ry) * zoom + state.panY;
+          const ry =
+            cx * Math.sin(angle) +
+            cy * Math.cos(angle);
 
-        return Math.abs(point.x - hx) <= 18 &&
-          Math.abs(point.y - hy) <= 18;
-      });
+          const hx =
+            (center.x + rx) * zoom +
+            (state.panX || 0);
+
+          const hy =
+            (center.y + ry) * zoom +
+            (state.panY || 0);
+
+          return (
+            Math.abs(point.x - hx) <= 18 &&
+            Math.abs(point.y - hy) <= 18
+          );
+        }
+      );
 
       if (handleIndex !== -1) {
         beginHistoryGesture();
 
-        const anchor = corners[[
+        const opposite = [
           3, 2, 1, 0
-        ][handleIndex]];
+        ][handleIndex];
+
+        const anchor = corners[opposite];
 
         const rotatedX =
           anchor[0] * Math.cos(angle) -
@@ -379,8 +470,12 @@ function screenToPartLocal(point, part, zoom) {
           anchor[0] * Math.sin(angle) +
           anchor[1] * Math.cos(angle);
 
-        interaction.resizeAnchorX = center.x + rotatedX;
-        interaction.resizeAnchorY = center.y + rotatedY;
+        interaction.resizeAnchorX =
+          center.x + rotatedX;
+
+        interaction.resizeAnchorY =
+          center.y + rotatedY;
+
         interaction.resizingPart = true;
         interaction.dragging = true;
 
@@ -396,7 +491,6 @@ function screenToPartLocal(point, part, zoom) {
       state.refreshPartList?.();
       state.onPartSelected?.(hitPart);
 
-      // 選択ツールは選択だけ
       if (tool === "select") {
         interaction.dragging = false;
         render();
@@ -425,15 +519,21 @@ function screenToPartLocal(point, part, zoom) {
         beginHistoryGesture();
 
         const center = getPartCenter(hitPart);
-        const worldX = (point.x - state.panX) / zoom;
-        const worldY = (point.y - state.panY) / zoom;
+
+        const worldX =
+          (point.x - (state.panX || 0)) / zoom;
+
+        const worldY =
+          (point.y - (state.panY || 0)) / zoom;
 
         interaction.rotateStartAngle = Math.atan2(
           worldY - center.y,
           worldX - center.x
         );
 
-        interaction.rotateStartValue = hitPart.rotation || 0;
+        interaction.rotateStartValue =
+          hitPart.rotation || 0;
+
         interaction.rotatingPart = true;
         interaction.dragging = true;
 
@@ -441,7 +541,6 @@ function screenToPartLocal(point, part, zoom) {
         return;
       }
 
-      // その他のツールではパーツ選択
       render();
       return;
     }
@@ -453,20 +552,30 @@ function screenToPartLocal(point, part, zoom) {
     interaction.rotatingPart = false;
   });
 
-  // ポインター移動
   canvas.addEventListener("pointermove", event => {
     const point = getCanvasPoint(event);
 
     // ピンチズーム
     if (interaction.pinching) {
-      if (!interaction.pointers.has(event.pointerId)) return;
+      if (!interaction.pointers.has(event.pointerId)) {
+        return;
+      }
 
-      interaction.pointers.set(event.pointerId, point);
+      interaction.pointers.set(
+        event.pointerId,
+        point
+      );
 
       if (interaction.pointers.size < 2) return;
 
-      const points = [...interaction.pointers.values()];
-      const middle = midpoint(points[0], points[1]);
+      const points = [
+        ...interaction.pointers.values()
+      ];
+
+      const middle = midpoint(
+        points[0],
+        points[1]
+      );
 
       const ratio =
         distance(points[0], points[1]) /
@@ -474,26 +583,37 @@ function screenToPartLocal(point, part, zoom) {
 
       const newZoom = Math.min(
         8,
-        Math.max(0.1, interaction.pinchStartZoom * ratio)
+        Math.max(
+          0.1,
+          interaction.pinchStartZoom * ratio
+        )
       );
 
       state.zoom = newZoom;
 
       state.panX =
-        middle.x - interaction.pinchAnchorX * newZoom;
+        middle.x -
+        interaction.pinchAnchorX * newZoom;
 
       state.panY =
-        middle.y - interaction.pinchAnchorY * newZoom;
+        middle.y -
+        interaction.pinchAnchorY * newZoom;
 
       render();
       return;
     }
 
-    if (interaction.pointerId !== event.pointerId) return;
+    if (interaction.pointerId !== event.pointerId) {
+      return;
+    }
+
     if (!interaction.dragging) return;
 
-    const deltaX = event.clientX - interaction.lastX;
-    const deltaY = event.clientY - interaction.lastY;
+    const deltaX =
+      event.clientX - interaction.lastX;
+
+    const deltaY =
+      event.clientY - interaction.lastY;
 
     interaction.lastX = event.clientX;
     interaction.lastY = event.clientY;
@@ -504,10 +624,14 @@ function screenToPartLocal(point, part, zoom) {
     if (
       state.meshEditor?.enabled &&
       state.meshEditor.dragging &&
-      (state.activeTool === "mesh" || state.activeTool === "deform")
+      (
+        state.activeTool === "mesh" ||
+        state.activeTool === "deform"
+      )
     ) {
-      const mesh = state.meshes.find(
-        item => item.id === state.meshManager?.selectedMeshId
+      const mesh = state.meshes?.find(
+        item =>
+          item.id === state.meshManager?.selectedMeshId
       );
 
       const part = mesh && state.parts.find(
@@ -515,11 +639,17 @@ function screenToPartLocal(point, part, zoom) {
       );
 
       if (part) {
-        const local = screenToPartLocal(point, part, zoom);
-        const localX = local.x;
-        const localY = local.y;
+        const local = screenToPartLocal(
+          point,
+          part,
+          zoom
+        );
 
-        moveSelectedVertex(state, localX, localY);
+        moveSelectedVertex(
+          state,
+          local.x,
+          local.y
+        );
       }
 
       render();
@@ -532,25 +662,38 @@ function screenToPartLocal(point, part, zoom) {
         item => item.id === state.selectedPartId
       );
 
-      if (!part || part.locked || !part.image) return;
+      if (!part || part.locked || !part.image) {
+        return;
+      }
 
       const pointerX =
-        (point.x - state.panX) / zoom;
+        (point.x - (state.panX || 0)) / zoom;
 
       const pointerY =
-        (point.y - state.panY) / zoom;
+        (point.y - (state.panY || 0)) / zoom;
 
-      part.x = Math.min(pointerX, interaction.resizeAnchorX);
-      part.y = Math.min(pointerY, interaction.resizeAnchorY);
+      part.x = Math.min(
+        pointerX,
+        interaction.resizeAnchorX
+      );
+
+      part.y = Math.min(
+        pointerY,
+        interaction.resizeAnchorY
+      );
 
       part.width = Math.max(
         10,
-        Math.abs(pointerX - interaction.resizeAnchorX)
+        Math.abs(
+          pointerX - interaction.resizeAnchorX
+        )
       );
 
       part.height = Math.max(
         10,
-        Math.abs(pointerY - interaction.resizeAnchorY)
+        Math.abs(
+          pointerY - interaction.resizeAnchorY
+        )
       );
 
       render();
@@ -567,8 +710,11 @@ function screenToPartLocal(point, part, zoom) {
 
       const center = getPartCenter(part);
 
-      const worldX = (point.x - state.panX) / zoom;
-      const worldY = (point.y - state.panY) / zoom;
+      const worldX =
+        (point.x - (state.panX || 0)) / zoom;
+
+      const worldY =
+        (point.y - (state.panY || 0)) / zoom;
 
       const currentAngle = Math.atan2(
         worldY - center.y,
@@ -579,7 +725,8 @@ function screenToPartLocal(point, part, zoom) {
         (currentAngle - interaction.rotateStartAngle) *
         180 / Math.PI;
 
-      part.rotation = interaction.rotateStartValue + difference;
+      part.rotation =
+        interaction.rotateStartValue + difference;
 
       render();
       return;
@@ -604,13 +751,15 @@ function screenToPartLocal(point, part, zoom) {
     }
 
     // キャンバス移動
-    state.panX = (state.panX || 0) + deltaX;
-    state.panY = (state.panY || 0) + deltaY;
+    state.panX =
+      (state.panX || 0) + deltaX;
+
+    state.panY =
+      (state.panY || 0) + deltaY;
 
     render();
   });
 
-  // 操作終了
   function stopDragging(event) {
     interaction.pointers.delete(event.pointerId);
 
@@ -624,7 +773,9 @@ function screenToPartLocal(point, part, zoom) {
       return;
     }
 
-    if (interaction.pointerId !== event.pointerId) return;
+    if (interaction.pointerId !== event.pointerId) {
+      return;
+    }
 
     finishHistoryGesture();
 
@@ -639,6 +790,7 @@ function screenToPartLocal(point, part, zoom) {
     }
 
     state.refreshPartList?.();
+
     render();
   }
 
