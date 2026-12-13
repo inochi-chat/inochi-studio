@@ -1,27 +1,83 @@
 
+import { recordHistory } from "../core/history-manager.js";
+import { createWarpDeformer } from "./warp-deformer.js";
+
 export function initializeDeformerManager(state) {
   if (!Array.isArray(state.deformers)) {
     state.deformers = [];
   }
 
   state.deformerManager = {
-    nextId: 1,
+    nextId: getNextId(state.deformers),
     selectedDeformerId: null
   };
 
   console.log("Deformer Manager: Ready");
 }
 
+function getNextId(deformers) {
+  let maxId = 0;
+
+  for (const item of deformers || []) {
+    const match = String(item.id).match(/^deformer_(\d+)$/);
+
+    if (match) {
+      maxId = Math.max(maxId, Number(match[1]));
+    }
+  }
+
+  return maxId + 1;
+}
+
+function ensureManager(state) {
+  if (!Array.isArray(state.deformers)) {
+    state.deformers = [];
+  }
+
+  if (!state.deformerManager) {
+    initializeDeformerManager(state);
+  }
+}
+
 export function createDeformer(state, options = {}) {
+  ensureManager(state);
+
+  const part = options.partId
+    ? state.parts?.find(item => item.id === options.partId)
+    : null;
+
+  if (options.partId && !part) {
+    return null;
+  }
+
+  const width = Math.max(
+    1,
+    options.width ?? part?.width ?? 200
+  );
+
+  const height = Math.max(
+    1,
+    options.height ?? part?.height ?? 200
+  );
+
+  const warp = createWarpDeformer({
+    width,
+    height,
+    columns: options.columns ?? 2,
+    rows: options.rows ?? 2
+  });
+
   const deformer = {
     id: `deformer_${state.deformerManager.nextId++}`,
     name: options.name || "新しいデフォーマー",
     type: options.type || "warp",
 
-    x: options.x ?? 0,
-    y: options.y ?? 0,
-    width: options.width ?? 200,
-    height: options.height ?? 200,
+    partId: options.partId || null,
+
+    x: options.x ?? part?.x ?? 0,
+    y: options.y ?? part?.y ?? 0,
+    width,
+    height,
 
     rotation: options.rotation ?? 0,
     scaleX: options.scaleX ?? 1,
@@ -33,27 +89,46 @@ export function createDeformer(state, options = {}) {
     visible: true,
     locked: false,
 
+    warp,
+
     createdAt: Date.now()
   };
 
+  recordHistory(state);
+
   state.deformers.push(deformer);
 
-  selectDeformer(state, deformer.id);
+  if (part) {
+    if (!Array.isArray(part.deformerIds)) {
+      part.deformerIds = [];
+    }
+
+    part.deformerIds.push(deformer.id);
+  }
+
+  state.deformerManager.selectedDeformerId = deformer.id;
+
+  recordHistory(state);
+
+  state.project.modified = true;
+  state.requestRender?.();
 
   return deformer;
 }
 
 export function getDeformerById(state, deformerId) {
   return state.deformers.find(
-    deformer => deformer.id === deformerId
+    item => item.id === deformerId
   ) || null;
 }
 
 export function getAllDeformers(state) {
-  return [...state.deformers];
+  return [...(state.deformers || [])];
 }
 
 export function getSelectedDeformer(state) {
+  ensureManager(state);
+
   return getDeformerById(
     state,
     state.deformerManager.selectedDeformerId
@@ -61,25 +136,29 @@ export function getSelectedDeformer(state) {
 }
 
 export function selectDeformer(state, deformerId) {
+  ensureManager(state);
+
   const deformer = getDeformerById(state, deformerId);
 
-  if (!deformer) {
-    return false;
-  }
+  if (!deformer) return false;
 
   state.deformerManager.selectedDeformerId = deformerId;
+
+  state.requestRender?.();
 
   return true;
 }
 
 export function removeDeformer(state, deformerId) {
+  ensureManager(state);
+
   const index = state.deformers.findIndex(
-    deformer => deformer.id === deformerId
+    item => item.id === deformerId
   );
 
-  if (index === -1) {
-    return false;
-  }
+  if (index === -1) return false;
+
+  recordHistory(state);
 
   state.deformers.splice(index, 1);
 
@@ -87,19 +166,27 @@ export function removeDeformer(state, deformerId) {
     if (deformer.parentId === deformerId) {
       deformer.parentId = null;
     }
+
+    deformer.children = (deformer.children || [])
+      .filter(id => id !== deformerId);
   }
 
-  for (const part of state.parts) {
-    if (part.deformerIds?.includes(deformerId)) {
-      part.deformerIds = part.deformerIds.filter(
-        id => id !== deformerId
-      );
-    }
+  for (const part of state.parts || []) {
+    part.deformerIds = (part.deformerIds || [])
+      .filter(id => id !== deformerId);
   }
 
-  if (state.deformerManager.selectedDeformerId === deformerId) {
+  if (
+    state.deformerManager.selectedDeformerId === deformerId
+  ) {
     state.deformerManager.selectedDeformerId = null;
   }
+
+  recordHistory(state);
+
+  state.project.modified = true;
+  state.requestRender?.();
+  state.refreshDeformerList?.();
 
   return true;
 }
@@ -113,11 +200,18 @@ export function renameDeformer(state, deformerId, newName) {
 
   const name = newName.trim();
 
-  if (!name) {
+  if (!name || name === deformer.name) {
     return false;
   }
 
+  recordHistory(state);
+
   deformer.name = name;
+
+  recordHistory(state);
+
+  state.project.modified = true;
+  state.refreshDeformerList?.();
 
   return true;
 }
@@ -125,11 +219,21 @@ export function renameDeformer(state, deformerId, newName) {
 export function setDeformerVisibility(state, deformerId, visible) {
   const deformer = getDeformerById(state, deformerId);
 
-  if (!deformer) {
-    return false;
-  }
+  if (!deformer) return false;
 
-  deformer.visible = Boolean(visible);
+  const nextValue = Boolean(visible);
+
+  if (deformer.visible === nextValue) return true;
+
+  recordHistory(state);
+
+  deformer.visible = nextValue;
+
+  recordHistory(state);
+
+  state.project.modified = true;
+  state.requestRender?.();
+  state.refreshDeformerList?.();
 
   return true;
 }
@@ -137,11 +241,26 @@ export function setDeformerVisibility(state, deformerId, visible) {
 export function setDeformerLocked(state, deformerId, locked) {
   const deformer = getDeformerById(state, deformerId);
 
-  if (!deformer) {
-    return false;
-  }
+  if (!deformer) return false;
 
-  deformer.locked = Boolean(locked);
+  const nextValue = Boolean(locked);
+
+  if (deformer.locked === nextValue) return true;
+
+  recordHistory(state);
+
+  deformer.locked = nextValue;
+
+  recordHistory(state);
+
+  state.project.modified = true;
+  state.refreshDeformerList?.();
 
   return true;
+}
+
+export function getDeformersByPart(state, partId) {
+  return (state.deformers || []).filter(
+    item => item.partId === partId
+  );
 }
