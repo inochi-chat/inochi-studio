@@ -77,6 +77,13 @@ export function createProjectData(state) {
     images,
     parts,
 
+  paintSettings: state.paintManager ? {
+    color: state.paintManager.color,
+    size: state.paintManager.size,
+    opacity: state.paintManager.opacity,
+    eraser: state.paintManager.eraser
+  } : null,
+    
     meshes: cloneData(state.meshes || []),
     deformers: cloneData(state.deformers || []),
     parameters: cloneData(state.parameters || []),
@@ -185,6 +192,30 @@ export async function restoreProjectData(state, data) {
 
     state.paintManager.nextId = maxPaintId + 1;
     state.paintManager.currentStroke = null;
+
+    const settings = data.paintSettings;
+
+    if (settings) {
+      state.paintManager.color =
+        typeof settings.color === "string"
+          ? settings.color
+          : "#ff6699";
+
+      state.paintManager.size =
+        Number.isFinite(settings.size)
+          ? Math.max(1, Math.min(200, settings.size))
+          : 12;
+
+      state.paintManager.opacity =
+        Number.isFinite(settings.opacity)
+          ? Math.max(0, Math.min(1, settings.opacity))
+          : 1;
+
+      state.paintManager.eraser =
+        typeof settings.eraser === "boolean"
+          ? settings.eraser
+          : false;
+    }
   }
 
   
