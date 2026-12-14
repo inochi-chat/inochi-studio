@@ -4,6 +4,7 @@ import { initializeEditor } from "./core/editor-init.js";
 import { renderCanvas } from "./canvas/canvas-renderer.js";
 import { initializePhysicsManager } from "./physics/physics-manager.js";
 import { initializePhysicsUI } from "./physics/physics-ui.js";
+import { initializePartGroups } from "./parts/part-groups.js";
 
 import {
   initializeDeformerManager
@@ -1217,6 +1218,7 @@ function initializeTimelineToggle() {
 // エディター起動
 function startEditor() {
   initializeEditor(state);
+  initializePartGroups(state);
 
   initializeDeformerManager(state);
   initializeDeformerUI(state);
