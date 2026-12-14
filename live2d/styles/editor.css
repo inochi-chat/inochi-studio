@@ -1067,3 +1067,235 @@ body.workspace-focus .canvas-wrapper {
     min-height: 0;
   }
 }
+
+
+/* =====================================
+   パラメータ画面 見やすさ改善
+===================================== */
+
+#parameterList {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 8px 2px;
+}
+
+/* パラメータカード */
+.parameter-item {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background: #242536;
+  border: 1px solid #45465e;
+  border-radius: 12px;
+}
+
+/* 名前と数値 */
+.parameter-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.parameter-name {
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.parameter-value {
+  min-width: 58px;
+  padding: 5px 8px;
+  color: #d9c8ff;
+  background: #39334f;
+  border-radius: 7px;
+  font-size: 14px;
+  font-weight: bold;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* スライダー */
+.parameter-slider {
+  width: 100%;
+  min-height: 36px;
+  accent-color: #a98bff;
+  cursor: pointer;
+}
+
+/* リセットボタン */
+.parameter-reset {
+  align-self: flex-end;
+  min-width: 42px;
+  min-height: 36px;
+  color: #ffffff;
+  background: #39334f;
+  border: 1px solid #62558a;
+  border-radius: 8px;
+  font-size: 18px;
+}
+
+/* 表情プリセット */
+.expression-presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  padding: 12px;
+  background: #202130;
+  border: 1px solid #45465e;
+  border-radius: 12px;
+}
+
+.expression-presets-title {
+  grid-column: 1 / -1;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: bold;
+}
+
+.expression-preset-button {
+  min-height: 42px;
+  padding: 8px;
+  color: #ffffff;
+  background: #39334f;
+  border: 1px solid #62558a;
+  border-radius: 9px;
+  font-size: 14px;
+}
+
+/* パーツ連動設定 */
+.parameter-binding-panel,
+.parameter-binding-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 11px;
+  background: #1c1d2a;
+  border: 1px solid #393b50;
+  border-radius: 9px;
+}
+
+.parameter-binding-title,
+.parameter-binding-list-title {
+  color: #d9c8ff;
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.parameter-binding-panel select,
+.parameter-binding-panel input,
+.parameter-binding-panel button {
+  width: 100%;
+  min-height: 38px;
+  box-sizing: border-box;
+}
+
+.parameter-binding-range {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.parameter-binding-range input {
+  flex: 1;
+  min-width: 65px;
+}
+
+.parameter-binding-add {
+  color: #ffffff;
+  background: #514078;
+  border: 1px solid #8068ae;
+  border-radius: 8px;
+}
+
+.parameter-binding-status {
+  color: #b9d9c7;
+  font-size: 12px;
+}
+
+.parameter-binding-item {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px;
+  background: #292a3b;
+  border-radius: 8px;
+}
+
+.parameter-binding-info {
+  flex: 1;
+  min-width: 100px;
+}
+
+.parameter-binding-target {
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.parameter-binding-detail,
+.parameter-binding-empty {
+  color: #b7b8ca;
+  font-size: 12px;
+}
+
+.parameter-binding-delete {
+  min-height: 34px;
+  padding: 5px 10px;
+  color: #ffffff;
+  background: #633c4b;
+  border: 1px solid #966070;
+  border-radius: 7px;
+}
+
+/* 自動まばたき */
+.auto-blink-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 14px;
+  color: #ffffff;
+  background: #29263e;
+  border: 1px solid #68558d;
+  border-radius: 12px;
+}
+
+.auto-blink-panel h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.auto-blink-panel label,
+.auto-blink-panel p {
+  font-size: 13px;
+}
+
+/* iPhone */
+@media (max-width: 600px) {
+  #parameterList {
+    gap: 11px;
+  }
+
+  .parameter-item {
+    padding: 12px;
+    gap: 9px;
+  }
+
+  .parameter-name {
+    font-size: 14px;
+  }
+
+  .parameter-slider {
+    min-height: 42px;
+  }
+
+  .expression-preset-button {
+    min-height: 44px;
+    font-size: 13px;
+  }
+}
