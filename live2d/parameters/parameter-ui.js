@@ -7,7 +7,10 @@ import {
 
 import {
   applyParameterBindings,
-  createBinding
+  createBinding,
+  getBindingsByParameter,
+  setBindingEnabled,
+  removeBinding
 } from "./parameter-binding.js";
 
 import {
@@ -54,7 +57,119 @@ export function renderParameterUI(state) {
   container.replaceChildren();
   state.parameterUI.controls.clear();
 
-  // 表情プリセット
+  renderExpressionPresets(state, container);
+
+  if (!Array.isArray(state.parameters) || state.parameters.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "empty-message";
+    empty.textContent = "パラメータがありません";
+    container.appendChild(empty);
+    return;
+  }
+
+  for (const parameter of state.parameters) {
+    const item = document.createElement("div");
+    item.className = "parameter-item";
+
+    const header = document.createElement("div");
+    header.className = "parameter-header";
+
+    const name = document.createElement("span");
+    name.className = "parameter-name";
+    name.textContent = parameter.name;
+
+    const value = document.createElement("span");
+    value.className = "parameter-value";
+    value.textContent = formatValue(parameter.value);
+
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.className = "parameter-slider";
+    slider.min = String(parameter.min);
+    slider.max = String(parameter.max);
+    slider.step = String(parameter.step);
+    slider.value = String(parameter.value);
+    slider.disabled = parameter.locked;
+
+    const beginEdit = () => {
+      if (state.parameterUI.editingParameters.has(parameter.id)) {
+        return;
+      }
+
+      state.parameterUI.editingParameters.add(parameter.id);
+      recordHistory(state);
+    };
+
+    const finishEdit = () => {
+      if (!state.parameterUI.editingParameters.has(parameter.id)) {
+        return;
+      }
+
+      state.parameterUI.editingParameters.delete(parameter.id);
+      recordHistory(state);
+    };
+
+    slider.addEventListener("pointerdown", beginEdit);
+    slider.addEventListener("keydown", beginEdit);
+    slider.addEventListener("change", finishEdit);
+    slider.addEventListener("pointercancel", finishEdit);
+    slider.addEventListener("blur", finishEdit);
+
+    slider.addEventListener("input", () => {
+      const nextValue = Number(slider.value);
+
+      if (setParameterValue(state, parameter.id, nextValue)) {
+        value.textContent = formatValue(parameter.value);
+
+        applyParameterBindings(state, parameter.id);
+        state.requestRender?.();
+      }
+    });
+
+    const resetButton = document.createElement("button");
+    resetButton.type = "button";
+    resetButton.className = "parameter-reset";
+    resetButton.textContent = "↺";
+    resetButton.title = "初期値に戻す";
+    resetButton.disabled = parameter.locked;
+
+    resetButton.addEventListener("click", () => {
+      if (parameter.value === parameter.defaultValue) return;
+
+      recordHistory(state);
+
+      if (resetParameter(state, parameter.id)) {
+        slider.value = String(parameter.value);
+        value.textContent = formatValue(parameter.value);
+
+        applyParameterBindings(state, parameter.id);
+
+        recordHistory(state);
+        state.project.modified = true;
+        state.requestRender?.();
+      }
+    });
+
+    header.append(name, value);
+    item.append(header, slider, resetButton);
+
+    const bindingPanel = createBindingPanel(state, parameter);
+    item.appendChild(bindingPanel);
+
+    const bindingList = createBindingList(state, parameter);
+    item.appendChild(bindingList);
+
+    container.appendChild(item);
+
+    state.parameterUI.controls.set(parameter.id, {
+      slider,
+      value,
+      resetButton
+    });
+  }
+}
+
+function renderExpressionPresets(state, container) {
   const expressionPanel = document.createElement("div");
   expressionPanel.className = "expression-presets";
 
@@ -107,7 +222,7 @@ export function renderParameterUI(state) {
     }
   ];
 
-  presets.forEach(preset => {
+  for (const preset of presets) {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = preset.name;
@@ -135,126 +250,9 @@ export function renderParameterUI(state) {
     });
 
     expressionPanel.appendChild(button);
-  });
+  }
 
   container.appendChild(expressionPanel);
-
-  if (state.parameters.length === 0) {
-    const empty = document.createElement("div");
-    empty.className = "empty-message";
-    empty.textContent = "パラメータがありません";
-    container.appendChild(empty);
-    return;
-  }
-
-  for (const parameter of state.parameters) {
-    const item = document.createElement("div");
-    item.className = "parameter-item";
-
-    const header = document.createElement("div");
-    header.className = "parameter-header";
-
-    const name = document.createElement("span");
-    name.className = "parameter-name";
-    name.textContent = parameter.name;
-
-    const value = document.createElement("span");
-    value.className = "parameter-value";
-    value.textContent = formatValue(parameter.value);
-
-    const slider = document.createElement("input");
-    slider.type = "range";
-    slider.className = "parameter-slider";
-    slider.min = String(parameter.min);
-    slider.max = String(parameter.max);
-    slider.step = String(parameter.step);
-    slider.value = String(parameter.value);
-    slider.disabled = parameter.locked;
-
-    // 編集開始時に履歴を保存
-    const beginEdit = () => {
-      if (state.parameterUI.editingParameters.has(parameter.id)) {
-        return;
-      }
-
-      state.parameterUI.editingParameters.add(parameter.id);
-      recordHistory(state);
-    };
-
-    // 編集終了時に履歴を確定
-    const finishEdit = () => {
-      if (!state.parameterUI.editingParameters.has(parameter.id)) {
-        return;
-      }
-
-      state.parameterUI.editingParameters.delete(parameter.id);
-      recordHistory(state);
-    };
-
-    slider.addEventListener("pointerdown", beginEdit);
-    slider.addEventListener("keydown", beginEdit);
-    slider.addEventListener("change", finishEdit);
-    slider.addEventListener("pointercancel", finishEdit);
-    slider.addEventListener("blur", finishEdit);
-
-    slider.addEventListener("input", () => {
-      const nextValue = Number(slider.value);
-
-      if (
-        setParameterValue(
-          state,
-          parameter.id,
-          nextValue
-        )
-      ) {
-        value.textContent = formatValue(parameter.value);
-
-        applyParameterBindings(state, parameter.id);
-        state.requestRender?.();
-      }
-    });
-
-    const resetButton = document.createElement("button");
-    resetButton.type = "button";
-    resetButton.className = "parameter-reset";
-    resetButton.textContent = "↺";
-    resetButton.title = "初期値に戻す";
-    resetButton.disabled = parameter.locked;
-
-    resetButton.addEventListener("click", () => {
-      if (parameter.value === parameter.defaultValue) return;
-
-      recordHistory(state);
-
-      if (resetParameter(state, parameter.id)) {
-        slider.value = String(parameter.value);
-        value.textContent = formatValue(parameter.value);
-
-        applyParameterBindings(state, parameter.id);
-
-        recordHistory(state);
-
-        state.requestRender?.();
-      }
-    });
-
-    header.append(name, value);
-    item.append(header, slider, resetButton);
-
-    const bindingPanel = createBindingPanel(
-      state,
-      parameter
-    );
-
-    item.appendChild(bindingPanel);
-    container.appendChild(item);
-
-    state.parameterUI.controls.set(parameter.id, {
-      slider,
-      value,
-      resetButton
-    });
-  }
 }
 
 function createBindingPanel(state, parameter) {
@@ -270,18 +268,18 @@ function createBindingPanel(state, parameter) {
   const partSelect = document.createElement("select");
   partSelect.className = "parameter-binding-part";
 
-  const partPlaceholder = document.createElement("option");
-  partPlaceholder.value = "";
-  partPlaceholder.textContent = parts.length
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = parts.length
     ? "連動するパーツを選択"
     : "先にキャラクターのパーツを追加してください";
 
-  partSelect.appendChild(partPlaceholder);
+  partSelect.appendChild(placeholder);
 
   for (const part of parts) {
     const option = document.createElement("option");
     option.value = part.id;
-    option.textContent = part.name;
+    option.textContent = part.name || "名前なしパーツ";
     partSelect.appendChild(option);
   }
 
@@ -315,11 +313,7 @@ function createBindingPanel(state, parameter) {
   const rangeLabel = document.createElement("span");
   rangeLabel.textContent = "変化する範囲";
 
-  rangeContainer.append(
-    rangeLabel,
-    minInput,
-    maxInput
-  );
+  rangeContainer.append(rangeLabel, minInput, maxInput);
 
   function updateDefaultRange() {
     const part = parts.find(
@@ -363,11 +357,10 @@ function createBindingPanel(state, parameter) {
   addButton.type = "button";
   addButton.className = "parameter-binding-add";
   addButton.textContent = "このパーツと連動する";
+  addButton.disabled = parts.length === 0;
 
   const status = document.createElement("div");
   status.className = "parameter-binding-status";
-
-  addButton.disabled = parts.length === 0;
 
   addButton.addEventListener("click", () => {
     const targetId = partSelect.value;
@@ -404,12 +397,16 @@ function createBindingPanel(state, parameter) {
 
       recordHistory(state);
 
+      state.project.modified = true;
       state.requestRender?.();
 
       status.textContent = "パーツとの連動を追加しました";
+
+      renderParameterUI(state);
     } catch (error) {
       console.error(error);
-      status.textContent = error.message || "連動を追加できませんでした";
+      status.textContent =
+        error.message || "連動を追加できませんでした";
     }
   });
 
@@ -423,6 +420,146 @@ function createBindingPanel(state, parameter) {
   );
 
   return panel;
+}
+
+function createBindingList(state, parameter) {
+  const panel = document.createElement("div");
+  panel.className = "parameter-binding-list";
+
+  const title = document.createElement("div");
+  title.className = "parameter-binding-list-title";
+  title.textContent = "登録済みの連動";
+
+  panel.appendChild(title);
+
+  const bindings = getBindingsByParameter(
+    state,
+    parameter.id
+  );
+
+  if (!bindings.length) {
+    const empty = document.createElement("div");
+    empty.className = "parameter-binding-empty";
+    empty.textContent = "連動はまだ登録されていません";
+    panel.appendChild(empty);
+    return panel;
+  }
+
+  for (const binding of bindings) {
+    const row = document.createElement("div");
+    row.className = "parameter-binding-item";
+
+    const target = findBindingTarget(state, binding);
+
+    const info = document.createElement("div");
+    info.className = "parameter-binding-info";
+
+    const targetName = document.createElement("div");
+    targetName.className = "parameter-binding-target";
+    targetName.textContent = target?.name ||
+      target?.id ||
+      "連動先が見つかりません";
+
+    const property = PART_PROPERTIES.find(
+      item => item.value === binding.property
+    );
+
+    const detail = document.createElement("div");
+    detail.className = "parameter-binding-detail";
+    detail.textContent =
+      `${property?.label || binding.property}：` +
+      `${formatValue(binding.outputMin)} ～ ` +
+      `${formatValue(binding.outputMax)}`;
+
+    info.append(targetName, detail);
+
+    const toggleLabel = document.createElement("label");
+    toggleLabel.className = "parameter-binding-toggle";
+
+    const toggle = document.createElement("input");
+    toggle.type = "checkbox";
+    toggle.checked = binding.enabled !== false;
+    toggle.setAttribute("aria-label", "連動の有効・無効");
+
+    const toggleText = document.createElement("span");
+    toggleText.textContent = toggle.checked ? "ON" : "OFF";
+
+    toggle.addEventListener("change", () => {
+      recordHistory(state);
+
+      const success = setBindingEnabled(
+        state,
+        binding.id,
+        toggle.checked
+      );
+
+      if (!success) {
+        toggle.checked = !toggle.checked;
+        return;
+      }
+
+      if (toggle.checked) {
+        applyParameterBindings(state, parameter.id);
+      }
+
+      recordHistory(state);
+
+      state.project.modified = true;
+      state.requestRender?.();
+
+      renderParameterUI(state);
+    });
+
+    toggleLabel.append(toggle, toggleText);
+
+    const deleteButton = document.createElement("button");
+    deleteButton.type = "button";
+    deleteButton.className = "parameter-binding-delete";
+    deleteButton.textContent = "削除";
+    deleteButton.title = "この連動を削除";
+
+    deleteButton.addEventListener("click", () => {
+      recordHistory(state);
+
+      if (!removeBinding(state, binding.id)) {
+        return;
+      }
+
+      recordHistory(state);
+
+      state.project.modified = true;
+      state.requestRender?.();
+
+      renderParameterUI(state);
+    });
+
+    row.append(info, toggleLabel, deleteButton);
+    panel.appendChild(row);
+  }
+
+  return panel;
+}
+
+function findBindingTarget(state, binding) {
+  if (binding.targetType === "part") {
+    return getAllParts(state).find(
+      item => item.id === binding.targetId
+    );
+  }
+
+  if (binding.targetType === "mesh") {
+    return (state.meshes || []).find(
+      item => item.id === binding.targetId
+    );
+  }
+
+  if (binding.targetType === "deformer") {
+    return (state.deformers || []).find(
+      item => item.id === binding.targetId
+    );
+  }
+
+  return null;
 }
 
 export function updateParameterUI(state, parameterId) {
@@ -459,6 +596,7 @@ export function resetParameterUI(state) {
 
   recordHistory(state);
 
+  state.project.modified = true;
   state.requestRender?.();
 }
 
