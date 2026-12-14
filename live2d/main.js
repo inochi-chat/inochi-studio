@@ -896,6 +896,7 @@ function initializeProjectControls() {
 
       state.refreshDeformerList?.();
       state.refreshPartList?.();
+      state.refreshPaintUI?.();
       
       renderParameterUI(state);
       state.requestRender?.();
