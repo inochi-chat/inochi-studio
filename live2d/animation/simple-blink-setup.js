@@ -1,14 +1,12 @@
+
 import {
-  createBinding
+  createBinding,
+  applyParameterBindings
 } from "../parameters/parameter-binding.js";
 
 import {
   setParameterValue
 } from "../parameters/parameter-manager.js";
-
-import {
-  applyParameterBindings
-} from "../parameters/parameter-binding.js";
 
 export function initializeSimpleBlinkSetup(state) {
   const container = document.getElementById("parameterList");
@@ -23,7 +21,7 @@ export function initializeSimpleBlinkSetup(state) {
 
   const description = document.createElement("p");
   description.textContent =
-    "左右の目を選んで、開閉を簡単に設定できるよ。";
+    "左右の目のパーツを選択してね。";
 
   function createEyeSelect(labelText) {
     const label = document.createElement("label");
@@ -32,20 +30,40 @@ export function initializeSimpleBlinkSetup(state) {
     const select = document.createElement("select");
     select.style.width = "100%";
 
-    const empty = document.createElement("option");
-    empty.value = "";
-    empty.textContent = "目のパーツを選択";
-    select.appendChild(empty);
+    function refreshOptions() {
+      const previousValue = select.value;
 
-    state.parts.forEach(part => {
-      if (!part.image) return;
+      select.replaceChildren();
 
-      const option = document.createElement("option");
-      option.value = part.id;
-      option.textContent = part.name;
+      const empty = document.createElement("option");
+      empty.value = "";
+      empty.textContent = "目のパーツを選択";
+      select.appendChild(empty);
 
-      select.appendChild(option);
-    });
+      state.parts.forEach(part => {
+        if (!part.image) return;
+
+        const option = document.createElement("option");
+        option.value = part.id;
+        option.textContent = part.name || part.id;
+
+        select.appendChild(option);
+      });
+
+      if (
+        previousValue &&
+        state.parts.some(part =>
+          part.id === previousValue && part.image
+        )
+      ) {
+        select.value = previousValue;
+      }
+    }
+
+    select.addEventListener("focus", refreshOptions);
+    select.addEventListener("pointerdown", refreshOptions);
+
+    refreshOptions();
 
     label.appendChild(select);
 
