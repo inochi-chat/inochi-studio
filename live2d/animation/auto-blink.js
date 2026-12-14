@@ -1,0 +1,138 @@
+
+import {
+  setParameterValue
+} from "../parameters/parameter-manager.js";
+
+import {
+  applyParameterBindings
+} from "../parameters/parameter-binding.js";
+
+export function initializeAutoBlink(state) {
+  const container = document.getElementById("parameterList");
+  if (!container) return false;
+
+  const panel = document.createElement("section");
+  panel.className = "auto-blink-panel";
+
+  const title = document.createElement("h3");
+  title.textContent = "自動まばたき";
+
+  const toggleLabel = document.createElement("label");
+  const toggle = document.createElement("input");
+  toggle.type = "checkbox";
+
+  toggleLabel.append(toggle, " 自動まばたきを有効にする");
+
+  const intervalLabel = document.createElement("label");
+  intervalLabel.textContent = "まばたき間隔";
+
+  const interval = document.createElement("input");
+  interval.type = "range";
+  interval.min = "2";
+  interval.max = "8";
+  interval.step = "0.5";
+  interval.value = "4";
+
+  const intervalValue = document.createElement("span");
+  intervalValue.textContent = "4秒";
+
+  interval.addEventListener("input", () => {
+    intervalValue.textContent = `${interval.value}秒`;
+  });
+
+  const status = document.createElement("p");
+  status.textContent = "停止中";
+
+  panel.append(
+    title,
+    toggleLabel,
+    intervalLabel,
+    interval,
+    intervalValue,
+    status
+  );
+
+  container.prepend(panel);
+
+  const leftEye = state.parameters.find(
+    p => p.name === "左目の開閉"
+  );
+
+  const rightEye = state.parameters.find(
+    p => p.name === "右目の開閉"
+  );
+
+  if (!leftEye || !rightEye) {
+    status.textContent = "目のパラメータがありません";
+    toggle.disabled = true;
+    return false;
+  }
+
+  let enabled = false;
+  let nextBlink = 0;
+  let blinkStart = 0;
+  let blinking = false;
+  let animationFrame = null;
+
+  function setEyes(value) {
+    setParameterValue(state, leftEye.id, value);
+    setParameterValue(state, rightEye.id, value);
+
+    applyParameterBindings(state, leftEye.id);
+    applyParameterBindings(state, rightEye.id);
+
+    state.requestRender?.();
+  }
+
+  function scheduleBlink(now) {
+    const seconds =
+      Number(interval.value) * (0.7 + Math.random() * 0.6);
+
+    nextBlink = now + seconds * 1000;
+  }
+
+  function update(now) {
+    if (!enabled) return;
+
+    if (!blinking && now >= nextBlink) {
+      blinking = true;
+      blinkStart = now;
+    }
+
+    if (blinking) {
+      const elapsed = now - blinkStart;
+      const duration = 180;
+
+      if (elapsed < duration) {
+        const progress = elapsed / duration;
+        const value = 1 - Math.sin(progress * Math.PI);
+        setEyes(Math.max(0, value));
+      } else {
+        setEyes(1);
+        blinking = false;
+        scheduleBlink(now);
+      }
+    }
+
+    animationFrame = requestAnimationFrame(update);
+  }
+
+  toggle.addEventListener("change", () => {
+    enabled = toggle.checked;
+
+    if (enabled) {
+      blinking = false;
+      scheduleBlink(performance.now());
+      status.textContent = "自動まばたき中";
+      animationFrame = requestAnimationFrame(update);
+    } else {
+      cancelAnimationFrame(animationFrame);
+      animationFrame = null;
+      blinking = false;
+      setEyes(1);
+      status.textContent = "停止中";
+    }
+  });
+
+  return true;
+}
