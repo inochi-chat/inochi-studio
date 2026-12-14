@@ -1,0 +1,206 @@
+
+/* =====================================
+   INOCHI STUDIO
+   WORKSPACE LAYOUT SYSTEM
+===================================== */
+
+:root {
+  --workspace-bg: #11121a;
+  --workspace-panel: #191a25;
+  --workspace-panel-inner: #222330;
+  --workspace-border: #363747;
+  --workspace-accent: #8065c5;
+  --workspace-text: #ededf5;
+  --workspace-muted: #9999ad;
+  --workspace-radius: 10px;
+}
+
+/* 全体 */
+
+.live2d-editor {
+  width: 100%;
+  min-height: 100dvh;
+  overflow: hidden;
+  background: var(--workspace-bg);
+  color: var(--workspace-text);
+}
+
+.live2d-editor * {
+  min-width: 0;
+}
+
+/* メインレイアウト */
+
+.editor-layout {
+  display: grid;
+  grid-template-columns:
+    minmax(190px, 240px)
+    minmax(0, 1fr)
+    minmax(220px, 280px);
+  gap: 0;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* 左右パネル */
+
+.left-panel,
+.right-panel {
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--workspace-panel);
+}
+
+.left-panel {
+  border-right: 1px solid var(--workspace-border);
+}
+
+.right-panel {
+  border-left: 1px solid var(--workspace-border);
+}
+
+/* パネル内の区切り */
+
+.panel-section {
+  padding: 12px;
+  border-bottom: 1px solid var(--workspace-border);
+}
+
+.panel-heading,
+.panel-title {
+  color: var(--workspace-text);
+  font-size: 13px;
+  font-weight: bold;
+}
+
+/* パーツ一覧 */
+
+.parts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.part-group-section {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--workspace-border);
+  border-radius: var(--workspace-radius);
+  overflow: hidden;
+}
+
+.part-list-item {
+  width: 100%;
+  min-width: 0;
+  padding: 9px;
+  border-bottom: 1px solid var(--workspace-border);
+  background: var(--workspace-panel-inner);
+}
+
+.part-list-item select,
+.parts-list select,
+.parts-list input {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+/* 操作ボタン */
+
+.part-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.part-controls button,
+.part-group-section button {
+  min-height: 34px;
+  max-width: 100%;
+  padding: 6px 9px;
+  border-radius: 6px;
+}
+
+/* キャンバス */
+
+.canvas-area {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.canvas-wrapper {
+  min-width: 0;
+  min-height: 0;
+}
+
+/* 折りたたみアニメーション */
+
+.left-panel,
+.right-panel,
+.timeline-panel {
+  transition:
+    width 0.2s ease,
+    height 0.2s ease,
+    opacity 0.2s ease;
+}
+
+/* タブレット */
+
+@media (max-width: 900px) {
+  .editor-layout {
+    grid-template-columns:
+      minmax(160px, 210px)
+      minmax(0, 1fr);
+  }
+
+  .right-panel {
+    grid-column: 1 / -1;
+    border-left: none;
+    border-top: 1px solid var(--workspace-border);
+  }
+}
+
+/* スマートフォン */
+
+@media (max-width: 600px) {
+  .editor-layout {
+    grid-template-columns:
+      minmax(0, 1fr);
+    grid-template-rows:
+      minmax(0, 1fr);
+  }
+
+  .left-panel,
+  .right-panel {
+    width: 100%;
+    max-width: 100%;
+    max-height: 40dvh;
+    border: none;
+    border-bottom: 1px solid var(--workspace-border);
+  }
+
+  .panel-section {
+    padding: 10px;
+  }
+
+  .part-controls button {
+    flex: 1 1 28%;
+  }
+
+  .canvas-area {
+    min-height: 260px;
+  }
+
+  .timeline-panel {
+    max-width: 100%;
+  }
+}
