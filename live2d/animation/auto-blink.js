@@ -7,6 +7,10 @@ import {
   applyParameterBindings
 } from "../parameters/parameter-binding.js";
 
+import {
+  updateParameterUI
+} from "../parameters/parameter-ui.js";
+
 export function initializeAutoBlink(state) {
   const container = document.getElementById("parameterList");
   if (!container) return false;
@@ -19,8 +23,8 @@ export function initializeAutoBlink(state) {
 
   const toggleLabel = document.createElement("label");
   const toggle = document.createElement("input");
-  toggle.type = "checkbox";
 
+  toggle.type = "checkbox";
   toggleLabel.append(toggle, " 自動まばたきを有効にする");
 
   const intervalLabel = document.createElement("label");
@@ -81,6 +85,9 @@ export function initializeAutoBlink(state) {
     applyParameterBindings(state, leftEye.id);
     applyParameterBindings(state, rightEye.id);
 
+    updateParameterUI(state, leftEye.id);
+    updateParameterUI(state, rightEye.id);
+
     state.requestRender?.();
   }
 
@@ -106,6 +113,7 @@ export function initializeAutoBlink(state) {
       if (elapsed < duration) {
         const progress = elapsed / duration;
         const value = 1 - Math.sin(progress * Math.PI);
+
         setEyes(Math.max(0, value));
       } else {
         setEyes(1);
@@ -121,14 +129,17 @@ export function initializeAutoBlink(state) {
     enabled = toggle.checked;
 
     if (enabled) {
+      setEyes(1);
       blinking = false;
       scheduleBlink(performance.now());
+
       status.textContent = "自動まばたき中";
       animationFrame = requestAnimationFrame(update);
     } else {
       cancelAnimationFrame(animationFrame);
       animationFrame = null;
       blinking = false;
+
       setEyes(1);
       status.textContent = "停止中";
     }
