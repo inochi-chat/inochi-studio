@@ -2,10 +2,11 @@
 const DEFAULT_PHYSICS = {
   enabled: true,
   strength: 1,
-  speed: 4,
+  speed: 1,
   damping: 0.85,
   angle: 0,
-  velocity: 0
+  velocity: 0,
+  phase: Math.random() * Math.PI * 2
 };
 
 export function initializePhysicsManager(state) {
@@ -13,26 +14,91 @@ export function initializePhysicsManager(state) {
     throw new Error("Editor state が見つかりません");
   }
 
-  state.physicsManager = createPhysicsManager(state);
+  const manager = createPhysicsManager(state);
 
-  return state.physicsManager;
+  state.physicsManager = manager;
+
+  let lastTime = null;
+  let animationFrameId = null;
+
+  function animate(timestamp) {
+    if (!manager.enabled) {
+      animationFrameId = null;
+      lastTime = null;
+      return;
+    }
+
+    if (lastTime === null) {
+      lastTime = timestamp;
+    }
+
+    const deltaTime = Math.min(
+      (timestamp - lastTime) / 1000,
+      0.05
+    );
+
+    lastTime = timestamp;
+
+    manager.update(deltaTime);
+
+    animationFrameId = requestAnimationFrame(animate);
+  }
+
+  function start() {
+    if (animationFrameId !== null) return;
+
+    lastTime = null;
+    animationFrameId = requestAnimationFrame(animate);
+  }
+
+  function stop() {
+    if (animationFrameId !== null) {
+      cancelAnimationFrame(animationFrameId);
+      animationFrameId = null;
+    }
+
+    lastTime = null;
+  }
+
+  const originalEnable = manager.enable;
+  const originalDisable = manager.disable;
+
+  manager.enable = () => {
+    originalEnable();
+    start();
+  };
+
+  manager.disable = () => {
+    originalDisable();
+    stop();
+  };
+
+  manager.dispose = stop;
+
+  start();
+
+  return manager;
 }
 
 export function createPhysicsManager(state) {
   let enabled = true;
-  let motionX = 0;
-  let motionY = 0;
+  let elapsedTime = 0;
 
   function getPhysics(part) {
     if (!part.physics) {
-      part.physics = { ...DEFAULT_PHYSICS };
+      part.physics = {
+        ...DEFAULT_PHYSICS,
+        phase: Math.random() * Math.PI * 2
+      };
     }
 
     return part.physics;
   }
 
   function setPartPhysics(partId, settings = {}) {
-    const part = state.parts.find(item => item.id === partId);
+    const part = state.parts.find(
+      item => item.id === partId
+    );
 
     if (!part) return false;
 
@@ -47,7 +113,7 @@ export function createPhysicsManager(state) {
 
     physics.speed = Math.max(
       0.1,
-      Number(physics.speed) || 4
+      Number(physics.speed) || 1
     );
 
     physics.damping = Math.min(
@@ -58,11 +124,6 @@ export function createPhysicsManager(state) {
     return true;
   }
 
-  function setMotion(x = 0, y = 0) {
-    motionX = Math.max(-1, Math.min(1, x));
-    motionY = Math.max(-1, Math.min(1, y));
-  }
-
   function update(deltaTime = 1 / 60) {
     if (!enabled) return;
 
@@ -70,6 +131,8 @@ export function createPhysicsManager(state) {
       Math.max(deltaTime, 0),
       0.05
     );
+
+    elapsedTime += dt;
 
     for (const part of state.parts || []) {
       if (!part.physics) continue;
@@ -81,14 +144,27 @@ export function createPhysicsManager(state) {
         continue;
       }
 
+      const wave = Math.sin(
+        elapsedTime * physics.speed +
+        physics.phase
+      );
+
+      const secondaryWave = Math.sin(
+        elapsedTime * physics.speed * 0.5 +
+        physics.phase
+      );
+
       const target =
-        (-motionX * 15 + motionY * 5) *
-        physics.strength;
+        wave * 5 +
+        secondaryWave * 2;
+
+      const targetAngle =
+        target * physics.strength;
 
       const stiffness = physics.speed * physics.speed;
 
       const acceleration =
-        (target - physics.angle) * stiffness;
+        (targetAngle - physics.angle) * stiffness;
 
       physics.velocity += acceleration * dt;
 
@@ -115,6 +191,8 @@ export function createPhysicsManager(state) {
   }
 
   function reset() {
+    elapsedTime = 0;
+
     for (const part of state.parts || []) {
       if (!part.physics) continue;
 
@@ -122,9 +200,6 @@ export function createPhysicsManager(state) {
       part.physics.velocity = 0;
       part.physicsRotation = 0;
     }
-
-    motionX = 0;
-    motionY = 0;
 
     state.requestRender?.();
   }
@@ -138,7 +213,6 @@ export function createPhysicsManager(state) {
   return {
     setPartPhysics,
     setEnabled,
-    setMotion,
     update,
     enable,
     disable,
