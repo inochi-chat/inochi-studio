@@ -2,6 +2,8 @@
 import { createEditorState } from "./core/editor-state.js";
 import { initializeEditor } from "./core/editor-init.js";
 import { renderCanvas } from "./canvas/canvas-renderer.js";
+import { initializePhysicsManager } from "./physics/physics-manager.js";
+
 
 import {
   initializeDeformerManager
@@ -1231,6 +1233,7 @@ function startEditor() {
     state.requestTimelineRender?.();
   };
 
+  initializePhysicsManager(state);
   renderCanvas(state);
 
   initializeParameterControls();
