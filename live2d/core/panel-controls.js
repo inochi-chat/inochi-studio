@@ -51,6 +51,11 @@ export function initializeTimelineToggle() {
 
   if (!timeline || !layout || !button) return;
 
+  if (window.innerWidth <= 600) {
+    timeline.classList.add("collapsed");
+    button.textContent = "▼ 開く";
+  }
+
   button.addEventListener("click", () => {
     const isCollapsed = timeline.classList.toggle("collapsed");
 
