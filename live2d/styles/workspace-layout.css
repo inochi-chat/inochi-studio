@@ -1,7 +1,8 @@
 
 /* =====================================
    INOCHI STUDIO
-   WORKSPACE LAYOUT SYSTEM
+   WORKSPACE LAYOUT 2.0
+   PC / TABLET / iPHONE
 ===================================== */
 
 :root {
@@ -12,24 +13,45 @@
   --workspace-accent: #8065c5;
   --workspace-text: #ededf5;
   --workspace-muted: #9999ad;
-  --workspace-radius: 10px;
 }
 
 /* 全体 */
 
-.live2d-editor {
+* {
+  box-sizing: border-box;
+}
+
+html,
+body.live2d-editor {
   width: 100%;
+  height: 100%;
+  min-height: 100%;
+  margin: 0;
+}
+
+body.live2d-editor {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
   min-height: 100dvh;
   overflow: hidden;
   background: var(--workspace-bg);
   color: var(--workspace-text);
 }
 
-.live2d-editor * {
+/* ヘッダー */
+
+.editor-header {
+  flex: 0 0 58px;
   min-width: 0;
 }
 
-/* メインレイアウト */
+.editor-menu {
+  flex: 0 0 40px;
+  min-width: 0;
+}
+
+/* メイン画面 */
 
 .editor-layout {
   display: grid;
@@ -37,10 +59,14 @@
     minmax(190px, 240px)
     minmax(0, 1fr)
     minmax(220px, 280px);
-  gap: 0;
+
+  flex: 1 1 auto;
   width: 100%;
   min-width: 0;
+  min-height: 260px;
+  height: auto;
   overflow: hidden;
+  gap: 0;
 }
 
 /* 左右パネル */
@@ -49,9 +75,13 @@
 .right-panel {
   min-width: 0;
   min-height: 0;
+  max-width: 100%;
   overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--workspace-panel);
+  scrollbar-width: thin;
+  scrollbar-color: #45465a transparent;
 }
 
 .left-panel {
@@ -62,15 +92,16 @@
   border-left: 1px solid var(--workspace-border);
 }
 
-/* パネル内の区切り */
+/* パネル内 */
 
 .panel-section {
+  min-width: 0;
   padding: 12px;
   border-bottom: 1px solid var(--workspace-border);
 }
 
-.panel-heading,
-.panel-title {
+.panel-title,
+.panel-heading {
   color: var(--workspace-text);
   font-size: 13px;
   font-weight: bold;
@@ -89,26 +120,25 @@
 .part-group-section {
   width: 100%;
   min-width: 0;
-  border: 1px solid var(--workspace-border);
-  border-radius: var(--workspace-radius);
   overflow: hidden;
+  border: 1px solid var(--workspace-border);
+  border-radius: 9px;
 }
 
 .part-list-item {
   width: 100%;
   min-width: 0;
   padding: 9px;
-  border-bottom: 1px solid var(--workspace-border);
   background: var(--workspace-panel-inner);
+  border-bottom: 1px solid var(--workspace-border);
 }
 
-.part-list-item select,
+.parts-list input,
 .parts-list select,
-.parts-list input {
+.part-list-item select {
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  box-sizing: border-box;
 }
 
 /* 操作ボタン */
@@ -116,41 +146,93 @@
 .part-controls {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 6px;
   width: 100%;
   margin-top: 8px;
 }
 
 .part-controls button,
 .part-group-section button {
-  min-height: 34px;
+  min-height: 36px;
   max-width: 100%;
-  padding: 6px 9px;
-  border-radius: 6px;
+  border-radius: 7px;
 }
 
 /* キャンバス */
 
 .canvas-area {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
 }
 
 .canvas-wrapper {
+  flex: 1 1 0;
   min-width: 0;
   min-height: 0;
+  width: 100%;
 }
 
-/* 折りたたみアニメーション */
+/* タイムライン */
+
+.timeline-panel {
+  flex: 0 0 190px;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* パネル切り替え */
 
 .left-panel,
 .right-panel,
+.canvas-area,
 .timeline-panel {
   transition:
     width 0.2s ease,
-    height 0.2s ease,
     opacity 0.2s ease;
+}
+
+/* ツールを隠す */
+
+body.hide-tools .left-panel {
+  display: none !important;
+}
+
+body.hide-tools .editor-layout {
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 280px);
+}
+
+/* 設定を隠す */
+
+body.hide-properties .right-panel,
+body.hide-properties .panel-resize-handle {
+  display: none !important;
+}
+
+/* 集中表示 */
+
+body.workspace-focus .left-panel,
+body.workspace-focus .right-panel,
+body.workspace-focus .panel-resize-handle,
+body.workspace-focus .timeline-panel {
+  display: none !important;
+}
+
+body.workspace-focus .editor-layout {
+  display: block !important;
+  flex: 1 1 auto;
+  width: 100%;
+  height: auto !important;
+}
+
+body.workspace-focus .canvas-area {
+  width: 100%;
+  height: 100%;
 }
 
 /* タブレット */
@@ -162,30 +244,88 @@
       minmax(0, 1fr);
   }
 
-  .right-panel {
-    grid-column: 1 / -1;
-    border-left: none;
-    border-top: 1px solid var(--workspace-border);
+  .right-panel,
+  .panel-resize-handle {
+    display: none;
+  }
+
+  body.hide-tools .editor-layout {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 /* スマートフォン */
 
 @media (max-width: 600px) {
-  .editor-layout {
-    grid-template-columns:
-      minmax(0, 1fr);
-    grid-template-rows:
-      minmax(0, 1fr);
+  .editor-header {
+    flex-basis: 52px;
+    height: 52px;
   }
 
-  .left-panel,
-  .right-panel {
+  .editor-menu {
+    flex-basis: 38px;
+    height: 38px;
+  }
+
+  .editor-layout {
+    display: grid;
+    grid-template-columns:
+      minmax(125px, 36%)
+      minmax(0, 1fr);
+    grid-template-rows:
+      minmax(0, 1fr)
+      12px
+      minmax(105px, 0.38fr);
+
+    flex: 1 1 auto;
+    min-height: 220px;
+    height: auto;
+    overflow: hidden;
+  }
+
+  .left-panel {
+    display: block;
+    grid-column: 1;
+    grid-row: 1;
     width: 100%;
-    max-width: 100%;
-    max-height: 40dvh;
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .canvas-area {
+    display: flex;
+    grid-column: 2;
+    grid-row: 1;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .panel-resize-handle {
+    display: flex;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+    height: 12px;
+    min-height: 12px;
+  }
+
+  .right-panel {
+    display: block;
+    grid-column: 1 / -1;
+    grid-row: 3;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+    overflow-x: hidden;
+    overflow-y: auto;
     border: none;
-    border-bottom: 1px solid var(--workspace-border);
+    border-top: 1px solid var(--workspace-border);
   }
 
   .panel-section {
@@ -194,13 +334,88 @@
 
   .part-controls button {
     flex: 1 1 28%;
+    min-height: 40px;
   }
 
-  .canvas-area {
-    min-height: 260px;
+  .left-panel button,
+  .right-panel button,
+  .left-panel select,
+  .right-panel select,
+  .left-panel input,
+  .right-panel input {
+    max-width: 100%;
   }
 
   .timeline-panel {
-    max-width: 100%;
+    display: block;
+    flex: 0 0 120px;
+    height: 120px;
+    min-height: 0;
+  }
+
+  body.hide-tools .editor-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body.hide-tools .canvas-area {
+    grid-column: 1 / -1;
+  }
+
+  body.hide-properties .editor-layout {
+    grid-template-rows: minmax(0, 1fr) 12px;
+  }
+
+  body.hide-properties .panel-resize-handle {
+    display: none !important;
+  }
+}
+
+/* 小さいiPhone */
+
+@media (max-width: 380px) {
+  .editor-layout {
+    grid-template-columns:
+      minmax(110px, 34%)
+      minmax(0, 1fr);
+  }
+
+  .panel-section {
+    padding: 8px;
+  }
+
+  .part-controls {
+    gap: 4px;
+  }
+
+  .part-controls button {
+    padding: 5px;
+    font-size: 11px;
+  }
+}
+
+/* タップ操作 */
+
+button,
+select,
+input {
+  touch-action: manipulation;
+}
+
+@media (max-width: 600px) {
+  button {
+    min-height: 38px;
+  }
+
+  input[type="range"] {
+    min-height: 36px;
+    touch-action: pan-y;
+  }
+}
+
+/* セーフエリア */
+
+@supports (padding: env(safe-area-inset-bottom)) {
+  .timeline-panel {
+    padding-bottom: env(safe-area-inset-bottom);
   }
 }
