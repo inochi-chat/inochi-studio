@@ -15,31 +15,23 @@ import {
   getParentPart
 } from "./part-manager.js";
 
+import {
+  createPartGroup,
+  renamePartGroup,
+  deletePartGroup,
+  movePartToGroup,
+  togglePartGroup,
+  setPartGroupVisibility
+} from "./part-groups.js";
+
 import { recordHistory } from "../core/history-manager.js";
 
 const PART_CATEGORIES = [
-  "未分類",
-  "顔",
-  "前髪",
-  "後ろ髪",
-  "横髪",
-  "眉",
-  "白目",
-  "虹彩",
-  "瞳孔",
-  "まつ毛",
-  "鼻",
-  "口",
-  "耳",
-  "首",
-  "体",
-  "上半身の服",
-  "下半身の服",
-  "手袋",
-  "靴",
-  "帽子",
-  "しっぽ",
-  "その他"
+  "未分類", "顔", "前髪", "後ろ髪", "横髪",
+  "眉", "白目", "虹彩", "瞳孔", "まつ毛",
+  "鼻", "口", "耳", "首", "体",
+  "上半身の服", "下半身の服", "手袋",
+  "靴", "帽子", "しっぽ", "その他"
 ];
 
 export function initializePartList(state) {
@@ -47,6 +39,10 @@ export function initializePartList(state) {
 
   if (!state.partListElement) {
     throw new Error("Parts list element was not found.");
+  }
+
+  if (!Array.isArray(state.partGroups)) {
+    state.partGroups = [];
   }
 
   const addButton = document.getElementById("addPartButton");
@@ -61,6 +57,7 @@ export function initializePartList(state) {
 
       if (part) {
         part.category = "未分類";
+        part.groupId = null;
         renderPartList(state);
         state.requestRender?.();
       }
@@ -68,7 +65,6 @@ export function initializePartList(state) {
   }
 
   renderPartList(state);
-
   state.refreshPartList = () => renderPartList(state);
 
   console.log("Part List: Ready");
@@ -76,8 +72,11 @@ export function initializePartList(state) {
 
 export function renderPartList(state) {
   const container = state.partListElement;
-
   if (!container) return;
+
+  if (!Array.isArray(state.partGroups)) {
+    state.partGroups = [];
+  }
 
   if (!state.partCategoryFilter) {
     state.partCategoryFilter = "すべて";
@@ -85,19 +84,10 @@ export function renderPartList(state) {
 
   container.innerHTML = "";
 
+  // カテゴリフィルター
   const filterSelect = document.createElement("select");
   filterSelect.className = "part-category-filter";
-
-  Object.assign(filterSelect.style, {
-    display: "block",
-    width: "100%",
-    padding: "10px",
-    margin: "8px 0",
-    background: "#34364b",
-    color: "white",
-    border: "1px solid #777",
-    borderRadius: "6px"
-  });
+  styleSelect(filterSelect);
 
   ["すべて", ...PART_CATEGORIES].forEach(category => {
     const option = document.createElement("option");
@@ -115,12 +105,54 @@ export function renderPartList(state) {
 
   container.appendChild(filterSelect);
 
-  if (state.parts.length === 0) {
-    container.innerHTML += `
-      <div class="empty-message">
-        まだパーツがありません
-      </div>
-    `;
+  // グループ作成
+  const groupCreateArea = document.createElement("div");
+  groupCreateArea.style.display = "flex";
+  groupCreateArea.style.gap = "6px";
+  groupCreateArea.style.margin = "8px 0";
+
+  const groupNameInput = document.createElement("input");
+  groupNameInput.type = "text";
+  groupNameInput.placeholder = "新しいグループ名";
+  groupNameInput.style.minWidth = "0";
+  groupNameInput.style.flex = "1";
+
+  const createGroupButton = createButton(
+    "＋ グループ",
+    "wide-button"
+  );
+
+  createGroupButton.addEventListener("click", () => {
+    const name = groupNameInput.value.trim();
+
+    if (!name) {
+      window.alert("グループ名を入力してください。");
+      return;
+    }
+
+    recordHistory(state);
+    const group = createPartGroup(state, name);
+
+    if (group) {
+      recordHistory(state);
+      renderPartList(state);
+    }
+  });
+
+  groupNameInput.addEventListener("keydown", event => {
+    if (event.key === "Enter") {
+      createGroupButton.click();
+    }
+  });
+
+  groupCreateArea.append(groupNameInput, createGroupButton);
+  container.appendChild(groupCreateArea);
+
+  if (!state.parts || state.parts.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "empty-message";
+    empty.textContent = "まだパーツがありません";
+    container.appendChild(empty);
     return;
   }
 
@@ -131,235 +163,411 @@ export function renderPartList(state) {
     );
   });
 
-  filteredParts.forEach(part => {
-    const item = document.createElement("div");
-    item.className = "part-list-item";
+  // グループごとに表示
+  for (const group of state.partGroups) {
+    const groupParts = filteredParts.filter(
+      part => part.groupId === group.id
+    );
 
-    if (part.id === state.selectedPartId) {
-      item.classList.add("active");
-    }
+    const section = document.createElement("section");
+    section.className = "part-group-section";
+    section.style.marginBottom = "10px";
+    section.style.border = "1px solid #555";
+    section.style.borderRadius = "6px";
+    section.style.overflow = "hidden";
 
-    const name = document.createElement("span");
-    name.className = "part-name";
-    name.textContent = part.name;
+    const header = document.createElement("div");
+    header.style.display = "flex";
+    header.style.alignItems = "center";
+    header.style.gap = "5px";
+    header.style.padding = "8px";
+    header.style.background = "#34364b";
 
-    const categorySelect = document.createElement("select");
-    categorySelect.className = "part-category-select";
-    categorySelect.setAttribute("aria-label", `${part.name}のカテゴリ`);
+    const collapseButton = createButton(
+      group.collapsed ? "▶" : "▼",
+      "group-collapse-button"
+    );
 
-    PART_CATEGORIES.forEach(category => {
-      const option = document.createElement("option");
-      option.value = category;
-      option.textContent = category;
-      categorySelect.appendChild(option);
-    });
+    collapseButton.title = "グループを開閉";
 
-    categorySelect.value = PART_CATEGORIES.includes(part.category)
-      ? part.category
-      : "未分類";
-
-    categorySelect.addEventListener("click", event => {
-      event.stopPropagation();
-    });
-
-    categorySelect.addEventListener("change", event => {
-      event.stopPropagation();
-
-      const nextCategory = categorySelect.value;
-      const previousCategory = part.category || "未分類";
-
-      if (nextCategory === previousCategory) return;
-
-      recordHistory(state);
-      part.category = nextCategory;
-      recordHistory(state);
-
+    collapseButton.addEventListener("click", () => {
+      togglePartGroup(state, group.id);
       renderPartList(state);
     });
 
-    const parentSelect = document.createElement("select");
-    parentSelect.className = "part-parent-select";
-    parentSelect.setAttribute("aria-label", `${part.name}の親パーツ`);
+    const groupTitle = document.createElement("strong");
+    groupTitle.textContent = `${group.name} (${groupParts.length})`;
+    groupTitle.style.flex = "1";
+    groupTitle.style.minWidth = "0";
 
-    const noParentOption = document.createElement("option");
-    noParentOption.value = "";
-    noParentOption.textContent = "親なし";
-    parentSelect.appendChild(noParentOption);
-
-    state.parts.forEach(candidate => {
-      if (candidate.id === part.id) return;
-
-      const option = document.createElement("option");
-      option.value = candidate.id;
-      option.textContent = candidate.name;
-      parentSelect.appendChild(option);
-    });
-
-    const currentParent = getParentPart(state, part.id);
-    parentSelect.value = currentParent ? currentParent.id : "";
-
-    parentSelect.addEventListener("click", event => {
-      event.stopPropagation();
-    });
-
-    parentSelect.addEventListener("change", event => {
-      event.stopPropagation();
-
-      const parentId = parentSelect.value || null;
-
-      if (!setPartParent(state, part.id, parentId)) {
-        window.alert("この親子関係は設定できません。");
-        renderPartList(state);
-        return;
-      }
-
-      renderPartList(state);
-    });
-
-    const controls = document.createElement("div");
-    controls.className = "part-controls";
-
-    const duplicateButton = createButton("複製", "duplicate-button");
     const visibilityButton = createButton(
-      part.visible ? "表示" : "非表示",
+      group.visible === false ? "非表示" : "表示",
       "visibility-button"
     );
-    const lockButton = createButton(
-      part.locked ? "🔒" : "🔓",
-      "lock-button"
-    );
-    const frontButton = createButton("最前", "order-button");
-    const forwardButton = createButton("↑", "order-button");
-    const backwardButton = createButton("↓", "order-button");
-    const backButton = createButton("最背", "order-button");
-    const renameButton = createButton("✎", "rename-button");
-    const deleteButton = createButton("×", "delete-button");
 
-    const index = state.parts.indexOf(part);
-
-    frontButton.disabled = index === state.parts.length - 1;
-    forwardButton.disabled = index === state.parts.length - 1;
-    backwardButton.disabled = index === 0;
-    backButton.disabled = index === 0;
-
-    frontButton.title = "最前面へ";
-    forwardButton.title = "1つ前へ";
-    backwardButton.title = "1つ後ろへ";
-    backButton.title = "最背面へ";
-    duplicateButton.title = "このパーツを複製";
-
-    const changeOrder = (event, action) => {
-      event.stopPropagation();
-      action(state, part.id);
-      renderPartList(state);
-      state.requestRender?.();
-    };
-
-    frontButton.addEventListener("click", event => {
-      changeOrder(event, bringPartToFront);
-    });
-
-    forwardButton.addEventListener("click", event => {
-      changeOrder(event, movePartForward);
-    });
-
-    backwardButton.addEventListener("click", event => {
-      changeOrder(event, movePartBackward);
-    });
-
-    backButton.addEventListener("click", event => {
-      changeOrder(event, sendPartToBack);
-    });
-
-    duplicateButton.addEventListener("click", event => {
-      event.stopPropagation();
-
-      const duplicate = duplicatePart(state, part.id);
-
-      if (duplicate) {
-        renderPartList(state);
-        state.requestRender?.();
-      }
-    });
-
-    item.addEventListener("click", () => {
-      selectPart(state, part.id);
-      renderPartList(state);
-
-      if (typeof state.onPartSelected === "function") {
-        state.onPartSelected(part);
-      }
-    });
-
-    visibilityButton.addEventListener("click", event => {
-      event.stopPropagation();
-
-      setPartVisibility(state, part.id, !part.visible);
+    visibilityButton.addEventListener("click", () => {
+      recordHistory(state);
+      setPartGroupVisibility(
+        state,
+        group.id,
+        group.visible === false
+      );
+      recordHistory(state);
       renderPartList(state);
       state.requestRender?.();
     });
 
-    lockButton.addEventListener("click", event => {
-      event.stopPropagation();
+    const renameGroupButton = createButton("✎", "rename-button");
 
-      setPartLocked(state, part.id, !part.locked);
-      renderPartList(state);
-    });
+    renameGroupButton.title = "グループ名を変更";
 
-    renameButton.addEventListener("click", event => {
-      event.stopPropagation();
-
+    renameGroupButton.addEventListener("click", () => {
       const newName = window.prompt(
-        "パーツ名を入力してください",
-        part.name
+        "グループ名を入力してください",
+        group.name
       );
 
-      if (newName !== null && renamePart(state, part.id, newName)) {
+      if (newName === null) return;
+
+      recordHistory(state);
+
+      if (renamePartGroup(state, group.id, newName)) {
+        recordHistory(state);
         renderPartList(state);
       }
     });
 
-    deleteButton.addEventListener("click", event => {
-      event.stopPropagation();
+    const deleteGroupButton = createButton("×", "delete-button");
 
-      if (!window.confirm(`「${part.name}」を削除しますか？`)) {
+    deleteGroupButton.title = "グループを削除";
+
+    deleteGroupButton.addEventListener("click", () => {
+      if (!window.confirm(
+        `「${group.name}」を削除しますか？\n中のパーツは未分類になります。`
+      )) {
         return;
       }
 
-      removePart(state, part.id);
+      recordHistory(state);
+      deletePartGroup(state, group.id);
+      recordHistory(state);
       renderPartList(state);
       state.requestRender?.();
     });
 
-    controls.append(
-      duplicateButton,
-      frontButton,
-      forwardButton,
-      backwardButton,
-      backButton,
+    header.append(
+      collapseButton,
+      groupTitle,
       visibilityButton,
-      lockButton,
-      renameButton,
-      deleteButton
+      renameGroupButton,
+      deleteGroupButton
     );
 
-    item.append(
-      name,
-      categorySelect,
-      parentSelect,
-      controls
-    );
+    section.appendChild(header);
 
-    container.appendChild(item);
+    if (!group.collapsed) {
+      for (const part of groupParts) {
+        section.appendChild(createPartItem(state, part));
+      }
+    }
+
+    container.appendChild(section);
+  }
+
+  // 未分類パーツ
+  const ungroupedParts = filteredParts.filter(
+    part => !state.partGroups.some(
+      group => group.id === part.groupId
+    )
+  );
+
+  const ungroupedSection = document.createElement("section");
+  ungroupedSection.style.marginBottom = "10px";
+
+  const ungroupedTitle = document.createElement("strong");
+  ungroupedTitle.textContent =
+    `未分類 (${ungroupedParts.length})`;
+
+  ungroupedTitle.style.display = "block";
+  ungroupedTitle.style.padding = "8px";
+  ungroupedSection.appendChild(ungroupedTitle);
+
+  for (const part of ungroupedParts) {
+    ungroupedSection.appendChild(createPartItem(state, part));
+  }
+
+  container.appendChild(ungroupedSection);
+}
+
+function createPartItem(state, part) {
+  const item = document.createElement("div");
+  item.className = "part-list-item";
+
+  if (part.id === state.selectedPartId) {
+    item.classList.add("active");
+  }
+
+  const name = document.createElement("span");
+  name.className = "part-name";
+  name.textContent = part.name;
+
+  // カテゴリ
+  const categorySelect = document.createElement("select");
+  categorySelect.className = "part-category-select";
+  categorySelect.setAttribute("aria-label", `${part.name}のカテゴリ`);
+  styleSelect(categorySelect);
+
+  PART_CATEGORIES.forEach(category => {
+    const option = document.createElement("option");
+    option.value = category;
+    option.textContent = category;
+    categorySelect.appendChild(option);
   });
+
+  categorySelect.value = PART_CATEGORIES.includes(part.category)
+    ? part.category
+    : "未分類";
+
+  categorySelect.addEventListener("click", event => {
+    event.stopPropagation();
+  });
+
+  categorySelect.addEventListener("change", event => {
+    event.stopPropagation();
+
+    recordHistory(state);
+    part.category = categorySelect.value;
+    recordHistory(state);
+
+    renderPartList(state);
+  });
+
+  // グループ選択
+  const groupSelect = document.createElement("select");
+  groupSelect.className = "part-group-select";
+  groupSelect.setAttribute("aria-label", `${part.name}のグループ`);
+  styleSelect(groupSelect);
+
+  const noGroup = document.createElement("option");
+  noGroup.value = "";
+  noGroup.textContent = "グループなし";
+  groupSelect.appendChild(noGroup);
+
+  for (const group of state.partGroups || []) {
+    const option = document.createElement("option");
+    option.value = group.id;
+    option.textContent = group.name;
+    groupSelect.appendChild(option);
+  }
+
+  groupSelect.value = part.groupId || "";
+
+  groupSelect.addEventListener("click", event => {
+    event.stopPropagation();
+  });
+
+  groupSelect.addEventListener("change", event => {
+    event.stopPropagation();
+
+    recordHistory(state);
+
+    const groupId = groupSelect.value || null;
+    movePartToGroup(state, part.id, groupId);
+
+    recordHistory(state);
+    renderPartList(state);
+  });
+
+  // 親パーツ
+  const parentSelect = document.createElement("select");
+  parentSelect.className = "part-parent-select";
+  parentSelect.setAttribute("aria-label", `${part.name}の親パーツ`);
+  styleSelect(parentSelect);
+
+  const noParent = document.createElement("option");
+  noParent.value = "";
+  noParent.textContent = "親なし";
+  parentSelect.appendChild(noParent);
+
+  state.parts.forEach(candidate => {
+    if (candidate.id === part.id) return;
+
+    const option = document.createElement("option");
+    option.value = candidate.id;
+    option.textContent = candidate.name;
+    parentSelect.appendChild(option);
+  });
+
+  const currentParent = getParentPart(state, part.id);
+  parentSelect.value = currentParent ? currentParent.id : "";
+
+  parentSelect.addEventListener("click", event => {
+    event.stopPropagation();
+  });
+
+  parentSelect.addEventListener("change", event => {
+    event.stopPropagation();
+
+    const parentId = parentSelect.value || null;
+
+    if (!setPartParent(state, part.id, parentId)) {
+      window.alert("この親子関係は設定できません。");
+      renderPartList(state);
+      return;
+    }
+
+    renderPartList(state);
+  });
+
+  // 操作ボタン
+  const controls = document.createElement("div");
+  controls.className = "part-controls";
+
+  const duplicateButton = createButton("複製", "duplicate-button");
+  const visibilityButton = createButton(
+    part.visible ? "表示" : "非表示",
+    "visibility-button"
+  );
+  const lockButton = createButton(
+    part.locked ? "🔒" : "🔓",
+    "lock-button"
+  );
+  const frontButton = createButton("最前", "order-button");
+  const forwardButton = createButton("↑", "order-button");
+  const backwardButton = createButton("↓", "order-button");
+  const backButton = createButton("最背", "order-button");
+  const renameButton = createButton("✎", "rename-button");
+  const deleteButton = createButton("×", "delete-button");
+
+  const index = state.parts.indexOf(part);
+
+  frontButton.disabled = index === state.parts.length - 1;
+  forwardButton.disabled = index === state.parts.length - 1;
+  backwardButton.disabled = index === 0;
+  backButton.disabled = index === 0;
+
+  const changeOrder = (event, action) => {
+    event.stopPropagation();
+    action(state, part.id);
+    renderPartList(state);
+    state.requestRender?.();
+  };
+
+  frontButton.addEventListener("click", event => {
+    changeOrder(event, bringPartToFront);
+  });
+
+  forwardButton.addEventListener("click", event => {
+    changeOrder(event, movePartForward);
+  });
+
+  backwardButton.addEventListener("click", event => {
+    changeOrder(event, movePartBackward);
+  });
+
+  backButton.addEventListener("click", event => {
+    changeOrder(event, sendPartToBack);
+  });
+
+  duplicateButton.addEventListener("click", event => {
+    event.stopPropagation();
+
+    const duplicate = duplicatePart(state, part.id);
+
+    if (duplicate) {
+      renderPartList(state);
+      state.requestRender?.();
+    }
+  });
+
+  visibilityButton.addEventListener("click", event => {
+    event.stopPropagation();
+
+    setPartVisibility(state, part.id, !part.visible);
+    renderPartList(state);
+    state.requestRender?.();
+  });
+
+  lockButton.addEventListener("click", event => {
+    event.stopPropagation();
+
+    setPartLocked(state, part.id, !part.locked);
+    renderPartList(state);
+  });
+
+  renameButton.addEventListener("click", event => {
+    event.stopPropagation();
+
+    const newName = window.prompt(
+      "パーツ名を入力してください",
+      part.name
+    );
+
+    if (newName !== null && renamePart(state, part.id, newName)) {
+      renderPartList(state);
+    }
+  });
+
+  deleteButton.addEventListener("click", event => {
+    event.stopPropagation();
+
+    if (!window.confirm(`「${part.name}」を削除しますか？`)) {
+      return;
+    }
+
+    removePart(state, part.id);
+    renderPartList(state);
+    state.requestRender?.();
+  });
+
+  controls.append(
+    duplicateButton,
+    frontButton,
+    forwardButton,
+    backwardButton,
+    backButton,
+    visibilityButton,
+    lockButton,
+    renameButton,
+    deleteButton
+  );
+
+  item.addEventListener("click", () => {
+    selectPart(state, part.id);
+    renderPartList(state);
+
+    if (typeof state.onPartSelected === "function") {
+      state.onPartSelected(part);
+    }
+  });
+
+  item.append(
+    name,
+    categorySelect,
+    groupSelect,
+    parentSelect,
+    controls
+  );
+
+  return item;
 }
 
 function createButton(label, className) {
   const button = document.createElement("button");
-
   button.type = "button";
   button.textContent = label;
   button.className = className;
-
   return button;
+}
+
+function styleSelect(select) {
+  Object.assign(select.style, {
+    width: "100%",
+    padding: "8px",
+    margin: "4px 0",
+    background: "#34364b",
+    color: "white",
+    border: "1px solid #777",
+    borderRadius: "6px"
+  });
 }
