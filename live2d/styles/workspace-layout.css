@@ -419,3 +419,93 @@ input {
     padding-bottom: env(safe-area-inset-bottom);
   }
 }
+
+
+/* =====================================
+   WORKSPACE LAYOUT 3.0
+   iPhone / PC レイアウト調整
+===================================== */
+
+/* 画面全体の高さを安定させる */
+html,
+body.live2d-editor {
+  height: 100%;
+  min-height: 0;
+}
+
+body.live2d-editor {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* メイン画面の余白を防ぐ */
+.editor-layout {
+  flex: 1 1 0;
+  min-height: 0;
+  height: 0;
+}
+
+/* パネルの背景を統一 */
+.left-panel,
+.right-panel {
+  background: var(--workspace-panel);
+  min-height: 0;
+}
+
+/* iPhone */
+@media (max-width: 600px) {
+  .editor-layout {
+    grid-template-columns: 175px minmax(0, 1fr) !important;
+    grid-template-rows: minmax(0, 1fr) 12px minmax(0, 0.38fr) !important;
+    min-height: 0;
+    height: 0;
+  }
+
+  .left-panel {
+    grid-column: 1;
+    grid-row: 1;
+    height: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    background: var(--workspace-panel);
+  }
+
+  .canvas-area {
+    grid-column: 2;
+    grid-row: 1;
+    min-height: 0;
+    height: 100%;
+  }
+
+  .panel-resize-handle {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .right-panel {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .timeline-panel {
+    display: none !important;
+  }
+
+  body.hide-tools .editor-layout {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  body.hide-tools .canvas-area {
+    grid-column: 1 / -1;
+  }
+}
+
+/* 小さいiPhone */
+@media (max-width: 380px) {
+  .editor-layout {
+    grid-template-columns: 150px minmax(0, 1fr) !important;
+  }
+}
