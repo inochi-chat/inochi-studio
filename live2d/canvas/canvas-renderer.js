@@ -94,7 +94,9 @@ function partPointToScreen(state, part, localX, localY) {
   dx *= part.scaleX ?? 1;
   dy *= part.scaleY ?? 1;
 
-  const angle = (part.rotation || 0) * Math.PI / 180;
+  const angle =
+    ((part.rotation || 0) + (part.physicsRotation || 0)) *
+    Math.PI / 180;
 
   const rotatedX =
     dx * Math.cos(angle) -
