@@ -1441,3 +1441,64 @@ body.workspace-focus .canvas-wrapper {
     font-size: 10px;
   }
 }
+
+
+/* =====================================
+   iPhone：パーツ一覧とグループの重なり防止
+===================================== */
+
+@media (max-width: 600px) {
+  /* 左パネルを少し広げる */
+  .editor-layout {
+    grid-template-columns: 190px minmax(0, 1fr) !important;
+  }
+
+  /* グループ作成欄を折り返す */
+  .parts-list > div {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .parts-list input {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  /* グループ見出しのボタンを折り返す */
+  .part-group-section > div:first-child {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .part-group-section strong {
+    overflow-wrap: anywhere;
+  }
+
+  .part-group-section button {
+    min-width: 34px;
+    min-height: 38px;
+    flex-shrink: 0;
+  }
+
+  /* パーツカードの横はみ出し防止 */
+  .part-list-item {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .part-list-item select {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+}
+
+/* 小さいiPhone */
+@media (max-width: 380px) {
+  .editor-layout {
+    grid-template-columns: 175px minmax(0, 1fr) !important;
+  }
+}
