@@ -14,9 +14,9 @@ const menuItems = {
     { label: "拡大", target: "zoomInButton" },
     { label: "縮小", target: "zoomOutButton" },
     { label: "全体表示", target: "fitCanvasButton" },
-    { label: "ツール欄の表示切替", action: "toggle-tools" },
-    { label: "設定欄の表示切替", action: "toggle-properties" },
-    { label: "集中表示の切替", action: "toggle-focus" }
+    { label: "ツール欄の表示切替", action: "hide-tools" },
+    { label: "設定欄の表示切替", action: "hide-properties" },
+    { label: "集中表示の切替", action: "workspace-focus" }
   ],
   model: [
     { label: "パーツを追加", target: "addPartButton" },
@@ -122,23 +122,15 @@ export function initializeEditorMenu() {
             )?.click();
           }
 
-          if (item.action === "toggle-tools") {
-            document.body.classList.toggle("hide-tools");
-          }
-
-          if (item.action === "toggle-properties") {
-            document.body.classList.toggle("hide-properties");
-          }
-
-          if (item.action === "toggle-focus") {
-            document.body.classList.toggle("workspace-focus");
+          if (item.action) {
+            document.body.classList.toggle(item.action);
+            window.dispatchEvent(new Event("resize"));
           }
 
           if (item.message) {
             alert(item.message);
           }
 
-          window.dispatchEvent(new Event("resize"));
           closeMenu();
         });
 
