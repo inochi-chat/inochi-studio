@@ -49,6 +49,10 @@ import {
 } from "./animation/auto-blink.js";
 
 import {
+  initializeSimpleBlinkSetup
+} from "./animation/simple-blink-setup.js";
+
+import {
   initializePlayback,
   playAnimation,
   stopAnimation
@@ -1231,6 +1235,7 @@ function startEditor() {
 
   initializeParameterControls();
   initializeAutoBlink(state);
+  initializeSimpleBlinkSetup(state);
   initializeAnimationControls();
   initializeKeyframeEditor(state);
   initializeTimelineUI();
