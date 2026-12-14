@@ -1,55 +1,127 @@
 
 export function initializePanelResizer() {
-  const layout = document.querySelector(".editor-layout");
-  const handle = document.getElementById("panelResizeHandle");
-  const canvasArea = document.querySelector(".canvas-area");
+  const leftPanel = document.querySelector(".left-panel");
+  const rightPanel = document.querySelector(".right-panel");
+  const timeline = document.querySelector(".timeline-panel");
 
-  if (!layout || !handle || !canvasArea) return;
+  if (!leftPanel || !rightPanel || !timeline) return;
 
-  let startY = 0;
-  let startHeight = 0;
+  // ドラッグ用のつまみを作成
+  function createHandle(className, parent) {
+    const handle = document.createElement("div");
+    handle.className = className;
+    handle.setAttribute("aria-label", "パネルサイズ変更");
+    parent.appendChild(handle);
+    return handle;
+  }
 
-  handle.addEventListener("pointerdown", event => {
+  const leftHandle = createHandle(
+    "panel-width-handle left-width-handle",
+    leftPanel
+  );
+
+  const rightHandle = createHandle(
+    "panel-width-handle right-width-handle",
+    rightPanel
+  );
+
+  const timelineHandle = createHandle(
+    "timeline-height-handle",
+    timeline
+  );
+
+  // 左パネルの幅
+  setupResize(leftHandle, event => {
+    const width = Math.max(
+      170,
+      Math.min(event.clientX, window.innerWidth * 0.8)
+    );
+
+    leftPanel.style.width = `${width}px`;
+  });
+
+  // 右パネルの幅
+  setupResize(rightHandle, event => {
+    const width = Math.max(
+      190,
+      Math.min(
+        window.innerWidth - event.clientX,
+        window.innerWidth * 0.85
+      )
+    );
+
+    rightPanel.style.width = `${width}px`;
+  });
+
+  // タイムラインの高さ
+  timelineHandle.addEventListener("pointerdown", event => {
     if (window.innerWidth > 600) return;
 
-    startY = event.clientY;
-    startHeight = canvasArea.getBoundingClientRect().height;
+    timeline.classList.remove("collapsed");
 
-    handle.setPointerCapture(event.pointerId);
+    const button = document.getElementById("timelineToggleButton");
+    if (button) button.textContent = "▲ 閉じる";
+
+    timelineHandle.setPointerCapture(event.pointerId);
     event.preventDefault();
   });
 
-  handle.addEventListener("pointermove", event => {
-    if (!handle.hasPointerCapture(event.pointerId)) return;
+  timelineHandle.addEventListener("pointermove", event => {
+    if (!timelineHandle.hasPointerCapture(event.pointerId)) return;
+    if (window.innerWidth > 600) return;
 
-    const delta = event.clientY - startY;
-    const availableHeight = layout.clientHeight - handle.offsetHeight;
-
-    const newHeight = Math.max(
-      160,
-      Math.min(startHeight + delta, availableHeight - 120)
+    const height = Math.max(
+      48,
+      Math.min(
+        window.innerHeight - event.clientY,
+        window.innerHeight * 0.55
+      )
     );
 
-    layout.style.gridTemplateRows =
-      `${newHeight}px ${handle.offsetHeight}px minmax(120px, 1fr)`;
+    timeline.style.flex = `0 0 ${height}px`;
+    timeline.style.height = `${height}px`;
   });
 
-  function release(event) {
-    if (handle.hasPointerCapture(event.pointerId)) {
-      handle.releasePointerCapture(event.pointerId);
+  function setupResize(handle, resizeCallback) {
+    handle.addEventListener("pointerdown", event => {
+      if (window.innerWidth > 600) return;
+
+      handle.setPointerCapture(event.pointerId);
+      event.preventDefault();
+    });
+
+    handle.addEventListener("pointermove", event => {
+      if (!handle.hasPointerCapture(event.pointerId)) return;
+
+      resizeCallback(event);
+      window.dispatchEvent(new Event("resize"));
+    });
+
+    function release(event) {
+      if (handle.hasPointerCapture(event.pointerId)) {
+        handle.releasePointerCapture(event.pointerId);
+      }
+    }
+
+    handle.addEventListener("pointerup", release);
+    handle.addEventListener("pointercancel", release);
+  }
+
+  function releaseTimeline(event) {
+    if (timelineHandle.hasPointerCapture(event.pointerId)) {
+      timelineHandle.releasePointerCapture(event.pointerId);
     }
   }
 
-  handle.addEventListener("pointerup", release);
-  handle.addEventListener("pointercancel", release);
+  timelineHandle.addEventListener("pointerup", releaseTimeline);
+  timelineHandle.addEventListener("pointercancel", releaseTimeline);
 }
 
 export function initializeTimelineToggle() {
   const timeline = document.querySelector(".timeline-panel");
-  const layout = document.querySelector(".editor-layout");
   const button = document.getElementById("timelineToggleButton");
 
-  if (!timeline || !layout || !button) return;
+  if (!timeline || !button) return;
 
   if (window.innerWidth <= 600) {
     timeline.classList.add("collapsed");
@@ -60,14 +132,12 @@ export function initializeTimelineToggle() {
     const isCollapsed = timeline.classList.toggle("collapsed");
 
     if (isCollapsed) {
-      const headerHeight = window.innerWidth <= 600 ? 52 : 58;
-
-      layout.style.height =
-        `calc(100dvh - ${headerHeight}px - 36px - 42px)`;
-
+      timeline.style.flex = "0 0 48px";
+      timeline.style.height = "48px";
       button.textContent = "▼ 開く";
     } else {
-      layout.style.height = "";
+      timeline.style.flex = "0 0 165px";
+      timeline.style.height = "165px";
       button.textContent = "▲ 閉じる";
     }
 
