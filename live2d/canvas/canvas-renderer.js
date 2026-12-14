@@ -8,7 +8,11 @@ export function renderCanvas(state) {
   const width = state.canvasWidth || canvas.clientWidth;
   const height = state.canvasHeight || canvas.clientHeight;
 
+  context.save();
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
   context.clearRect(0, 0, width, height);
+
   drawBackground(context, width, height);
 
   if (state.gridEnabled) {
@@ -21,6 +25,8 @@ export function renderCanvas(state) {
   drawDeformers(state, context);
   drawSelection(state, context);
   drawResizeHandles(state, context);
+
+  context.restore();
 }
 
 function drawBackground(context, width, height) {
@@ -432,8 +438,37 @@ function drawImageTriangle(context, image, source, destination) {
   context.restore();
 }
 
+// 塗りキャンバスをパーツごとに再利用
+function getPaintLayer(state, part, width, height) {
+  if (!state.paintLayerCache) {
+    state.paintLayerCache = new Map();
+  }
+
+  let layer = state.paintLayerCache.get(part.id);
+
+  if (!layer) {
+    layer = document.createElement("canvas");
+    state.paintLayerCache.set(part.id, layer);
+  }
+
+  const targetWidth = Math.max(1, Math.ceil(width));
+  const targetHeight = Math.max(1, Math.ceil(height));
+
+  if (
+    layer.width !== targetWidth ||
+    layer.height !== targetHeight
+  ) {
+    layer.width = targetWidth;
+    layer.height = targetHeight;
+  }
+
+  return layer;
+}
+
 // ペイントレイヤー
 function drawPaintStrokes(state, context) {
+  const activePartIds = new Set();
+
   for (const part of state.parts || []) {
     if (!part.visible || !part.image) continue;
 
@@ -443,18 +478,33 @@ function drawPaintStrokes(state, context) {
     const { width, height } = getPartSize(part);
     if (!width || !height) continue;
 
-    const layer = document.createElement("canvas");
-    layer.width = Math.max(1, Math.ceil(width));
-    layer.height = Math.max(1, Math.ceil(height));
+    activePartIds.add(part.id);
+
+    const layer = getPaintLayer(
+      state,
+      part,
+      width,
+      height
+    );
 
     const paintContext = layer.getContext("2d");
     if (!paintContext) continue;
+
+    paintContext.imageSmoothingEnabled = true;
+    paintContext.imageSmoothingQuality = "high";
+    paintContext.clearRect(
+      0,
+      0,
+      layer.width,
+      layer.height
+    );
 
     for (const stroke of strokes) {
       const points = stroke.points || [];
       if (!points.length) continue;
 
       paintContext.save();
+
       paintContext.globalAlpha = Math.max(
         0,
         Math.min(1, stroke.opacity ?? 1)
@@ -479,7 +529,7 @@ function drawPaintStrokes(state, context) {
           Math.PI * 2
         );
         paintContext.fill();
-            } else {
+      } else {
         paintContext.beginPath();
         paintContext.moveTo(
           points[0].x,
@@ -521,7 +571,7 @@ function drawPaintStrokes(state, context) {
       paintContext.restore();
     }
 
-    // パーツ画像の透明部分には塗りを表示しない
+    // 元画像の透明部分には塗りを表示しない
     paintContext.save();
     paintContext.globalCompositeOperation = "destination-in";
     paintContext.drawImage(
@@ -534,6 +584,7 @@ function drawPaintStrokes(state, context) {
     paintContext.restore();
 
     const scale = state.zoom || 1;
+
     const centerX =
       ((part.x || 0) + width / 2) * scale +
       (state.panX || 0);
@@ -543,6 +594,7 @@ function drawPaintStrokes(state, context) {
       (state.panY || 0);
 
     context.save();
+
     context.globalAlpha = Math.max(
       0,
       Math.min(1, part.opacity ?? 1)
@@ -561,6 +613,15 @@ function drawPaintStrokes(state, context) {
     );
 
     context.restore();
+  }
+
+  // 削除済みパーツのキャッシュを解放
+  if (state.paintLayerCache) {
+    for (const partId of state.paintLayerCache.keys()) {
+      if (!state.parts.some(part => part.id === partId)) {
+        state.paintLayerCache.delete(partId);
+      }
+    }
   }
 }
 
