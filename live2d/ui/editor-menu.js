@@ -123,8 +123,19 @@ export function initializeEditorMenu() {
           }
 
           if (item.action) {
-            document.body.classList.toggle(item.action);
-            window.dispatchEvent(new Event("resize"));
+            const actions = [
+              "hide-tools",
+              "hide-properties",
+              "workspace-focus"
+            ];
+
+            const index = actions.indexOf(item.action);
+
+            if (index !== -1) {
+             document
+               .querySelectorAll(".workspace-control-button")[index]
+               ?.click();
+            }
           }
 
           if (item.message) {
