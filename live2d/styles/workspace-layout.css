@@ -723,3 +723,90 @@ body.live2d-editor {
     padding-bottom: 2px;
   }
 }
+
+
+/* =====================================
+   PANEL RESIZE 1.0
+   iPhone ドラッグサイズ変更
+===================================== */
+
+@media (max-width: 600px) {
+
+  /* 左右パネルのつまみ */
+
+  .panel-width-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 18px;
+    z-index: 50;
+    touch-action: none;
+    cursor: ew-resize;
+    background: transparent;
+  }
+
+  .panel-width-handle::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 4px;
+    height: 54px;
+    transform: translate(-50%, -50%);
+    border-radius: 5px;
+    background: #a58be8;
+    opacity: 0.85;
+  }
+
+  .left-width-handle {
+    right: 0;
+  }
+
+  .right-width-handle {
+    left: 0;
+  }
+
+  .left-panel,
+  .right-panel {
+    box-sizing: border-box;
+    transition: none !important;
+  }
+
+  /* タイムラインの上端 */
+
+  .timeline-height-handle {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 18px;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+    cursor: ns-resize;
+    background: #252633;
+  }
+
+  .timeline-height-handle::after {
+    content: "";
+    width: 48px;
+    height: 4px;
+    border-radius: 5px;
+    background: #a58be8;
+  }
+
+  .timeline-panel {
+    position: relative;
+    min-height: 48px;
+  }
+
+  .timeline-panel .timeline-header {
+    padding-top: 8px;
+  }
+
+  .timeline-panel.collapsed .timeline-height-handle {
+    display: flex;
+  }
+}
