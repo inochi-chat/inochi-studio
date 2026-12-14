@@ -3,7 +3,7 @@ import { createEditorState } from "./core/editor-state.js";
 import { initializeEditor } from "./core/editor-init.js";
 import { renderCanvas } from "./canvas/canvas-renderer.js";
 import { initializePhysicsManager } from "./physics/physics-manager.js";
-
+import { initializePhysicsUI } from "./physics/physics-ui.js";
 
 import {
   initializeDeformerManager
@@ -1234,6 +1234,7 @@ function startEditor() {
   };
 
   initializePhysicsManager(state);
+  initializePhysicsUI(state);
   renderCanvas(state);
 
   initializeParameterControls();
