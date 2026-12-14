@@ -44,7 +44,6 @@ export function initializePanelResizer() {
   handle.addEventListener("pointercancel", release);
 }
 
-
 export function initializeTimelineToggle() {
   const timeline = document.querySelector(".timeline-panel");
   const layout = document.querySelector(".editor-layout");
@@ -53,11 +52,19 @@ export function initializeTimelineToggle() {
   if (!timeline || !layout || !button) return;
 
   button.addEventListener("click", () => {
-    const collapsed = timeline.classList.toggle("collapsed");
+    const isCollapsed = timeline.classList.toggle("collapsed");
 
-    button.textContent = collapsed
-      ? "▼ 開く"
-      : "▲ 閉じる";
+    if (isCollapsed) {
+      const headerHeight = window.innerWidth <= 600 ? 52 : 58;
+
+      layout.style.height =
+        `calc(100dvh - ${headerHeight}px - 36px - 42px)`;
+
+      button.textContent = "▼ 開く";
+    } else {
+      layout.style.height = "";
+      button.textContent = "▲ 閉じる";
+    }
 
     window.dispatchEvent(new Event("resize"));
   });
