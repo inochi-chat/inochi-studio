@@ -479,12 +479,40 @@ function drawPaintStrokes(state, context) {
           Math.PI * 2
         );
         paintContext.fill();
-      } else {
+            } else {
         paintContext.beginPath();
-        paintContext.moveTo(points[0].x, points[0].y);
+        paintContext.moveTo(
+          points[0].x,
+          points[0].y
+        );
 
-        for (let i = 1; i < points.length; i++) {
-          paintContext.lineTo(points[i].x, points[i].y);
+        if (points.length === 2) {
+          paintContext.lineTo(
+            points[1].x,
+            points[1].y
+          );
+        } else {
+          for (let i = 1; i < points.length - 1; i++) {
+            const current = points[i];
+            const next = points[i + 1];
+
+            const midX = (current.x + next.x) / 2;
+            const midY = (current.y + next.y) / 2;
+
+            paintContext.quadraticCurveTo(
+              current.x,
+              current.y,
+              midX,
+              midY
+            );
+          }
+
+          const last = points[points.length - 1];
+
+          paintContext.lineTo(
+            last.x,
+            last.y
+          );
         }
 
         paintContext.stroke();
