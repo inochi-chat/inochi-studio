@@ -1034,3 +1034,36 @@ body.workspace-focus .canvas-wrapper {
     font-size: 11px;
   }
 }
+
+
+/* =====================================
+   iPhone：作業画面を広く使う
+===================================== */
+
+@media (max-width: 600px) {
+  /* タイムラインを非表示 */
+  .timeline-panel {
+    display: none !important;
+  }
+
+  /* タイムライン分の空白を作らない */
+  .editor-layout {
+    height: calc(100dvh - 90px) !important;
+    min-height: 0 !important;
+    grid-template-rows:
+      minmax(0, 1fr)
+      12px
+      minmax(105px, 0.38fr) !important;
+  }
+
+  /* 設定欄は必要なときにスクロール */
+  .right-panel {
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  /* キャンバスを縮ませない */
+  .canvas-area {
+    min-height: 0;
+  }
+}
