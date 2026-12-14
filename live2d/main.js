@@ -45,6 +45,10 @@ import {
 } from "./animation/animation-manager.js";
 
 import {
+  initializeAutoBlink
+} from "./animation/auto-blink.js";
+
+import {
   initializePlayback,
   playAnimation,
   stopAnimation
@@ -1226,6 +1230,7 @@ function startEditor() {
   renderCanvas(state);
 
   initializeParameterControls();
+  initializeAutoBlink(state);
   initializeAnimationControls();
   initializeKeyframeEditor(state);
   initializeTimelineUI();
