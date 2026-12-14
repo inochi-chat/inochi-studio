@@ -1299,3 +1299,145 @@ body.workspace-focus .canvas-wrapper {
     font-size: 13px;
   }
 }
+
+/* =====================================
+   パーツ一覧 見やすさ改善
+===================================== */
+
+.parts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.part-category-filter {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px;
+  color: #ffffff;
+  background: #34364b;
+  border: 1px solid #65519b;
+  border-radius: 9px;
+  font-size: 13px;
+}
+
+/* パーツカード */
+.part-list-item {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 11px;
+  background: #242536;
+  border: 1px solid #45465e;
+  border-radius: 11px;
+  transition: border-color 0.15s;
+}
+
+.part-list-item.active {
+  background: #302943;
+  border: 2px solid #a98bff;
+  box-shadow: 0 0 10px rgba(169, 139, 255, 0.18);
+}
+
+/* パーツ名 */
+.part-name {
+  display: block;
+  padding: 8px;
+  color: #ffffff;
+  background: #39334f;
+  border-radius: 7px;
+  font-size: 14px;
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+
+/* カテゴリ・親パーツ */
+.part-category-select,
+.part-parent-select {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 7px;
+  color: #eeeeff;
+  background: #1c1d2a;
+  border: 1px solid #45465e;
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+/* 操作ボタン */
+.part-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 7px;
+  border-top: 1px solid #45465e;
+}
+
+.part-controls button {
+  min-width: 0;
+  min-height: 36px;
+  padding: 5px 3px;
+  color: #eeeeff;
+  background: #39334f;
+  border: 1px solid #62558a;
+  border-radius: 7px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.part-controls button:active {
+  background: #65519b;
+}
+
+.part-controls button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.part-controls .delete-button {
+  color: #ffdce4;
+  background: #633c4b;
+  border-color: #966070;
+}
+
+.part-controls .visibility-button {
+  background: #354b46;
+  border-color: #52786c;
+}
+
+.part-controls .lock-button {
+  background: #393d50;
+}
+
+/* iPhone */
+@media (max-width: 600px) {
+  .parts-list {
+    gap: 8px;
+  }
+
+  .part-list-item {
+    gap: 7px;
+    padding: 8px;
+  }
+
+  .part-name {
+    font-size: 12px;
+  }
+
+  .part-category-select,
+  .part-parent-select {
+    min-height: 38px;
+    font-size: 11px;
+  }
+
+  .part-controls {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .part-controls button {
+    min-height: 38px;
+    font-size: 10px;
+  }
+}
