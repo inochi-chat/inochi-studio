@@ -1,0 +1,413 @@
+
+import {
+  initializeAnimationManager,
+  createAnimation,
+  getSelectedAnimation,
+  selectAnimation,
+  removeAnimation,
+  renameAnimation,
+  setAnimationDuration,
+  setAnimationLoop
+} from "./animation-manager.js";
+
+import {
+  initializePlayback,
+  playAnimation,
+  stopAnimation
+} from "./animation-playback.js";
+
+import {
+  recordSelectedPart
+} from "./animation-recorder.js";
+
+import {
+  duplicateKeyframe,
+  copySelectedKeyframes,
+  pasteKeyframes,
+  deleteSelectedKeyframes,
+  getSelectedKeyframes
+} from "./keyframe-editor.js";
+
+import {
+  initializeTrackUI
+} from "./track-ui.js";
+
+import {
+  recordHistory
+} from "../core/history-manager.js";
+
+function createControlButton(parent, id, label, action) {
+  const button = document.createElement("button");
+
+  button.id = id;
+  button.type = "button";
+  button.textContent = label;
+
+  button.addEventListener("click", action);
+
+  parent.appendChild(button);
+
+  return button;
+}
+
+function initializeAnimationManagement(state, controls) {
+  if (!controls) return;
+
+  const select = document.createElement("select");
+
+  select.id = "animationSelect";
+  select.setAttribute("aria-label", "アニメーション選択");
+  select.style.maxWidth = "150px";
+
+  controls.appendChild(select);
+
+  function refreshAnimationSelect() {
+    select.replaceChildren();
+
+    state.animations.forEach(animation => {
+      const option = document.createElement("option");
+
+      option.value = animation.id;
+      option.textContent = animation.name;
+
+      select.appendChild(option);
+    });
+
+    select.value =
+      state.animationManager.selectedAnimationId || "";
+  }
+
+  select.addEventListener("change", () => {
+    stopAnimation(state);
+    selectAnimation(state, select.value);
+
+    state.requestTimelineRender?.();
+    state.requestRender?.();
+    state.refreshTrackUI?.();
+  });
+
+  createControlButton(
+    controls,
+    "newAnimationButton",
+    "＋ アニメ作成",
+    () => {
+      const name = prompt(
+        "アニメーション名を入力してね",
+        "新しいアニメーション"
+      );
+
+      if (name === null || !name.trim()) return;
+
+      recordHistory(state);
+
+      createAnimation(state, {
+        name: name.trim(),
+        duration: 5,
+        frameRate: 30
+      });
+
+      recordHistory(state);
+
+      state.project.modified = true;
+
+      refreshAnimationSelect();
+      state.requestTimelineRender?.();
+      state.refreshTrackUI?.();
+    }
+  );
+
+  createControlButton(
+    controls,
+    "renameAnimationButton",
+    "名前変更",
+    () => {
+      const animation = getSelectedAnimation(state);
+
+      if (!animation) {
+        alert("アニメーションを選択してね！");
+        return;
+      }
+
+      const name = prompt(
+        "新しい名前を入力してね",
+        animation.name
+      );
+
+      if (name === null) return;
+
+      if (!name.trim()) {
+        alert("名前を入力してね！");
+        return;
+      }
+
+      recordHistory(state);
+
+      const success = renameAnimation(
+        state,
+        animation.id,
+        name
+      );
+
+      if (!success) return;
+
+      recordHistory(state);
+
+      state.project.modified = true;
+      refreshAnimationSelect();
+    }
+  );
+
+  createControlButton(
+    controls,
+    "durationAnimationButton",
+    "長さ変更",
+    () => {
+      const animation = getSelectedAnimation(state);
+
+      if (!animation) {
+        alert("アニメーションを選択してね！");
+        return;
+      }
+
+      const value = prompt(
+        "長さを秒で入力してね",
+        String(animation.duration)
+      );
+
+      if (value === null) return;
+
+      const duration = Number(value);
+
+      if (!Number.isFinite(duration) || duration <= 0) {
+        alert("0より大きい数字を入力してね！");
+        return;
+      }
+
+      recordHistory(state);
+
+      const success = setAnimationDuration(
+        state,
+        animation.id,
+        duration
+      );
+
+      if (!success) return;
+
+      recordHistory(state);
+
+      state.project.modified = true;
+      state.requestTimelineRender?.();
+    }
+  );
+
+  createControlButton(
+    controls,
+    "loopAnimationButton",
+    "ループ切替",
+    () => {
+      const animation = getSelectedAnimation(state);
+
+      if (!animation) {
+        alert("アニメーションを選択してね！");
+        return;
+      }
+
+      const nextValue = !animation.loop;
+
+      recordHistory(state);
+
+      const success = setAnimationLoop(
+        state,
+        animation.id,
+        nextValue
+      );
+
+      if (!success) return;
+
+      recordHistory(state);
+
+      state.project.modified = true;
+
+      alert(nextValue ? "ループ再生 ON" : "ループ再生 OFF");
+    }
+  );
+
+  createControlButton(
+    controls,
+    "deleteAnimationButton",
+    "アニメ削除",
+    () => {
+      const animation = getSelectedAnimation(state);
+
+      if (!animation) {
+        alert("アニメーションを選択してね！");
+        return;
+      }
+
+      if (state.animations.length <= 1) {
+        alert("最後のアニメーションは削除できないよ！");
+        return;
+      }
+
+      if (!confirm(`「${animation.name}」を削除する？`)) {
+        return;
+      }
+
+      stopAnimation(state);
+
+      recordHistory(state);
+
+      const success = removeAnimation(state, animation.id);
+
+      if (!success) return;
+
+      const nextId = state.animationManager.selectedAnimationId;
+
+      if (nextId) {
+        selectAnimation(state, nextId);
+      }
+
+      recordHistory(state);
+
+      state.project.modified = true;
+
+      refreshAnimationSelect();
+      state.requestTimelineRender?.();
+      state.requestRender?.();
+      state.refreshTrackUI?.();
+    }
+  );
+
+  refreshAnimationSelect();
+  state.refreshAnimationSelect = refreshAnimationSelect;
+}
+
+export function initializeAnimationControls(state) {
+  initializeAnimationManager(state);
+
+  createAnimation(state, {
+    name: "新しいアニメーション",
+    duration: 5,
+    frameRate: 30
+  });
+
+  initializePlayback(state);
+
+  const playButton = document.getElementById("playButton");
+  const stopButton = document.getElementById("stopButton");
+  const keyframeButton = document.getElementById("addKeyframeButton");
+
+  playButton?.addEventListener("click", () => {
+    playAnimation(state);
+  });
+
+  stopButton?.addEventListener("click", () => {
+    stopAnimation(state);
+    state.requestTimelineRender?.();
+  });
+
+  keyframeButton?.addEventListener("click", () => {
+    const recorded = recordSelectedPart(state);
+
+    if (recorded.length === 0) {
+      alert("先にパーツを選択してね！");
+      return;
+    }
+
+    state.requestTimelineRender?.();
+    state.refreshTrackUI?.();
+
+    console.log("キーフレームを記録したよ！", recorded);
+  });
+
+  const controls = keyframeButton?.parentElement;
+
+  if (!controls) return;
+
+  createControlButton(
+    controls,
+    "duplicateKeyframeButton",
+    "複製",
+    () => {
+      const selected = getSelectedKeyframes(state);
+
+      if (selected.length === 0) {
+        alert("複製するキーフレームを選択してね！");
+        return;
+      }
+
+      let duplicated = 0;
+
+      for (const item of selected) {
+        const result = duplicateKeyframe(
+          state,
+          item.animationId,
+          item.trackId,
+          item.keyframeId
+        );
+
+        if (result) duplicated++;
+      }
+
+      if (duplicated === 0) {
+        alert("複製できなかったよ！");
+      }
+
+      state.requestTimelineRender?.();
+      state.refreshTrackUI?.();
+    }
+  );
+
+  createControlButton(
+    controls,
+    "copyKeyframeButton",
+    "コピー",
+    () => {
+      if (!copySelectedKeyframes(state)) {
+        alert("コピーするキーフレームを選択してね！");
+      }
+    }
+  );
+
+  createControlButton(
+    controls,
+    "pasteKeyframeButton",
+    "貼り付け",
+    () => {
+      const animationId =
+        state.animationManager.selectedAnimationId;
+
+      const pasted = pasteKeyframes(
+        state,
+        animationId,
+        state.animationManager.currentTime
+      );
+
+      if (pasted.length === 0) {
+        alert("貼り付けできなかったよ！");
+      }
+
+      state.requestTimelineRender?.();
+      state.refreshTrackUI?.();
+    }
+  );
+
+  createControlButton(
+    controls,
+    "deleteKeyframeButton",
+    "削除",
+    () => {
+      const deleted = deleteSelectedKeyframes(state);
+
+      if (deleted === 0) {
+        alert("削除するキーフレームを選択してね！");
+      }
+
+      state.requestTimelineRender?.();
+      state.refreshTrackUI?.();
+    }
+  );
+
+  initializeAnimationManagement(state, controls);
+  initializeTrackUI(state, controls);
+}
