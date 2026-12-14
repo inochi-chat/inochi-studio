@@ -609,7 +609,10 @@ function drawPaintStrokes(state, context) {
     );
 
     context.translate(centerX, centerY);
-    context.rotate((part.rotation || 0) * Math.PI / 180);
+    context.rotate(
+      ((part.rotation || 0) + (part.physicsRotation || 0)) *
+      Math.PI / 180
+    );
     context.scale(part.scaleX ?? 1, part.scaleY ?? 1);
 
     context.drawImage(
