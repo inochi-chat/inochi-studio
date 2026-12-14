@@ -225,6 +225,33 @@ function restoreSnapshot(state, snapshot) {
       getNextId(state.parts, "part_");
   }
 
+  
+  // ペイント管理
+  if (state.paintManager) {
+    let maxPaintId = 0;
+
+    for (const part of state.parts) {
+      for (const stroke of part.paintStrokes || []) {
+        const match = String(stroke.id).match(
+          /^paint_(\d+)$/
+        );
+
+        if (match) {
+          maxPaintId = Math.max(
+            maxPaintId,
+            Number(match[1])
+          );
+        }
+      }
+    }
+
+    state.paintManager.nextId = maxPaintId + 1;
+    state.paintManager.currentStroke = null;
+
+    state.refreshPaintUI?.();
+  }
+
+  
   // メッシュ管理
   if (state.meshManager) {
     state.meshManager.nextId =
