@@ -13,7 +13,13 @@ import { initializeDeformerUI } from "./deformers/deformer-ui.js";
 
 import { initializeHistory } from "./core/history-manager.js";
 import { initializeHistoryControls } from "./core/history-controls.js";
-import { initializePanelResizer, initializeTimelineToggle } from "./core/panel-controls.js";
+
+import {
+  initializePanelResizer,
+  initializeTimelineToggle,
+  initializePanelReset
+} from "./core/panel-controls.js";
+
 import { initializeProjectControls } from "./core/project-controls.js";
 import { initializeWorkspaceControls } from "./core/workspace-controls.js";
 
@@ -55,6 +61,7 @@ function startEditor() {
   // パネル操作
   initializePanelResizer();
   initializeTimelineToggle();
+  initializePanelReset();
 
   // 描画更新
   state.requestRender = () => {
