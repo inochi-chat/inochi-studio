@@ -24,7 +24,7 @@ export function initializePanelResizer() {
 
   if (!leftPanel || !rightPanel || !timeline) return;
 
-  let sizes = loadPanelSizes();
+  const sizes = loadPanelSizes();
 
   function createHandle(className, parent) {
     const handle = document.createElement("div");
@@ -49,22 +49,15 @@ export function initializePanelResizer() {
     timeline
   );
 
-  // 保存済みサイズを復元
   if (window.innerWidth <= 600) {
     if (Number.isFinite(sizes.leftWidth)) {
-      const width = Math.max(
-        170,
-        Math.min(sizes.leftWidth, window.innerWidth * 0.8)
-      );
-      leftPanel.style.width = `${width}px`;
+      leftPanel.style.width =
+        `${Math.max(170, Math.min(sizes.leftWidth, window.innerWidth * 0.8))}px`;
     }
 
     if (Number.isFinite(sizes.rightWidth)) {
-      const width = Math.max(
-        190,
-        Math.min(sizes.rightWidth, window.innerWidth * 0.85)
-      );
-      rightPanel.style.width = `${width}px`;
+      rightPanel.style.width =
+        `${Math.max(190, Math.min(sizes.rightWidth, window.innerWidth * 0.85))}px`;
     }
 
     if (Number.isFinite(sizes.timelineHeight)) {
@@ -76,6 +69,31 @@ export function initializePanelResizer() {
       timeline.style.flex = `0 0 ${height}px`;
       timeline.style.height = `${height}px`;
     }
+  }
+
+  function setupResize(handle, callback) {
+    handle.addEventListener("pointerdown", event => {
+      if (window.innerWidth > 600) return;
+
+      handle.setPointerCapture(event.pointerId);
+      event.preventDefault();
+    });
+
+    handle.addEventListener("pointermove", event => {
+      if (!handle.hasPointerCapture(event.pointerId)) return;
+
+      callback(event);
+      window.dispatchEvent(new Event("resize"));
+    });
+
+    function release(event) {
+      if (handle.hasPointerCapture(event.pointerId)) {
+        handle.releasePointerCapture(event.pointerId);
+      }
+    }
+
+    handle.addEventListener("pointerup", release);
+    handle.addEventListener("pointercancel", release);
   }
 
   setupResize(leftHandle, event => {
@@ -92,10 +110,7 @@ export function initializePanelResizer() {
   setupResize(rightHandle, event => {
     const width = Math.max(
       190,
-      Math.min(
-        window.innerWidth - event.clientX,
-        window.innerWidth * 0.85
-      )
+      Math.min(window.innerWidth - event.clientX, window.innerWidth * 0.85)
     );
 
     rightPanel.style.width = `${width}px`;
@@ -121,10 +136,7 @@ export function initializePanelResizer() {
 
     const height = Math.max(
       48,
-      Math.min(
-        window.innerHeight - event.clientY,
-        window.innerHeight * 0.55
-      )
+      Math.min(window.innerHeight - event.clientY, window.innerHeight * 0.55)
     );
 
     timeline.style.flex = `0 0 ${height}px`;
@@ -145,31 +157,6 @@ export function initializePanelResizer() {
 
   timelineHandle.addEventListener("pointerup", releaseTimeline);
   timelineHandle.addEventListener("pointercancel", releaseTimeline);
-
-  function setupResize(handle, resizeCallback) {
-    handle.addEventListener("pointerdown", event => {
-      if (window.innerWidth > 600) return;
-
-      handle.setPointerCapture(event.pointerId);
-      event.preventDefault();
-    });
-
-    handle.addEventListener("pointermove", event => {
-      if (!handle.hasPointerCapture(event.pointerId)) return;
-
-      resizeCallback(event);
-      window.dispatchEvent(new Event("resize"));
-    });
-
-    function release(event) {
-      if (handle.hasPointerCapture(event.pointerId)) {
-        handle.releasePointerCapture(event.pointerId);
-      }
-    }
-
-    handle.addEventListener("pointerup", release);
-    handle.addEventListener("pointercancel", release);
-  }
 }
 
 export function initializeTimelineToggle() {
@@ -178,7 +165,7 @@ export function initializeTimelineToggle() {
 
   if (!timeline || !button) return;
 
-  let sizes = loadPanelSizes();
+  const sizes = loadPanelSizes();
 
   function setCollapsed(collapsed) {
     timeline.classList.toggle("collapsed", collapsed);
@@ -212,7 +199,6 @@ export function initializeTimelineToggle() {
   });
 }
 
-// パネルサイズを初期状態に戻す
 export function initializePanelReset() {
   const toolbar = document.querySelector(".canvas-controls");
 
@@ -255,20 +241,4 @@ export function initializePanelReset() {
   });
 
   toolbar.appendChild(button);
-}
-
-function loadPanelSizes() {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
-  } catch {
-    return {};
-  }
-}
-
-function savePanelSizes(sizes) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(sizes));
-  } catch (error) {
-    console.warn("パネルサイズを保存できませんでした", error);
-  }
 }
