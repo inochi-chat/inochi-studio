@@ -20,6 +20,7 @@ import {
 } from "../painting/paint-manager.js";
 
 import { recordHistory } from "./history-manager.js";
+import { candidatesAt, cycleCandidate } from "../ui/part-select.js";
 
 export function initializeEditorEvents(state) {
   const canvas = state.canvas;
@@ -194,20 +195,47 @@ export function initializeEditorEvents(state) {
     );
   }
 
+  // 透明部分を避けた当たり判定（手前→奥の候補一覧）
   function findPartAt(point, zoom) {
-    for (let i = (state.parts || []).length - 1; i >= 0; i--) {
-      const part = state.parts[i];
+    const candidates = candidatesAt(state, point, zoom, {
+      includeLocked: true
+    });
+    return candidates[0] || null;
+  }
 
-      if (!part.visible || !part.image) {
-        continue;
-      }
+  // 同じ場所の連続タップで重なったパーツを巡回する
+  let lastTap = { x: -9999, y: -9999, time: 0 };
 
-      if (isPointInPart(point, part, zoom)) {
-        return part;
-      }
+  function pickPartAt(point, zoom, tool) {
+    const candidates = candidatesAt(state, point, zoom, {
+      includeLocked: tool !== "select"
+    });
+    if (!candidates.length) return null;
+
+    const now = Date.now();
+    const sameSpot =
+      Math.hypot(point.x - lastTap.x, point.y - lastTap.y) <= 28 &&
+      now - lastTap.time <= 3000;
+    lastTap = { x: point.x, y: point.y, time: now };
+
+    if (tool === "select" && candidates.length > 1 && sameSpot) {
+      const picked = cycleCandidate(candidates, state.selectedPartId);
+      state.partSelectToast?.(
+        `${picked.part.name || "パーツ"} ${picked.index + 1}/${picked.total}` +
+        "（もう一度タップで次のパーツ）"
+      );
+      return picked.part;
     }
-
-    return null;
+    if (tool === "select" && candidates.length > 1) {
+      const idx = candidates.findIndex(
+        p => p.id === candidates[0].id
+      );
+      state.partSelectToast?.(
+        `${candidates[0].name || "パーツ"} ${idx + 1}/${candidates.length}` +
+        "（もう一度タップで奥のパーツ）"
+      );
+    }
+    return candidates[0];
   }
 
   function movePartHierarchy(partId, dx, dy) {
@@ -234,11 +262,14 @@ export function initializeEditorEvents(state) {
           deformer.y = (deformer.y || 0) + dy;
         });
 
-      state.parts
-        .filter(item => item.parentId === id)
-        .forEach(child => {
-          moveRecursive(child.id);
-        });
+      // 選択中だけ動くモードでは子パーツを連れて行かない
+      if (!state.soloLock) {
+        state.parts
+          .filter(item => item.parentId === id)
+          .forEach(child => {
+            moveRecursive(child.id);
+          });
+      }
     }
 
     moveRecursive(partId);
@@ -390,6 +421,7 @@ export function initializeEditorEvents(state) {
       if (
         !deformer ||
         !part ||
+        (state.soloLock && part.id !== state.selectedPartId) ||
         !part.visible ||
         !deformer.visible ||
         deformer.locked ||
@@ -461,6 +493,13 @@ export function initializeEditorEvents(state) {
       const part = mesh && state.parts.find(
         item => item.id === mesh.partId
       );
+
+      if (mesh && part && state.soloLock &&
+          part.id !== state.selectedPartId) {
+        state.soloLockToast?.("🔒 選択中パーツのメッシュだけ編集できます");
+        interaction.pointerId = null;
+        return;
+      }
 
       if (mesh && part) {
         const local = screenToPartLocal(
@@ -606,9 +645,10 @@ export function initializeEditorEvents(state) {
       }
     }
 
-    const hitPart = findPartAt(point, zoom);
+    const hitPart = pickPartAt(point, zoom, tool);
 
     if (hitPart) {
+      const wasSelected = hitPart.id === state.selectedPartId;
       selectPart(state, hitPart.id);
 
       state.refreshPartList?.();
@@ -622,6 +662,17 @@ export function initializeEditorEvents(state) {
 
       if (hitPart.locked) {
         interaction.dragging = false;
+        render();
+        return;
+      }
+
+      // 選択中だけ動く: 別パーツを掴んだ時は選択だけ切り替え、
+      // このドラッグでは動かさない（次にドラッグすると動く）
+      if (state.soloLock && !wasSelected) {
+        interaction.dragging = false;
+        state.soloLockToast?.(
+          `「${hitPart.name || "パーツ"}」を選択しました。もう一度ドラッグで動きます`
+        );
         render();
         return;
       }
