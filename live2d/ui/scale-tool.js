@@ -342,11 +342,18 @@ export function initializeScaleTool(state) {
       drag = { part: null, mode: "blank", startY: point.y, moved: false };
       return;
     }
-    if (hit.id !== state.selectedPartId) {
+    const wasSelected = hit.id === state.selectedPartId;
+    if (!wasSelected) {
       state.selectedPartId = hit.id;
       state.refreshPartList?.();
       state.onPartSelected?.(hit);
       syncPanel();
+      // 選択中だけ動く: 掴み直しでは選択だけ（このドラッグでは拡縮しない）
+      if (state.soloLock) {
+        toast(`「${hit.name || "パーツ"}」を選択しました。もう一度ドラッグで大きさが変わります`);
+        drag = { part: null, mode: "blank", startY: point.y, moved: false };
+        return;
+      }
     }
     if (hit.locked) {
       toast("ロック中のパーツは変えられません");
