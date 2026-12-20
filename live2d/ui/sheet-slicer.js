@@ -47,9 +47,21 @@ function toast(message) {
 // 膨らませてラベル付けし、全画素を最寄りラベルへ割り当てる。
 export function detectSheetParts(imageData, options = {}) {
   const { width: w, height: h, data } = imageData;
-  const white = options.white ?? 232;      // 白の強さ（小さいほど強く消す）
+  let white = options.white ?? 232;        // 白の強さ（小さいほど強く消す）
   const merge = options.merge ?? 2;        // くっつき許容
   const minArea = options.minArea ?? 150;  // 最小サイズ
+  const bridge = options.bridge ?? 2;      // 橋を切る強さ（細らせる回数）
+  if (options.adaptive) {
+    // 縁の色から背景の明るさを推定してしきい値を自動調整
+    const mins = [];
+    const sample = i => mins.push(Math.min(
+      data[i * 4], data[i * 4 + 1], data[i * 4 + 2]));
+    for (let x = 0; x < w; x += 7) { sample(x); sample((h - 1) * w + x); }
+    for (let y = 0; y < h; y += 7) { sample(y * w); sample(y * w + w - 1); }
+    mins.sort((a, b) => a - b);
+    const border = mins[Math.floor(mins.length / 2)] || 255;
+    white = Math.max(200, Math.min(white, border - 6));
+  }
   const n = w * h;
   const whiteish = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
@@ -87,7 +99,8 @@ export function detectSheetParts(imageData, options = {}) {
     }
     return out;
   };
-  let core = morph(morph(fg, false), false); // 2px細らせて橋を切る
+  let core = fg;
+  for (let k = 0; k < bridge; k++) core = morph(core, false);
   for (let k = 0; k < merge; k++) core = morph(core, true);
 
   // ラベル付け（8近傍）
@@ -132,6 +145,13 @@ export function detectSheetParts(imageData, options = {}) {
     }
     const x = i % w, y = (i / w) | 0;
     p.area++;
+    const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
+    p.sumR = (p.sumR || 0) + r; p.sumG = (p.sumG || 0) + g;
+    p.sumB = (p.sumB || 0) + b;
+    if (r > 200 && g > 150 && g < 215 && b > 130 && b < 200) p.skin = (p.skin || 0) + 1;
+    if (r < 70 && g < 70 && b < 80) p.dark = (p.dark || 0) + 1;
+    if (r > 150 && g > 90 && g < 170 && b < 90) p.gold = (p.gold || 0) + 1;
+    if (r > 180 && g > 90 && g < 160 && b > 110 && b < 190) p.pink = (p.pink || 0) + 1;
     if (x < p.x0) p.x0 = x;
     if (x > p.x1) p.x1 = x;
     if (y < p.y0) p.y0 = y;
@@ -154,8 +174,16 @@ function guessName(part, sheetW, sheetH) {
       && aspect > 0.75 && aspect < 1.25) return "face"; // 顔の差分
   if (w >= 90 && h >= 90 && aspect > 0.8 && aspect < 1.25
       && rw < 0.2) return "expression:smile";          // 表情ヘッド
-  if (w <= 45 && h <= 45 && aspect > 0.7 && aspect < 1.8
-      && w >= 24 && h >= 16) return "irides-l";        // 目らしい
+  const gold = (part.gold || 0) / part.area;
+  const dark = (part.dark || 0) / part.area;
+  const skin = (part.skin || 0) / part.area;
+  const pink = (part.pink || 0) / part.area;
+  if (w >= 14 && w <= 45 && h >= 6 && h <= 24 && aspect >= 1.2
+      && pink > 0.15) return "mouth";                  // ピンクの口
+  if (w <= 60 && h <= 55 && aspect > 0.7 && aspect < 2.0
+      && w >= 18 && h >= 12 && (gold > 0.08 || dark > 0.25))
+    return "irides-l";                                 // 目らしい
+  if (skin > 0.45 && w >= 45 && h >= 45) return "face"; // 肌色の顔
   if (w >= 14 && w <= 40 && h >= 8 && h <= 22
       && aspect >= 1.1) return "mouth";                // 口らしい
   if (w >= 50 && w <= 110 && h >= 45 && h <= 110
@@ -164,6 +192,71 @@ function guessName(part, sheetW, sheetH) {
   if (w >= 70 && h >= 70 && aspect > 0.6 && aspect < 1.6
       && part.y0 < sheetH * 0.45) return "front hair";
   return "その他";
+}
+
+// 名前の自動推測（色・位置・ペア判定込み）
+export function assignNames(parts, sheetW, sheetH) {
+  const names = new Map();
+  const info = parts.map(part => {
+    const w = part.x1 - part.x0 + 1, h = part.y1 - part.y0 + 1;
+    return { part, w, h, aspect: w / h,
+      cx: (part.x0 + part.x1) / 2, cy: (part.y0 + part.y1) / 2,
+      skin: (part.skin || 0) / part.area,
+      dark: (part.dark || 0) / part.area,
+      gold: (part.gold || 0) / part.area,
+      pink: (part.pink || 0) / part.area };
+  });
+  const usedCount = {};
+  const setName = (it, base) => {
+    usedCount[base] = (usedCount[base] || 0) + 1;
+    // 同じ名前が2個目以降は表情差分として扱う
+    names.set(it.part.id,
+      usedCount[base] > 1 && !base.startsWith("expression:")
+        ? "expression:smile" : base);
+  };
+  // ペア判定: 同じくらいの大きさ・高さで左右に並ぶもの
+  const pairUp = (candidates, leftName, rightName) => {
+    const sorted = [...candidates].sort((a, b) => a.cy - b.cy || a.cx - b.cx);
+    const taken = new Set();
+    for (const a of sorted) {
+      if (taken.has(a) || names.has(a.part.id)) continue;
+      const b = sorted.find(o => o !== a && !taken.has(o)
+        && !names.has(o.part.id)
+        && Math.abs(o.cy - a.cy) < Math.max(a.h, o.h) * 0.8
+        && Math.abs(o.w - a.w) < Math.max(a.w, o.w) * 0.45
+        && Math.abs(o.cx - a.cx) > a.w * 0.8);
+      if (b) {
+        const [l, r] = a.cx < b.cx ? [a, b] : [b, a];
+        setName(l, leftName); setName(r, rightName);
+        taken.add(a); taken.add(b);
+      }
+    }
+  };
+  const eyeLike = info.filter(it => it.w >= 18 && it.w <= 60
+    && it.h >= 12 && it.h <= 55 && it.aspect > 0.7 && it.aspect < 2.0
+    && (it.gold > 0.08 || it.dark > 0.25));
+  pairUp(eyeLike, "irides-l", "irides-r");
+  const browLike = info.filter(it => it.w >= 20 && it.w <= 70
+    && it.h >= 4 && it.h <= 18 && it.aspect > 2.2 && it.dark > 0.3);
+  pairUp(browLike, "eyebrow-l", "eyebrow-r");
+  const earLike = info.filter(it => it.w >= 45 && it.w <= 130
+    && it.h >= 45 && it.h <= 130 && it.aspect > 0.7 && it.aspect < 1.4
+    && it.pink > 0.05);
+  pairUp(earLike, "ears-l", "ears-r");
+  for (const it of info) {
+    if (names.has(it.part.id)) continue;
+    names.set(it.part.id, guessName(it.part, sheetW, sheetH));
+    const base = names.get(it.part.id);
+    usedCount[base] = (usedCount[base] || 0) + 1;
+    if (usedCount[base] > 1 && !base.startsWith("expression:")
+        && base !== "その他") {
+      // 顔・口・目の重複は表情差分、それ以外はその他
+      names.set(it.part.id,
+        ["face", "mouth", "irides-l", "irides-r"].includes(base)
+          ? "expression:smile" : "その他");
+    }
+  }
+  return names;
 }
 
 // パーツ1個を透明PNGキャンバスに切り出す（縁は白さで半透明に）
@@ -210,12 +303,39 @@ function openSlicerModal(state) {
           min="0" max="8" step="1" value="2"><span>2</span></label>
         <label>白の強さ <input type="range" data-opt="white"
           min="200" max="252" step="1" value="232"><span>232</span></label>
+        <label>橋を切る強さ <input type="range" data-opt="bridge"
+          min="0" max="4" step="1" value="2"><span>2</span></label>
+        <label class="sheet-slicer-check">
+          <input type="checkbox" class="sheet-slicer-adaptive" checked>
+          背景の白さを自動調整</label>
+        <div class="sheet-slicer-bulk">
+          <button type="button" data-bulk="all">全部選ぶ</button>
+          <button type="button" data-bulk="none">全部外す</button>
+          <button type="button" data-bulk="invert">反転</button>
+          <button type="button" data-bulk="big">大きいものだけ</button>
+          <button type="button" data-bulk="rename">名前の頭に付ける</button>
+          <button type="button" data-bulk="delete">選んだものを一覧から消す</button>
+        </div>
+        <div class="sheet-slicer-bulk">
+          <label>並び順
+            <select class="sheet-slicer-sort">
+              <option value="pos">位置順</option>
+              <option value="size">大きい順</option>
+              <option value="name">名前順</option>
+            </select></label>
+          <label>配置
+            <select class="sheet-slicer-arrange">
+              <option value="sheet">シートの位置のまま</option>
+              <option value="grid">格子に並べる</option>
+            </select></label>
+        </div>
       </div>
       <p class="sheet-slicer-status"></p>
       <div class="sheet-slicer-grid"></div>
       <div class="sheet-slicer-actions">
         <button type="button" class="sheet-slicer-add" disabled>選んだパーツを追加</button>
         <button type="button" class="sheet-slicer-add-all" disabled>全部追加</button>
+        <button type="button" class="sheet-slicer-zip" disabled>PNG ZIPで書き出し</button>
         <button type="button" class="sheet-slicer-close">閉じる</button>
       </div>
     </div>`;
@@ -236,6 +356,7 @@ function openSlicerModal(state) {
     modal.querySelectorAll("[data-opt]").forEach(input => {
       o[input.dataset.opt] = Number(input.value);
     });
+    o.adaptive = modal.querySelector(".sheet-slicer-adaptive")?.checked;
     return o;
   };
 
@@ -247,6 +368,8 @@ function openSlicerModal(state) {
       const ctx = source.getContext("2d", { willReadFrequently: true });
       const imageData = ctx.getImageData(0, 0, source.width, source.height);
       detected = detectSheetParts(imageData, options());
+      const assigned = assignNames(
+        detected.parts, source.width, source.height);
       entries = [];
       grid.innerHTML = "";
       for (const part of detected.parts) {
@@ -275,15 +398,16 @@ function openSlicerModal(state) {
           opt.textContent = name;
           select.appendChild(opt);
         }
-        select.value = guessName(part, source.width, source.height);
+        select.value = assigned.get(part.id) || "その他";
         cell.append(thumb, row, select);
         grid.appendChild(cell);
-        entries.push({ part, canvas, checkbox, select });
+        entries.push({ part, canvas, checkbox, select, cell });
       }
       status.textContent =
         `${detected.parts.length}個のパーツが見つかりました。`
         + "名前とチェックを確認してね。";
-      addBtn.disabled = addAllBtn.disabled = entries.length === 0;
+      addBtn.disabled = addAllBtn.disabled = zipBtn.disabled
+        = entries.length === 0;
     }, 30));
   }
 
@@ -315,9 +439,140 @@ function openSlicerModal(state) {
     debounce = setTimeout(render, 350);
   });
 
+  const zipBtn = modal.querySelector(".sheet-slicer-zip");
+  const sortSelect = modal.querySelector(".sheet-slicer-sort");
+  sortSelect.addEventListener("change", () => {
+    const mode = sortSelect.value;
+    const sorted = [...entries].sort((a, b) => {
+      if (mode === "size") return b.part.area - a.part.area;
+      if (mode === "name") return a.select.value
+        .localeCompare(b.select.value);
+      return a.part.y0 - b.part.y0 || a.part.x0 - b.part.x0;
+    });
+    for (const e of sorted) grid.appendChild(e.cell);
+  });
+  modal.querySelector(".sheet-slicer-adaptive")
+    .addEventListener("change", render);
+  sliders.addEventListener("click", event => {
+    const action = event.target.closest("[data-bulk]")?.dataset.bulk;
+    if (!action) return;
+    if (action === "all") entries.forEach(e => e.checkbox.checked = true);
+    if (action === "none") entries.forEach(e => e.checkbox.checked = false);
+    if (action === "invert") entries.forEach(
+      e => e.checkbox.checked = !e.checkbox.checked);
+    if (action === "big") entries.forEach(
+      e => e.checkbox.checked = e.part.area >= 1500);
+    if (action === "rename") {
+      const prefix = prompt("名前の頭に付ける文字（例: hanabi-）", "");
+      if (!prefix) return;
+      for (const e of entries.filter(x => x.checkbox.checked)) {
+        const opt = document.createElement("option");
+        opt.value = prefix + e.select.value;
+        opt.textContent = opt.value;
+        e.select.appendChild(opt);
+        e.select.value = opt.value;
+      }
+      toast("名前を変更しました");
+    }
+    if (action === "delete") {
+      const before = entries.length;
+      entries = entries.filter(e => {
+        if (e.checkbox.checked) { e.cell.remove(); return false; }
+        return true;
+      });
+      toast(`${before - entries.length}個を一覧から消しました`);
+    }
+  });
+
+  // ZIP書き出し（無圧縮ZIPを端末内で生成）
+  async function exportZip() {
+    const list = entries.filter(e => e.checkbox.checked);
+    if (!list.length) { toast("書き出すパーツを選んでね"); return; }
+    const enc = new TextEncoder();
+    const files = [];
+    const used = new Map();
+    list.forEach((e, i) => {
+      let name = e.select.value.replace(/[\\/:*?"<>|]/g, "_");
+      const seen = used.get(name) || 0;
+      used.set(name, seen + 1);
+      if (seen) name = `${name}-${seen + 1}`;
+      files.push({ name: `${String(i + 1).padStart(2, "0")}_${name}.png`,
+        canvas: e.canvas,
+        meta: { name: e.select.value, x: e.part.x0, y: e.part.y0,
+          width: e.canvas.width, height: e.canvas.height } });
+    });
+    const blobs = [];
+    for (const f of files) {
+      blobs.push({ name: f.name,
+        data: new Uint8Array(await new Promise(res =>
+          f.canvas.toBlob(async b =>
+            res(await b.arrayBuffer()), "image/png"))) });
+    }
+    blobs.push({ name: "parts.json", data: enc.encode(JSON.stringify({
+      format: "inochi-sheet-parts", version: 1,
+      parts: files.map(f => ({ file: f.name, ...f.meta }))
+    }, null, 2)) });
+    const crcTable = [];
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+      crcTable[n] = c >>> 0;
+    }
+    const crc32 = bytes => {
+      let c = 0xFFFFFFFF;
+      for (const byte of bytes) c = crcTable[(c ^ byte) & 0xFF] ^ (c >>> 8);
+      return (c ^ 0xFFFFFFFF) >>> 0;
+    };
+    const chunks = [], central = [];
+    let offset = 0;
+    for (const f of blobs) {
+      const nameBytes = enc.encode(f.name);
+      const crc = crc32(f.data);
+      const head = new DataView(new ArrayBuffer(30));
+      head.setUint32(0, 0x04034b50, true);
+      head.setUint16(4, 20, true);
+      head.setUint16(6, 0x0800, true);
+      head.setUint32(14, crc, true);
+      head.setUint32(18, f.data.length, true);
+      head.setUint32(22, f.data.length, true);
+      head.setUint16(26, nameBytes.length, true);
+      chunks.push(new Uint8Array(head.buffer), nameBytes, f.data);
+      const cen = new DataView(new ArrayBuffer(46));
+      cen.setUint32(0, 0x02014b50, true);
+      cen.setUint16(4, 20, true);
+      cen.setUint16(6, 20, true);
+      cen.setUint16(8, 0x0800, true);
+      cen.setUint32(16, crc, true);
+      cen.setUint32(20, f.data.length, true);
+      cen.setUint32(24, f.data.length, true);
+      cen.setUint16(28, nameBytes.length, true);
+      cen.setUint32(42, offset, true);
+      central.push(new Uint8Array(cen.buffer), nameBytes);
+      offset += 30 + nameBytes.length + f.data.length;
+    }
+    const centralSize = central.reduce((s, c) => s + c.length, 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true);
+    end.setUint16(8, blobs.length, true);
+    end.setUint16(10, blobs.length, true);
+    end.setUint32(12, centralSize, true);
+    end.setUint32(16, offset, true);
+    const zip = new Blob([...chunks, ...central,
+      new Uint8Array(end.buffer)], { type: "application/zip" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(zip);
+    a.download = "sheet-parts.zip";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast(`${list.length}個をZIPで書き出しました`);
+  }
+  zipBtn.addEventListener("click", exportZip);
+
   function addEntries(list) {
     if (!list.length) { toast("追加するパーツを選んでね"); return; }
     const scale = Math.min(1, 1200 / source.width);
+    const arrange = modal.querySelector(".sheet-slicer-arrange")?.value;
+    let gx = 20, gy = 20, rowH = 0;
     const used = new Map();
     for (const entry of list) {
       let name = entry.select.value;
@@ -328,11 +583,20 @@ function openSlicerModal(state) {
       if (seen > 0 && !name.startsWith("expression:")) {
         name = `${name} ${seen + 1}`;
       }
+      let px = entry.part.x0 * scale, py = entry.part.y0 * scale;
+      if (arrange === "grid") {
+        const pw = entry.canvas.width * scale;
+        const ph = entry.canvas.height * scale;
+        if (gx + pw > 1180) { gx = 20; gy += rowH + 16; rowH = 0; }
+        px = gx; py = gy;
+        gx += pw + 16;
+        rowH = Math.max(rowH, ph);
+      }
       const created = createPart(state, {
         name,
         image: entry.canvas,
-        x: entry.part.x0 * scale,
-        y: entry.part.y0 * scale,
+        x: px,
+        y: py,
         width: entry.canvas.width * scale,
         height: entry.canvas.height * scale
       });
