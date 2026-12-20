@@ -1651,3 +1651,36 @@ button:focus-visible {
 .sheet-slicer-actions button:disabled{opacity:.4}
 .sheet-slicer-toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%) translateY(16px);z-index:10001;max-width:calc(100vw - 32px);padding:12px 16px;border-radius:14px;background:rgba(20,14,48,.94);color:#fff;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
 .sheet-slicer-toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* 自動塗り足し（workspace-layout.css の末尾へ貼り付け） */
+.inpaint-wrap {
+  background:
+    repeating-conic-gradient(#e8e8ee 0% 25%, #ffffff 0% 50%)
+    0 0 / 24px 24px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.inpaint-canvas {
+  touch-action: none;
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.feature-modal .inpaint-part {
+  min-height: 44px;
+  font-size: 16px;
+  border-radius: 10px;
+  padding: 6px 10px;
+  max-width: 100%;
+}
+.feature-modal .inpaint-run {
+  background: linear-gradient(135deg, #ff5fa2, #8b5cf6);
+  color: #fff;
+  font-weight: 700;
+}
+.feature-modal .inpaint-brush.active,
+.feature-modal .inpaint-rect.active,
+.feature-modal .inpaint-erase.active {
+  background: linear-gradient(135deg, #ff5fa2, #8b5cf6);
+  color: #fff;
+}
