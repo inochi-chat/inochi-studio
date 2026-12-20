@@ -37,7 +37,7 @@ import { initializeMeshEditor } from "./mesh/mesh-editor.js";
 import { initializeMeshControls } from "./mesh/mesh-controls.js";
 
 import { initializeEditorMenu } from "./ui/editor-menu.js";
-import { initializeChatLink } from "./core/chat-link.js";
+import { initializeChatLink } from "./core/chat-link.js?v=1144";
 
 const state = createEditorState();
 
