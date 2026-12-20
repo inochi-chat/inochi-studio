@@ -24,7 +24,7 @@ const MODELS = {
 };
 
 const TRANSFORMERS_CDN =
-  "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.2";
+  "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.2/+esm";
 
 // ---------- 純粋な画像処理（Nodeでもテスト可能） ----------
 
@@ -207,18 +207,26 @@ async function loadPipeline(modelKey, onProgress) {
 
   let pipe = null;
   let lastError = null;
-  // WebGPUが使えれば速い。ダメならWASMに落とす
-  for (const device of ["webgpu", "wasm"]) {
+  // iPhoneではWASM+通常精度が一番安定する。
+  // ダメなら精度・実行方式を変えて順に試す
+  const attempts = [
+    { device: "wasm", dtype: "fp32" },
+    { device: "wasm", dtype: "q8" },
+    { device: "webgpu", dtype: "fp32" }
+  ];
+  for (const attempt of attempts) {
     try {
+      onProgress("AIモデルを読み込んでいます…");
       pipe = await pipeline("background-removal", MODELS[modelKey].id, {
-        dtype: "q8",
-        device,
+        dtype: attempt.dtype,
+        device: attempt.device,
         progress_callback: progressCallback
       });
       break;
     } catch (error) {
       lastError = error;
-      console.warn(`AI cutout ${device} failed:`, error);
+      console.warn(
+        `AI cutout ${attempt.device}/${attempt.dtype} failed:`, error);
     }
   }
   if (!pipe) throw lastError || new Error("AIモデルを読み込めませんでした");
@@ -445,8 +453,7 @@ function openAiCutoutModal(state) {
     } catch (error) {
       console.error(error);
       status.textContent =
-        "AI切り抜きに失敗しました。通信を確認するか、"
-        + "「✂️ 背景を切り抜く」の自動切り抜きを使ってね";
+        `AI切り抜きに失敗しました（${error?.message || error}）。通信を確認するか、「✂️ 背景を切り抜く」の自動切り抜きを使ってね`;
     } finally {
       running = false;
       runButton.disabled = false;
