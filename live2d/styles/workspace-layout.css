@@ -1998,3 +1998,173 @@ button:focus-visible {
   background: #4c4f78; color: #fff; font-size: 15px;
 }
 .part-list-item .part-thumb { vertical-align: middle; }
+
+
+
+/* =========================
+   上バー統一＋ツール箱
+   live2d/styles/workspace-layout.css の一番最後に追加
+========================= */
+
+/* PCでは出さない */
+.mobile-top-bar,
+.tool-box {
+  display: none;
+}
+
+@media (max-width: 820px) {
+  /* 下タブバーは廃止（残っていても出さない） */
+  .mobile-tab-bar {
+    display: none !important;
+  }
+
+  /* 上バー：横スクロールで全部届く、44px以上 */
+  .mobile-top-bar {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 4px;
+    padding: 4px 6px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    background: rgba(16, 13, 30, .98);
+    border-bottom: 1px solid rgba(255, 150, 215, .4);
+    z-index: 8200;
+  }
+  .mobile-top-bar::-webkit-scrollbar { display: none; }
+
+  .mobile-top-bar button {
+    flex: 1 0 auto;
+    min-width: 52px;
+    min-height: 46px;
+    padding: 6px 10px;
+    border: none;
+    border-radius: 12px;
+    background: transparent;
+    color: #cfc4e8;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .mobile-top-bar button.active {
+    background: rgba(255, 95, 210, .22);
+    color: #fff;
+    box-shadow: inset 0 -2px 0 #ff5fd2;
+  }
+
+  /* パネルシートは画面下端まで（下タブ分の余白なし） */
+  .left-panel,
+  .right-panel,
+  .timeline-panel {
+    bottom: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .left-panel,
+  .right-panel {
+    max-height: 60dvh;
+  }
+
+  .studio-toast { bottom: 24px; }
+  .restore-banner { bottom: 24px; }
+
+  /* ツール箱：浮かぶ箱、移動・サイズ変更可 */
+  .tool-box {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    z-index: 8300;
+    max-width: calc(100vw - 8px);
+    max-height: calc(100dvh - 8px);
+    background: rgba(25, 26, 37, .97);
+    border: 1px solid rgba(255, 150, 215, .5);
+    border-radius: 16px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, .5);
+    overflow: hidden;
+  }
+  .tool-box.hidden { display: none; }
+
+  .tool-box-header {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 46px;
+    padding: 2px 6px 2px 10px;
+    background: rgba(255, 95, 210, .14);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .tool-box-grip { opacity: .7; font-size: 16px; }
+  .tool-box-title {
+    flex: 1 1 auto;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: .08em;
+  }
+  .tool-box-header button {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 4px 10px;
+    border: none;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, .08);
+    color: #fff;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .tool-box-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tool-box.collapsed .tool-box-body,
+  .tool-box.collapsed .tool-box-resize {
+    display: none;
+  }
+  .tool-box-body .panel-section {
+    border-bottom: none;
+    padding: 10px;
+  }
+  .tool-box-body .panel-title { display: none; }
+
+  /* ツールは折り返しグリッド：横並びで隠れない */
+  .tool-box .tool-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+    gap: 8px;
+  }
+  .tool-box .tool-button {
+    min-height: 56px;
+    white-space: normal;
+  }
+  .tool-box .mesh-points-button,
+  .tool-box .solo-lock-button {
+    grid-column: 1 / -1;
+    white-space: normal;
+  }
+
+  /* 右下のサイズ変更つまみ（指で掴める大きさ） */
+  .tool-box-resize {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 44px;
+    height: 44px;
+    cursor: nwse-resize;
+    touch-action: none;
+    background:
+      linear-gradient(135deg,
+        transparent 55%,
+        rgba(255, 150, 215, .8) 55%,
+        rgba(255, 150, 215, .8) 65%,
+        transparent 65%,
+        transparent 75%,
+        rgba(255, 150, 215, .8) 75%,
+        rgba(255, 150, 215, .8) 85%,
+        transparent 85%);
+    border-bottom-right-radius: 16px;
+  }
+}
