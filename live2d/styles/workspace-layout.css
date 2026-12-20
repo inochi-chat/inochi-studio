@@ -1841,3 +1841,95 @@ button:focus-visible {
   min-height: 1.4em;
   margin: 8px 0 0;
 }
+
+
+/* ===== パーツ拡大縮小ツール（workspace-layout.css 末尾へ追記） ===== */
+.scale-tool-panel {
+  position: fixed;
+  left: 8px;
+  right: 8px;
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  z-index: 9000;
+  max-width: 540px;
+  margin: 0 auto;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: rgba(24, 18, 48, .96);
+  border: 1px solid rgba(255, 150, 215, .45);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, .45);
+  color: #fff;
+  box-sizing: border-box;
+}
+.scale-tool-panel[hidden] { display: none; }
+.scale-tool-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+}
+.scale-tool-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #ffd7ef;
+  font-size: 14px;
+}
+.scale-tool-close {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  border-radius: 12px;
+  font-size: 17px;
+}
+.scale-tool-hint {
+  margin: 4px 0 8px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, .75);
+}
+.scale-tool-row {
+  display: grid;
+  grid-template-columns: 58px 1fr 56px;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.scale-tool-row input[type="range"] {
+  width: 100%;
+  height: 44px;
+  accent-color: #ff7ac3;
+  touch-action: pan-x;
+}
+.scale-tool-row output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #ffd7ef;
+}
+.scale-tool-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.scale-tool-buttons button {
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.scale-tool-panel button:disabled,
+.scale-tool-panel input:disabled { opacity: .45; }
+@media (min-width: 761px) {
+  .scale-tool-panel {
+    left: auto;
+    right: 16px;
+    bottom: 16px;
+    width: 380px;
+    margin: 0;
+  }
+}
