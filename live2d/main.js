@@ -94,8 +94,8 @@ function startEditor() {
     state,
     renderParameterUI,
     initializeHistory
-    initializeChatLink(state);
   );
+  initializeChatLink(state);
 
   // 編集履歴
   initializeHistory(state);
