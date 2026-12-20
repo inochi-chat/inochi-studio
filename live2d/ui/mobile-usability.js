@@ -140,7 +140,10 @@ export function initializeMobileUsability(state) {
   `;
   document.body.appendChild(tabBar);
 
+  let currentTab = "canvas";
+
   function setTab(name) {
+    currentTab = name;
     document.body.classList.toggle(
       "mobile-panel-left", name === "tools");
     document.body.classList.toggle(
@@ -169,7 +172,38 @@ export function initializeMobileUsability(state) {
       document.getElementById("redoButton")?.click();
       return;
     }
+    // 同じタブをもう一度押すと閉じてキャンバスに戻る
+    if (name === currentTab && name !== "canvas") {
+      setTab("canvas");
+      return;
+    }
     setTab(name);
+  });
+
+  // ---------- 機能連動 ----------
+  // パーツを選んだら設定タブへ、ツール・便利機能は
+  // ツール・パーツタブを開いたまま使う
+  document.addEventListener("click", event => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest("#partsList .part-item, #partsList li")) {
+      setTab("settings");
+      return;
+    }
+    if (target.closest(
+      ".tool-button, #importImageButton, .feature-pack button"
+    )) {
+      if (currentTab !== "tools") setTab("tools");
+    }
+  });
+
+  // ガイドバーの操作に合わせてタブも連動
+  guide.addEventListener("click", event => {
+    const action = event.target.dataset?.guide;
+    if (action === "import" || action === "preset-es"
+      || action === "preset-maru") {
+      setTab("tools");
+    }
   });
 
   // ---------- 自動保存 ----------
