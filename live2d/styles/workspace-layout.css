@@ -1473,3 +1473,53 @@ button:focus-visible {
   opacity: 1;
   transform: translate(-50%, 0);
 }
+
+
+/* =========================
+   AI切り抜き
+   live2d/styles/workspace-layout.css の一番最後に追加
+========================= */
+
+.ai-cutout-open {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 8px;
+  font-size: 15px;
+}
+
+.ai-preview-checker {
+  background:
+    repeating-conic-gradient(#cfd2e0 0% 25%, #ffffff 0% 50%)
+    0 0 / 24px 24px;
+}
+
+.ai-preview-white {
+  background: #ffffff;
+}
+
+.ai-preview-dark {
+  background: #17172a;
+}
+
+.feature-modal .ai-model,
+.feature-modal .ai-bg,
+.feature-modal .ai-before {
+  min-height: 48px;
+  flex: 1 1 auto;
+}
+
+.feature-modal .ai-run {
+  flex: 2 1 auto;
+  min-height: 52px;
+  font-size: 16px;
+}
+
+.feature-modal .ai-status {
+  min-height: 1.4em;
+  font-weight: 600;
+}
+
+.feature-modal input[type="range"] {
+  width: 100%;
+  min-height: 40px;
+}
