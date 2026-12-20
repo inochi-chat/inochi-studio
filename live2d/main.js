@@ -37,10 +37,10 @@ import { initializeMeshEditor } from "./mesh/mesh-editor.js";
 import { initializeMeshControls } from "./mesh/mesh-controls.js";
 
 import { initializeEditorMenu } from "./ui/editor-menu.js";
-import { initializeChatLink } from "./core/chat-link.js?v=1250";
-import { initializeMobileUsability } from "./ui/mobile-usability.js?v=1250";
-import { initializeFeaturePack } from "./ui/feature-pack.js?v=1250";
-import { initializeAiCutout } from "./ai/ai-cutout.js?v=1250";
+import { initializeChatLink } from "./core/chat-link.js?v=1260";
+import { initializeMobileUsability } from "./ui/mobile-usability.js?v=1260";
+import { initializeFeaturePack } from "./ui/feature-pack.js?v=1260";
+import { initializeAiCutout } from "./ai/ai-cutout.js?v=1260";
 
 const state = createEditorState();
 
