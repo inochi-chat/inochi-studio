@@ -200,6 +200,16 @@ export function applyBinding(state, bindingId) {
     return false;
   }
 
+  // 選択中だけ動く: 選択中パーツ（とそのデフォーマ／メッシュ）以外は固定
+  if (state.soloLock) {
+    const ownerPartId = binding.targetType === "part"
+      ? target.id
+      : target.partId;
+    if (ownerPartId !== state.selectedPartId) {
+      return false;
+    }
+  }
+
   const value = calculateBindingValue(
     binding,
     parameter.value
