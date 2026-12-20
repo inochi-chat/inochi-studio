@@ -37,15 +37,15 @@ import { initializeMeshEditor } from "./mesh/mesh-editor.js";
 import { initializeMeshControls } from "./mesh/mesh-controls.js";
 
 import { initializeEditorMenu } from "./ui/editor-menu.js";
-import { initializeChatLink } from "./core/chat-link.js?v=1700";
-import { initializeMobileUsability } from "./ui/mobile-usability.js?v=1700";
-import { initializeFeaturePack } from "./ui/feature-pack.js?v=1700";
-import { initializeFeaturesAll } from "./ui/features-all.js?v=1700";
-import { initializeAiCutout } from "./ai/ai-cutout.js?v=1700";
-import { initializeSheetSlicer } from "./ui/sheet-slicer.js?v=1700";
-import { initializeInpaint } from "./ui/inpaint.js?v=1700";
-import { initializeSelectTools } from "./ui/select-tools.js?v=1700";
-import { initializePartExport } from "./ui/part-export.js?v=1700";
+import { initializeChatLink } from "./core/chat-link.js?v=1800";
+import { initializeMobileUsability } from "./ui/mobile-usability.js?v=1800";
+import { initializeFeaturePack } from "./ui/feature-pack.js?v=1800";
+import { initializeFeaturesAll } from "./ui/features-all.js?v=1800";
+import { initializeAiCutout } from "./ai/ai-cutout.js?v=1800";
+import { initializeSheetSlicer } from "./ui/sheet-slicer.js?v=1800";
+import { initializeInpaint } from "./ui/inpaint.js?v=1800";
+import { initializeSelectTools } from "./ui/select-tools.js?v=1800";
+import { initializePartExport } from "./ui/part-export.js?v=1800";
 
 const state = createEditorState();
 
@@ -71,8 +71,21 @@ function startEditor() {
   initializeTimelineToggle();
   initializePanelReset();
 
+  // 空状態の案内（◇ モデルを制作しよう）はパーツが無い時だけ出す。
+  // 画像読込以外（プロジェクトJSON読込・自動保存の復元・シート切り出し等）でも
+  // 消えるよう、描画のたびにパーツ数で切り替える。
+  const syncCanvasEmpty = () => {
+    const empty = document.getElementById("canvasEmpty");
+    if (!empty) return;
+    const hasParts = (state.parts || []).length > 0;
+    empty.style.display = hasParts ? "none" : "";
+    empty.style.pointerEvents = hasParts ? "none" : "";
+  };
+  state.syncCanvasEmpty = syncCanvasEmpty;
+
   // 描画更新
   state.requestRender = () => {
+    syncCanvasEmpty();
     renderCanvas(state);
     state.requestTimelineRender?.();
   };
@@ -82,6 +95,9 @@ function startEditor() {
   initializePhysicsUI(state);
 
   renderCanvas(state);
+  syncCanvasEmpty();
+  // 描画を呼ばない経路でパーツが増減しても案内が残らないよう見張る
+  setInterval(syncCanvasEmpty, 500);
 
   // パラメータ
   initializeParameterControls(state);
