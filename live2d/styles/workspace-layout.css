@@ -877,3 +877,68 @@ body.live2d-editor {
     overflow-y: auto;
   }
 }
+
+
+/* =========================
+   スマホ表示修正2（ボタン）
+   live2d/styles/workspace-layout.css の一番最後に追加
+========================= */
+
+@media (max-width: 820px) {
+  .editor-header {
+    display: flex;
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .header-left {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .editor-logo {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .editor-mode {
+    display: none;
+  }
+
+  .header-center,
+  .header-right {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 6px 8px;
+  }
+
+  .editor-header button {
+    flex: 0 0 auto;
+    width: auto;
+    height: auto;
+    min-height: 40px;
+    padding: 8px 12px;
+    white-space: nowrap;
+    writing-mode: horizontal-tb;
+    overflow: visible;
+  }
+
+  .canvas-toolbar {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .canvas-toolbar button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+}
