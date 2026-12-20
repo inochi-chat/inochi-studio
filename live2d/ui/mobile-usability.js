@@ -1,10 +1,10 @@
 // =========================
 // スマホ使いやすさパック
-// ・下タブ（キャンバス／ツール／設定／流れ）
+// ・パネル切替（上バーから操作。下タブバーは廃止）
 // ・ガイド付き作成フロー（画像読込→プリセット→書き出し）
 // ・自動保存と復元（IndexedDB）
 // ・トースト通知
-// PC表示ではタブバーとガイドバーは出ません（CSS側で制御）。
+// PC表示では上バーとガイドバーは出ません（CSS側で制御）。
 // =========================
 
 import {
@@ -79,7 +79,7 @@ function clickByText(text) {
 }
 
 export function initializeMobileUsability(state) {
-  if (document.getElementById("mobileTabBar")) return;
+  if (document.getElementById("guideBar")) return;
 
   // ---------- ガイドバー（作成の流れ） ----------
   const guide = document.createElement("div");
@@ -126,20 +126,10 @@ export function initializeMobileUsability(state) {
     setTimeout(updateGuide, 600);
   });
 
-  // ---------- 下タブバー ----------
-  const tabBar = document.createElement("nav");
-  tabBar.id = "mobileTabBar";
-  tabBar.className = "mobile-tab-bar";
-  tabBar.innerHTML = `
-    <button type="button" data-tab="canvas" class="active">キャンバス</button>
-    <button type="button" data-tab="tools">ツール・パーツ</button>
-    <button type="button" data-tab="settings">設定</button>
-    <button type="button" data-tab="timeline">タイムライン</button>
-    <button type="button" data-tab="undo">↶</button>
-    <button type="button" data-tab="redo">↷</button>
-  `;
-  document.body.appendChild(tabBar);
-
+  // ---------- パネル切替（上バーから呼ぶ） ----------
+  // 下タブバーは廃止。ui/topbar.js の上バーが
+  // state.setMobileTab("canvas"|"tools"|"settings"|"timeline")
+  // を呼ぶ。"tools" は左パネル（パーツ・便利機能）。
   let currentTab = "canvas";
 
   function setTab(name) {
@@ -150,39 +140,19 @@ export function initializeMobileUsability(state) {
       "mobile-panel-right", name === "settings");
     document.body.classList.toggle(
       "mobile-panel-timeline", name === "timeline");
-    tabBar.querySelectorAll("button[data-tab]").forEach(button => {
-      button.classList.toggle(
-        "active", button.dataset.tab === name);
-    });
+    document.dispatchEvent(
+      new CustomEvent("inochi:mobile-tab", { detail: name }));
     // パネル表示切替でキャンバスサイズが変わるため再描画
     setTimeout(() => {
       window.dispatchEvent(new Event("resize"));
       state.requestRender?.();
     }, 60);
   }
-
-  tabBar.addEventListener("click", event => {
-    const name = event.target.dataset?.tab;
-    if (!name) return;
-    if (name === "undo") {
-      document.getElementById("undoButton")?.click();
-      return;
-    }
-    if (name === "redo") {
-      document.getElementById("redoButton")?.click();
-      return;
-    }
-    // 同じタブをもう一度押すと閉じてキャンバスに戻る
-    if (name === currentTab && name !== "canvas") {
-      setTab("canvas");
-      return;
-    }
-    setTab(name);
-  });
+  state.setMobileTab = setTab;
+  state.getMobileTab = () => currentTab;
 
   // ---------- 機能連動 ----------
-  // パーツを選んだら設定タブへ、ツール・便利機能は
-  // ツール・パーツタブを開いたまま使う
+  // パーツを選んだら設定へ、便利機能はパーツパネルを開いたまま使う
   document.addEventListener("click", event => {
     const target = event.target;
     if (!(target instanceof Element)) return;
@@ -191,7 +161,7 @@ export function initializeMobileUsability(state) {
       return;
     }
     if (target.closest(
-      ".tool-button, #importImageButton, .feature-pack button"
+      "#importImageButton, .feature-pack button"
     )) {
       if (currentTab !== "tools") setTab("tools");
     }
