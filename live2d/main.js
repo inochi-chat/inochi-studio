@@ -1,7 +1,7 @@
 
 import { createEditorState } from "./core/editor-state.js";
 import { initializeEditor } from "./core/editor-init.js";
-import { renderCanvas } from "./canvas/canvas-renderer.js?v=2000";
+import { renderCanvas } from "./canvas/canvas-renderer.js?v=2200";
 
 import { initializePhysicsManager } from "./physics/physics-manager.js";
 import { initializePhysicsUI } from "./physics/physics-ui.js";
@@ -37,17 +37,19 @@ import { initializeMeshEditor } from "./mesh/mesh-editor.js";
 import { initializeMeshControls } from "./mesh/mesh-controls.js";
 
 import { initializeEditorMenu } from "./ui/editor-menu.js";
-import { initializeChatLink } from "./core/chat-link.js?v=2000";
-import { initializeMobileUsability } from "./ui/mobile-usability.js?v=2000";
-import { initializeFeaturePack } from "./ui/feature-pack.js?v=2000";
-import { initializeFeaturesAll } from "./ui/features-all.js?v=2000";
-import { initializeAiCutout } from "./ai/ai-cutout.js?v=2000";
-import { initializeSheetSlicer } from "./ui/sheet-slicer.js?v=2000";
-import { initializeInpaint } from "./ui/inpaint.js?v=2000";
-import { initializeSelectTools } from "./ui/select-tools.js?v=2000";
-import { initializePartExport } from "./ui/part-export.js?v=2000";
-import { initializeScaleTool } from "./ui/scale-tool.js?v=2000";
-import { initializeMeshPoints } from "./ui/mesh-points.js?v=2000";
+import { initializeChatLink } from "./core/chat-link.js?v=2200";
+import { initializeMobileUsability } from "./ui/mobile-usability.js?v=2200";
+import { initializeFeaturePack } from "./ui/feature-pack.js?v=2200";
+import { initializeFeaturesAll } from "./ui/features-all.js?v=2200";
+import { initializeAiCutout } from "./ai/ai-cutout.js?v=2200";
+import { initializeSheetSlicer } from "./ui/sheet-slicer.js?v=2200";
+import { initializeInpaint } from "./ui/inpaint.js?v=2200";
+import { initializeSelectTools } from "./ui/select-tools.js?v=2200";
+import { initializePartExport } from "./ui/part-export.js?v=2200";
+import { initializeScaleTool } from "./ui/scale-tool.js?v=2200";
+import { initializeMeshPoints } from "./ui/mesh-points.js?v=2200";
+import { initializePartSelect } from "./ui/part-select.js?v=2200";
+import { initializeSoloLock } from "./ui/solo-lock.js?v=2200";
 
 const state = createEditorState();
 
@@ -132,6 +134,8 @@ function startEditor() {
   initializePartExport(state);
   initializeScaleTool(state);
   initializeMeshPoints(state);
+  initializePartSelect(state);
+  initializeSoloLock(state);
 
   // 編集履歴
   initializeHistory(state);
