@@ -1,4 +1,13 @@
 
+// メッシュ点（白い丸）は、既定ではメッシュ／変形ツールの時だけ表示する。
+// 👁ボタンで 常に表示／非表示 にも切り替えられる（state.meshPointsMode）。
+function shouldShowMeshPoints(state) {
+  const mode = state.meshPointsMode || "auto";
+  if (mode === "always") return true;
+  if (mode === "never") return false;
+  return state.activeTool === "mesh" || state.activeTool === "deform";
+}
+
 export function renderCanvas(state) {
   const canvas = state.canvas;
   const context = state.context;
@@ -638,6 +647,7 @@ function drawPaintStrokes(state, context) {
 
 function drawMeshes(state, context) {
   if (!state.meshes) return;
+  if (!shouldShowMeshPoints(state)) return;
 
   context.save();
 
@@ -649,13 +659,16 @@ function drawMeshes(state, context) {
     );
 
     if (!part || !part.visible || !part.image) continue;
+    // 選択中パーツの点だけ表示する（全パーツ分出すと白い丸の束になる）
+    if (state.selectedPartId && part.id !== state.selectedPartId) continue;
+    if (!state.selectedPartId) continue;
     if (getWarpDeformer(state, part.id)) continue;
 
     const vertices = mesh.vertices || [];
     const triangles = mesh.triangles || [];
 
-    context.strokeStyle = "#44e5ff";
-    context.lineWidth = 1.5;
+    context.strokeStyle = "rgba(68,229,255,0.35)";
+    context.lineWidth = 1;
     context.beginPath();
 
     for (const triangle of triangles) {
@@ -689,11 +702,11 @@ function drawMeshes(state, context) {
       );
 
       context.beginPath();
-      context.arc(point.x, point.y, 3.5, 0, Math.PI * 2);
-      context.fillStyle = "#ffffff";
+      context.arc(point.x, point.y, 2.2, 0, Math.PI * 2);
+      context.fillStyle = "rgba(255,255,255,0.85)";
       context.fill();
-      context.strokeStyle = "#8b5cf6";
-      context.lineWidth = 1.5;
+      context.strokeStyle = "rgba(139,92,246,0.8)";
+      context.lineWidth = 1;
       context.stroke();
     }
   }
@@ -771,6 +784,7 @@ function drawResizeHandles(state, context) {
 }
 
 function drawDeformers(state, context) {
+  if (!shouldShowMeshPoints(state)) return;
   const deformers = state.deformers || [];
   const selectedId =
     state.deformerManager?.selectedDeformerId;
@@ -855,11 +869,11 @@ function drawDeformers(state, context) {
       const point = toScreen(vertex);
 
       context.beginPath();
-      context.arc(point.x, point.y, 6, 0, Math.PI * 2);
+      context.arc(point.x, point.y, 4, 0, Math.PI * 2);
 
       context.fillStyle = vertex.locked
-        ? "#888888"
-        : "#ffffff";
+        ? "rgba(136,136,136,0.85)"
+        : "rgba(255,255,255,0.9)";
 
       context.fill();
       context.strokeStyle = "#ff8c42";
