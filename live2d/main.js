@@ -37,13 +37,14 @@ import { initializeMeshEditor } from "./mesh/mesh-editor.js";
 import { initializeMeshControls } from "./mesh/mesh-controls.js";
 
 import { initializeEditorMenu } from "./ui/editor-menu.js";
-import { initializeChatLink } from "./core/chat-link.js?v=1500";
-import { initializeMobileUsability } from "./ui/mobile-usability.js?v=1500";
-import { initializeFeaturePack } from "./ui/feature-pack.js?v=1500";
-import { initializeFeaturesAll } from "./ui/features-all.js?v=1500";
-import { initializeAiCutout } from "./ai/ai-cutout.js?v=1500";
-import { initializeSheetSlicer } from "./ui/sheet-slicer.js?v=1500";
-import { initializeInpaint } from "./ui/inpaint.js?v=1500";
+import { initializeChatLink } from "./core/chat-link.js?v=1600";
+import { initializeMobileUsability } from "./ui/mobile-usability.js?v=1600";
+import { initializeFeaturePack } from "./ui/feature-pack.js?v=1600";
+import { initializeFeaturesAll } from "./ui/features-all.js?v=1600";
+import { initializeAiCutout } from "./ai/ai-cutout.js?v=1600";
+import { initializeSheetSlicer } from "./ui/sheet-slicer.js?v=1600";
+import { initializeInpaint } from "./ui/inpaint.js?v=1600";
+import { initializeSelectTools } from "./ui/select-tools.js?v=1600";
 
 const state = createEditorState();
 
@@ -108,6 +109,7 @@ function startEditor() {
   initializeFeaturesAll(state);
   initializeSheetSlicer(state);
   initializeInpaint(state);
+  initializeSelectTools(state);
 
   // 編集履歴
   initializeHistory(state);
