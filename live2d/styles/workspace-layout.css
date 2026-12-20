@@ -1933,3 +1933,12 @@ button:focus-visible {
     margin: 0;
   }
 }
+
+
+/* メッシュ点表示切替ボタン（workspace-layout.css 末尾へ追記） */
+.mesh-points-button {
+  grid-column: 1 / -1;
+  min-height: 44px;
+  font-size: 13px;
+  white-space: nowrap;
+}
