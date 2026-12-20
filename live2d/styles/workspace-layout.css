@@ -1942,3 +1942,59 @@ button:focus-visible {
   font-size: 13px;
   white-space: nowrap;
 }
+
+
+/* 選択中だけ動く（ソロ固定）ボタン */
+.solo-lock-button {
+  grid-column: 1 / -1;
+  min-height: 44px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.solo-lock-button.active {
+  background: linear-gradient(135deg, #ff7eb6, #b388ff);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 2px 10px rgba(255, 126, 182, .45);
+}
+
+
+/* パーツ選択改善：長押し候補シート */
+.part-picker-sheet { position: fixed; inset: 0; z-index: 10000; }
+.part-picker-backdrop {
+  position: absolute; inset: 0; background: rgba(20, 16, 40, 0.45);
+}
+.part-picker-panel {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  max-height: 62dvh; display: flex; flex-direction: column;
+  background: #262840; color: #fff;
+  border-radius: 16px 16px 0 0; padding: 14px;
+  box-shadow: 0 -6px 24px rgba(0,0,0,0.35);
+}
+.part-picker-title { font-weight: 700; margin-bottom: 10px; }
+.part-picker-list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.part-picker-row {
+  display: flex; align-items: center; gap: 8px;
+  background: #323450; border-radius: 10px; padding: 6px;
+}
+.part-picker-row.active { outline: 2px solid #a78bfa; }
+.part-picker-thumb {
+  width: 48px; height: 48px; object-fit: contain; flex: 0 0 48px;
+  border-radius: 6px;
+  background: repeating-conic-gradient(#3a3d55 0% 25%, #2c2f45 0% 50%) 0 0/12px 12px;
+}
+.part-picker-name {
+  flex: 1; min-width: 0; min-height: 48px; text-align: left;
+  background: transparent; border: 0; color: #fff;
+  font-size: 15px; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis;
+}
+.part-picker-toggle {
+  width: 48px; height: 48px; flex: 0 0 48px;
+  background: #3d4066; border: 0; border-radius: 10px; font-size: 18px;
+}
+.part-picker-close {
+  min-height: 48px; margin-top: 10px; border: 0; border-radius: 10px;
+  background: #4c4f78; color: #fff; font-size: 15px;
+}
+.part-list-item .part-thumb { vertical-align: middle; }
