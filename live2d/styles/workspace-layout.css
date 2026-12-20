@@ -1778,3 +1778,66 @@ button:focus-visible {
   text-align: right;
   font-weight: 700;
 }
+
+
+/* ===== パーツ別PNG一括書き出し（?v=1700） ===== */
+.feature-modal .pe-note { margin: 4px 0 10px; }
+.feature-modal .pe-options {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.feature-modal .pe-options select {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 4px;
+  font-size: 16px;
+}
+.feature-modal .pe-check,
+.feature-modal .pe-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.feature-modal .pe-check input,
+.feature-modal .pe-row input {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+.feature-modal .pe-list {
+  max-height: 38dvh;
+  overflow-y: auto;
+  border: 1px solid var(--border, #ddd);
+  border-radius: 10px;
+  padding: 4px 10px;
+  margin-bottom: 10px;
+}
+.feature-modal .pe-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.feature-modal .pe-meta {
+  flex: none;
+  opacity: 0.7;
+  font-size: 0.85em;
+}
+.feature-modal .pe-actions {
+  display: grid;
+  gap: 8px;
+}
+.feature-modal .pe-actions button {
+  min-height: 48px;
+  font-size: 16px;
+}
+.feature-modal .pe-zip {
+  font-weight: bold;
+}
+.feature-modal .pe-status {
+  min-height: 1.4em;
+  margin: 8px 0 0;
+}
