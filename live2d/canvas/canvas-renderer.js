@@ -743,6 +743,21 @@ function drawSelection(state, context) {
 
   context.closePath();
   context.stroke();
+
+  // 選択中パーツ名ラベル（邪魔にならない小さめ表示）
+  const label = part.name || "";
+  if (label) {
+    context.font = "12px sans-serif";
+    const w = context.measureText(label).width + 12;
+    const lx = Math.max(2, points[0].x);
+    const ly = Math.max(2, points[0].y - 22);
+    context.fillStyle = "rgba(88, 60, 180, 0.85)";
+    context.beginPath();
+    context.roundRect(lx, ly, w, 18, 9);
+    context.fill();
+    context.fillStyle = "#ffffff";
+    context.fillText(label, lx + 6, ly + 13);
+  }
   context.restore();
 }
 
