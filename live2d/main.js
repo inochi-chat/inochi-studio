@@ -37,8 +37,9 @@ import { initializeMeshEditor } from "./mesh/mesh-editor.js";
 import { initializeMeshControls } from "./mesh/mesh-controls.js";
 
 import { initializeEditorMenu } from "./ui/editor-menu.js";
-import { initializeChatLink } from "./core/chat-link.js?v=1200";
-import { initializeMobileUsability } from "./ui/mobile-usability.js?v=1200";
+import { initializeChatLink } from "./core/chat-link.js?v=1210";
+import { initializeMobileUsability } from "./ui/mobile-usability.js?v=1210";
+import { initializeFeaturePack } from "./ui/feature-pack.js?v=1210";
 
 const state = createEditorState();
 
@@ -98,6 +99,7 @@ function startEditor() {
   );
   initializeChatLink(state);
   initializeMobileUsability(state);
+  initializeFeaturePack(state);
 
   // 編集履歴
   initializeHistory(state);
