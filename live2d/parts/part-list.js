@@ -105,6 +105,27 @@ export function renderPartList(state) {
 
   container.appendChild(filterSelect);
 
+  // 名前・カテゴリ検索
+  const searchInput = document.createElement("input");
+  searchInput.type = "search";
+  searchInput.placeholder = "🔍 パーツ名で検索";
+  searchInput.className = "part-search-input";
+  searchInput.value = state.partSearchQuery || "";
+  Object.assign(searchInput.style, {
+    width: "100%", minHeight: "44px", padding: "8px",
+    margin: "4px 0", boxSizing: "border-box",
+    background: "#34364b", color: "white",
+    border: "1px solid #777", borderRadius: "6px"
+  });
+  searchInput.addEventListener("input", () => {
+    state.partSearchQuery = searchInput.value;
+    const pos = searchInput.selectionStart;
+    renderPartList(state);
+    const again = container.querySelector(".part-search-input");
+    if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+  });
+  container.appendChild(searchInput);
+
   // グループ作成
   const groupCreateArea = document.createElement("div");
   groupCreateArea.style.display = "flex";
@@ -156,11 +177,15 @@ export function renderPartList(state) {
     return;
   }
 
+  const query = (state.partSearchQuery || "").trim().toLowerCase();
   const filteredParts = state.parts.filter(part => {
-    return (
-      state.partCategoryFilter === "すべて" ||
-      (part.category || "未分類") === state.partCategoryFilter
-    );
+    if (state.partCategoryFilter !== "すべて" &&
+        (part.category || "未分類") !== state.partCategoryFilter) {
+      return false;
+    }
+    if (!query) return true;
+    return (part.name || "").toLowerCase().includes(query) ||
+           (part.category || "").toLowerCase().includes(query);
   });
 
   // グループごとに表示
@@ -297,6 +322,11 @@ export function renderPartList(state) {
   }
 
   container.appendChild(ungroupedSection);
+
+  const active = container.querySelector(".part-list-item.active");
+  if (active && !container.querySelector(".part-search-input:focus")) {
+    active.scrollIntoView({ block: "nearest" });
+  }
 }
 
 function createPartItem(state, part) {
@@ -306,6 +336,22 @@ function createPartItem(state, part) {
   if (part.id === state.selectedPartId) {
     item.classList.add("active");
   }
+
+  item.dataset.partId = part.id;
+
+  const thumb = document.createElement("img");
+  thumb.className = "part-thumb";
+  thumb.alt = "";
+  thumb.loading = "lazy";
+  try {
+    thumb.src = part.image?.src ||
+      (part.image?.toDataURL ? part.image.toDataURL("image/png") : "");
+  } catch (_) { thumb.src = ""; }
+  Object.assign(thumb.style, {
+    width: "44px", height: "44px", objectFit: "contain",
+    flex: "0 0 44px", borderRadius: "6px",
+    background: "repeating-conic-gradient(#3a3d55 0% 25%, #2c2f45 0% 50%) 0 0/12px 12px"
+  });
 
   const name = document.createElement("span");
   name.className = "part-name";
@@ -542,6 +588,7 @@ function createPartItem(state, part) {
   });
 
   item.append(
+    thumb,
     name,
     categorySelect,
     groupSelect,
