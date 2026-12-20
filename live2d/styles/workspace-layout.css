@@ -2168,3 +2168,14 @@ button:focus-visible {
     border-bottom-right-radius: 16px;
   }
 }
+
+/* AI切り抜き・シート切り出し強化 (?v=2400) workspace-layout.css末尾へ */
+.ai-models{flex-wrap:wrap}
+.ai-models .ai-model{min-height:44px;flex:1 1 46%}
+.ai-preview-pink{background:#ffd7e6}
+.ai-preview-green{background:#b8f0c8}
+.ai-point-fg.active,.ai-point-bg.active{background:linear-gradient(135deg,#ff7eb6,#a78bfa);color:#fff}
+.sheet-slicer-bulk{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.sheet-slicer-bulk button,.sheet-slicer-bulk select{min-height:44px;padding:8px 10px;border-radius:10px}
+.sheet-slicer-check{display:flex;align-items:center;gap:8px;min-height:44px}
+.sheet-slicer-check input{width:24px;height:24px}
