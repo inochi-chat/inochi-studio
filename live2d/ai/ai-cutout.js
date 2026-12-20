@@ -185,12 +185,14 @@ function toCanvas(image, maxSide = 1600) {
 
 // ---------- AIモデル（遅延読み込み＋キャッシュ） ----------
 const pipelines = new Map();
+let RawImageClass = null;
 
 async function loadPipeline(modelKey, onProgress) {
   if (pipelines.has(modelKey)) return pipelines.get(modelKey);
   onProgress("AIの部品を読み込んでいます…");
   const transformers = await import(TRANSFORMERS_CDN);
-  const { pipeline, env } = transformers;
+  const { pipeline, env, RawImage } = transformers;
+  RawImageClass = RawImage;
   env.allowLocalModels = false;
   // ブラウザキャッシュにモデルを残す（2回目から速い）
   env.useBrowserCache = true;
@@ -239,14 +241,21 @@ async function runAiMask(modelKey, sourceCanvas, onProgress) {
   onProgress("AIがキャラを見分けています…");
   // 推論は長辺1024まで（スマホ速度）。マスクは後で拡大する
   const inferCanvas = toCanvas(sourceCanvas, 1024);
-  const blob = await new Promise(resolve =>
-    inferCanvas.toBlob(resolve, "image/png"));
-  const url = URL.createObjectURL(blob);
   try {
-    const output = await pipe(url);
-    const maskImage = Array.isArray(output)
-      ? output[0]?.mask : output?.mask;
-    if (!maskImage) throw new Error("AIマスクを取得できませんでした");
+    // blob URL経由はiPhoneで失敗することがあるので、
+    // ピクセルを直接RawImageにして渡す
+    const ictx = inferCanvas.getContext("2d", { willReadFrequently: true });
+    const pixels = ictx.getImageData(
+      0, 0, inferCanvas.width, inferCanvas.height);
+    const input = new RawImageClass(
+      new Uint8ClampedArray(pixels.data),
+      inferCanvas.width, inferCanvas.height, 4);
+    const output = await pipe(input);
+    const first = Array.isArray(output) ? output[0] : output;
+    const maskImage = first?.mask || first;
+    if (!maskImage?.data) {
+      throw new Error("AIマスクを取得できませんでした");
+    }
     // RawImage → アルファ配列（元サイズへ拡大）
     const maskCanvas = document.createElement("canvas");
     maskCanvas.width = maskImage.width;
@@ -255,8 +264,10 @@ async function runAiMask(modelKey, sourceCanvas, onProgress) {
     const imageData = mctx.createImageData(
       maskImage.width, maskImage.height);
     const channels = maskImage.channels || 1;
+    // 4チャンネル画像が返る場合はアルファをマスクとして使う
+    const channelIndex = channels === 4 ? 3 : 0;
     for (let p = 0; p < maskImage.width * maskImage.height; p++) {
-      const value = maskImage.data[p * channels];
+      const value = maskImage.data[p * channels + channelIndex];
       imageData.data[p * 4] = value;
       imageData.data[p * 4 + 1] = value;
       imageData.data[p * 4 + 2] = value;
@@ -277,8 +288,10 @@ async function runAiMask(modelKey, sourceCanvas, onProgress) {
       alpha[p] = scaledData[p * 4] / 255;
     }
     return alpha;
-  } finally {
-    URL.revokeObjectURL(url);
+  } catch (error) {
+    // 失敗したパイプラインは捨てて次回作り直す
+    pipelines.delete(modelKey);
+    throw error;
   }
 }
 
