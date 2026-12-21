@@ -81,7 +81,9 @@ export function createProjectData(state) {
     color: state.paintManager.color,
     size: state.paintManager.size,
     opacity: state.paintManager.opacity,
-    eraser: state.paintManager.eraser
+    eraser: state.paintManager.eraser,
+    smoothing: state.paintManager.smoothing,
+    taper: state.paintManager.taper
   } : null,
     
     meshes: cloneData(state.meshes || []),
