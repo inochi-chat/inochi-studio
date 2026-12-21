@@ -24,6 +24,19 @@ function getPressure(point) {
   );
 }
 
+function getSymmetrySettings(state) {
+  return {
+    horizontal: Boolean(state.symmetryHorizontal),
+    vertical: Boolean(state.symmetryVertical),
+    centerX: Number.isFinite(state.symmetryCenterX)
+      ? state.symmetryCenterX
+      : 0,
+    centerY: Number.isFinite(state.symmetryCenterY)
+      ? state.symmetryCenterY
+      : 0
+  };
+}
+
 export function initializePaintManager(state) {
   state.paintManager = {
     ...DEFAULT_SETTINGS,
@@ -43,6 +56,25 @@ export function initializePaintManager(state) {
     3
   );
 
+  state.symmetryHorizontal =
+    Boolean(state.symmetryHorizontal);
+
+  state.symmetryVertical =
+    Boolean(state.symmetryVertical);
+
+  state.symmetryCenterX =
+    Number.isFinite(state.symmetryCenterX)
+      ? state.symmetryCenterX
+      : 0;
+
+  state.symmetryCenterY =
+    Number.isFinite(state.symmetryCenterY)
+      ? state.symmetryCenterY
+      : 0;
+
+  state.showSymmetryGuides =
+    state.showSymmetryGuides !== false;
+
   state.parts.forEach(part => {
     if (!Array.isArray(part.paintStrokes)) {
       part.paintStrokes = [];
@@ -50,6 +82,8 @@ export function initializePaintManager(state) {
   });
 
   state.refreshPaintUI?.();
+  state.refreshSymmetryUI?.();
+
   console.log("Paint Manager: Ready");
 }
 
@@ -87,6 +121,53 @@ export function setPaintSettings(state, settings = {}) {
   return true;
 }
 
+export function setSymmetrySettings(state, settings = {}) {
+  if (typeof settings.horizontal === "boolean") {
+    state.symmetryHorizontal = settings.horizontal;
+  }
+
+  if (typeof settings.vertical === "boolean") {
+    state.symmetryVertical = settings.vertical;
+  }
+
+  if (Number.isFinite(settings.centerX)) {
+    state.symmetryCenterX = clamp(
+      settings.centerX,
+      -100000,
+      100000
+    );
+  }
+
+  if (Number.isFinite(settings.centerY)) {
+    state.symmetryCenterY = clamp(
+      settings.centerY,
+      -100000,
+      100000
+    );
+  }
+
+  if (typeof settings.showGuides === "boolean") {
+    state.showSymmetryGuides = settings.showGuides;
+  }
+
+  state.refreshSymmetryUI?.();
+  state.requestRender?.();
+
+  return true;
+}
+
+export function getSymmetrySettingsForRender(state) {
+  return getSymmetrySettings(state);
+}
+
+function createStrokePoint(point) {
+  return {
+    x: point.x,
+    y: point.y,
+    pressure: getPressure(point)
+  };
+}
+
 export function beginPaintStroke(state, partId, point) {
   const manager = state.paintManager;
 
@@ -111,11 +192,9 @@ export function beginPaintStroke(state, partId, point) {
 
   recordHistory(state);
 
-  const firstPoint = {
-    x: point.x,
-    y: point.y,
-    pressure: getPressure(point)
-  };
+  const firstPoint = createStrokePoint(point);
+
+  const symmetry = getSymmetrySettings(state);
 
   const stroke = {
     id: `paint_${manager.nextId++}`,
@@ -125,6 +204,7 @@ export function beginPaintStroke(state, partId, point) {
     eraser: manager.eraser,
     smoothing: manager.smoothing ?? 0.35,
     taper: manager.taper ?? 0.35,
+    symmetry,
     points: [firstPoint]
   };
 
@@ -170,11 +250,7 @@ export function appendPaintPoint(state, point) {
 
   if (rawDistance < 0.15) return false;
 
-  const rawPoint = {
-    x: point.x,
-    y: point.y,
-    pressure: getPressure(point)
-  };
+  const rawPoint = createStrokePoint(point);
 
   current.rawPoints.push(rawPoint);
 
@@ -461,7 +537,6 @@ export function fillPartArea(
     visited[startIndex] = 1;
     queue[tail++] = startIndex;
 
-    // 上下左右だけで範囲を判定
     while (head < tail) {
       const index = queue[head++];
       const x = index % width;
@@ -487,7 +562,6 @@ export function fillPartArea(
 
     if (!tail) return false;
 
-    // 塗り範囲の拡張：0〜3px
     const expand = clamp(
       Number(state.fillExpand ?? 1),
       0,
@@ -524,7 +598,6 @@ export function fillPartArea(
 
     visited.set(expanded);
 
-    // 塗る領域を連続した範囲に圧縮
     const runs = [];
     let runStart = -1;
 
