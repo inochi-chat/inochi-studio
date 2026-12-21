@@ -1,0 +1,541 @@
+
+import {
+  getPartSize,
+  partPointToScreen,
+  getAdjustedPartImage,
+  getWarpDeformer
+} from "./render-utils.js";
+
+// ========================================
+// パーツ描画
+// ========================================
+
+export function drawParts(state, context) {
+  const scale = state.zoom || 1;
+
+  for (const part of state.parts || []) {
+    if (!part.visible || !part.image) continue;
+
+    const { width, height } = getPartSize(part);
+    if (!width || !height) continue;
+
+    const strokes = part.maskStrokes || [];
+
+    if (!strokes.length) {
+      drawSinglePart(state, context, part, width, height, scale);
+      continue;
+    }
+
+    const layer = getMaskCanvas(
+      state,
+      part.id,
+      context.canvas.width,
+      context.canvas.height
+    );
+
+    const layerContext = layer.getContext("2d");
+    layerContext.clearRect(0, 0, layer.width, layer.height);
+
+    drawSinglePart(
+      state,
+      layerContext,
+      part,
+      width,
+      height,
+      scale
+    );
+
+    applyMaskStrokes(state, layer, part, strokes);
+
+    context.drawImage(layer, 0, 0);
+  }
+
+  // 削除されたパーツの色調補正キャッシュを整理
+  if (state.colorAdjustmentCache) {
+    const activeIds = new Set(
+      (state.parts || []).map(part => part.id)
+    );
+
+    for (const partId of state.colorAdjustmentCache.keys()) {
+      if (!activeIds.has(partId)) {
+        state.colorAdjustmentCache.delete(partId);
+      }
+    }
+  }
+}
+
+function drawSinglePart(state, context, part, width, height, scale) {
+  context.save();
+
+  context.globalAlpha = Math.max(
+    0,
+    Math.min(1, part.opacity ?? 1)
+  );
+
+  const sourceImage = getAdjustedPartImage(state, part);
+  const deformer = getWarpDeformer(state, part.id);
+
+  if (deformer) {
+    drawWarpedImage(
+      state,
+      context,
+      part,
+      deformer,
+      sourceImage
+    );
+
+    context.restore();
+    return;
+  }
+
+  const x =
+    (part.x || 0) * scale +
+    (state.panX || 0);
+
+  const y =
+    (part.y || 0) * scale +
+    (state.panY || 0);
+
+  const mesh = state.meshes?.find(
+    item => item.partId === part.id
+  );
+
+  if (!mesh || !mesh.vertices?.length || !mesh.triangles?.length) {
+    drawNormalPart(
+      state,
+      context,
+      part,
+      x,
+      y,
+      width,
+      height,
+      sourceImage
+    );
+
+    context.restore();
+    return;
+  }
+
+  const isUndeformed = mesh.vertices.every(vertex =>
+    Math.abs(vertex.x - vertex.originalX) < 0.001 &&
+    Math.abs(vertex.y - vertex.originalY) < 0.001
+  );
+
+  if (isUndeformed) {
+    drawNormalPart(
+      state,
+      context,
+      part,
+      x,
+      y,
+      width,
+      height,
+      sourceImage
+    );
+  } else {
+    drawMeshImage(
+      state,
+      context,
+      part,
+      mesh,
+      sourceImage
+    );
+  }
+
+  context.restore();
+}
+
+// ========================================
+// マスク
+// ========================================
+
+function getMaskCanvas(state, partId, width, height) {
+  if (!state.maskCanvasCache) {
+    state.maskCanvasCache = new Map();
+  }
+
+  let canvas = state.maskCanvasCache.get(partId);
+
+  if (!canvas) {
+    canvas = document.createElement("canvas");
+    state.maskCanvasCache.set(partId, canvas);
+  }
+
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+
+  return canvas;
+}
+
+function applyMaskStrokes(state, targetCanvas, part, strokes) {
+  const maskCanvas = getMaskCanvas(
+    state,
+    `mask_${part.id}`,
+    targetCanvas.width,
+    targetCanvas.height
+  );
+
+  const maskContext = maskCanvas.getContext("2d");
+  if (!maskContext) return;
+
+  maskContext.clearRect(
+    0,
+    0,
+    maskCanvas.width,
+    maskCanvas.height
+  );
+
+  maskContext.fillStyle = "#ffffff";
+  maskContext.fillRect(
+    0,
+    0,
+    maskCanvas.width,
+    maskCanvas.height
+  );
+
+  const zoom = state.zoom || 1;
+  const partScale = Math.sqrt(
+    Math.abs((part.scaleX ?? 1) * (part.scaleY ?? 1))
+  );
+
+  for (const stroke of strokes) {
+    const points = stroke.points || [];
+    if (!points.length) continue;
+
+    maskContext.save();
+
+    maskContext.globalCompositeOperation =
+      stroke.mode === "reveal"
+        ? "source-over"
+        : "destination-out";
+
+    maskContext.strokeStyle = "#ffffff";
+    maskContext.fillStyle = "#ffffff";
+    maskContext.lineWidth =
+      Math.max(1, (stroke.size || 1) * zoom * partScale);
+
+    maskContext.lineCap = "round";
+    maskContext.lineJoin = "round";
+
+    const first = partPointToScreen(
+      state,
+      part,
+      points[0].x,
+      points[0].y
+    );
+
+    if (points.length === 1) {
+      maskContext.beginPath();
+      maskContext.arc(
+        first.x,
+        first.y,
+        maskContext.lineWidth / 2,
+        0,
+        Math.PI * 2
+      );
+      maskContext.fill();
+    } else {
+      maskContext.beginPath();
+      maskContext.moveTo(first.x, first.y);
+
+      for (let i = 1; i < points.length; i++) {
+        const point = partPointToScreen(
+          state,
+          part,
+          points[i].x,
+          points[i].y
+        );
+
+        maskContext.lineTo(point.x, point.y);
+      }
+
+      maskContext.stroke();
+    }
+
+    maskContext.restore();
+  }
+
+  const targetContext = targetCanvas.getContext("2d");
+  targetContext.save();
+  targetContext.globalCompositeOperation = "destination-in";
+  targetContext.drawImage(maskCanvas, 0, 0);
+  targetContext.restore();
+}
+
+// ========================================
+// 通常画像
+// ========================================
+
+function drawNormalPart(
+  state,
+  context,
+  part,
+  x,
+  y,
+  width,
+  height,
+  sourceImage = part.image
+) {
+  const scale = state.zoom || 1;
+
+  const centerX = x + width * scale / 2;
+  const centerY = y + height * scale / 2;
+
+  context.translate(centerX, centerY);
+
+  context.rotate(
+    ((part.rotation || 0) + (part.physicsRotation || 0)) *
+    Math.PI / 180
+  );
+
+  context.scale(part.scaleX ?? 1, part.scaleY ?? 1);
+
+  context.drawImage(
+    sourceImage,
+    -width * scale / 2,
+    -height * scale / 2,
+    width * scale,
+    height * scale
+  );
+}
+
+// ========================================
+// ワープ画像
+// ========================================
+
+function drawWarpedImage(
+  state,
+  context,
+  part,
+  deformer,
+  sourceImage = part.image
+) {
+  const warp = deformer.warp;
+  const columns = warp.columns;
+  const rows = warp.rows;
+
+  if (
+    !columns ||
+    !rows ||
+    !Array.isArray(warp.vertices) ||
+    warp.vertices.length !== (columns + 1) * (rows + 1)
+  ) {
+    drawFallbackPart(state, context, part, sourceImage);
+    return;
+  }
+
+  const sourceWidth =
+    sourceImage.naturalWidth || sourceImage.width;
+
+  const sourceHeight =
+    sourceImage.naturalHeight || sourceImage.height;
+
+  if (!sourceWidth || !sourceHeight) return;
+
+  const offsetX =
+    (deformer.x || 0) - (part.x || 0);
+
+  const offsetY =
+    (deformer.y || 0) - (part.y || 0);
+
+  function getVertex(column, row) {
+    return warp.vertices[
+      row * (columns + 1) + column
+    ];
+  }
+
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const tl = getVertex(column, row);
+      const tr = getVertex(column + 1, row);
+      const bl = getVertex(column, row + 1);
+      const br = getVertex(column + 1, row + 1);
+
+      if (!tl || !tr || !bl || !br) continue;
+
+      const sx1 = column / columns * sourceWidth;
+      const sx2 = (column + 1) / columns * sourceWidth;
+      const sy1 = row / rows * sourceHeight;
+      const sy2 = (row + 1) / rows * sourceHeight;
+
+      const sourceTL = { x: sx1, y: sy1 };
+      const sourceTR = { x: sx2, y: sy1 };
+      const sourceBL = { x: sx1, y: sy2 };
+      const sourceBR = { x: sx2, y: sy2 };
+
+      const destTL = partPointToScreen(
+        state, part, offsetX + tl.x, offsetY + tl.y
+      );
+
+      const destTR = partPointToScreen(
+        state, part, offsetX + tr.x, offsetY + tr.y
+      );
+
+      const destBL = partPointToScreen(
+        state, part, offsetX + bl.x, offsetY + bl.y
+      );
+
+      const destBR = partPointToScreen(
+        state, part, offsetX + br.x, offsetY + br.y
+      );
+
+      drawImageTriangle(
+        context,
+        sourceImage,
+        [sourceTL, sourceTR, sourceBL],
+        [destTL, destTR, destBL]
+      );
+
+      drawImageTriangle(
+        context,
+        sourceImage,
+        [sourceTR, sourceBR, sourceBL],
+        [destTR, destBR, destBL]
+      );
+    }
+  }
+}
+
+function drawFallbackPart(
+  state,
+  context,
+  part,
+  sourceImage = part.image
+) {
+  const { width, height } = getPartSize(part);
+  const scale = state.zoom || 1;
+
+  const centerX =
+    ((part.x || 0) + width / 2) * scale +
+    (state.panX || 0);
+
+  const centerY =
+    ((part.y || 0) + height / 2) * scale +
+    (state.panY || 0);
+
+  context.save();
+  context.translate(centerX, centerY);
+
+  context.rotate(
+    ((part.rotation || 0) + (part.physicsRotation || 0)) *
+    Math.PI / 180
+  );
+
+  context.scale(part.scaleX ?? 1, part.scaleY ?? 1);
+
+  context.drawImage(
+    sourceImage,
+    -width * scale / 2,
+    -height * scale / 2,
+    width * scale,
+    height * scale
+  );
+
+  context.restore();
+}
+
+// ========================================
+// メッシュ画像
+// ========================================
+
+function drawMeshImage(
+  state,
+  context,
+  part,
+  mesh,
+  sourceImage = part.image
+) {
+  const sourceWidth =
+    sourceImage.naturalWidth || sourceImage.width;
+
+  const sourceHeight =
+    sourceImage.naturalHeight || sourceImage.height;
+
+  for (const triangle of mesh.triangles) {
+    const indices = triangle.vertices;
+
+    if (!indices || indices.length !== 3) continue;
+
+    const a = mesh.vertices[indices[0]];
+    const b = mesh.vertices[indices[1]];
+    const c = mesh.vertices[indices[2]];
+
+    if (!a || !b || !c) continue;
+
+    const source = [
+      { x: a.u * sourceWidth, y: a.v * sourceHeight },
+      { x: b.u * sourceWidth, y: b.v * sourceHeight },
+      { x: c.u * sourceWidth, y: c.v * sourceHeight }
+    ];
+
+    const destination = [
+      partPointToScreen(state, part, a.x, a.y),
+      partPointToScreen(state, part, b.x, b.y),
+      partPointToScreen(state, part, c.x, c.y)
+    ];
+
+    drawImageTriangle(
+      context,
+      sourceImage,
+      source,
+      destination
+    );
+  }
+}
+
+// ========================================
+// 三角形画像描画
+// ========================================
+
+function drawImageTriangle(context, image, source, destination) {
+  const [s0, s1, s2] = source;
+  const [d0, d1, d2] = destination;
+
+  const denominator =
+    s0.x * (s1.y - s2.y) +
+    s1.x * (s2.y - s0.y) +
+    s2.x * (s0.y - s1.y);
+
+  if (Math.abs(denominator) < 0.000001) return;
+
+  const A = (
+    d0.x * (s1.y - s2.y) +
+    d1.x * (s2.y - s0.y) +
+    d2.x * (s0.y - s1.y)
+  ) / denominator;
+
+  const C = (
+    d0.y * (s1.y - s2.y) +
+    d1.y * (s2.y - s0.y) +
+    d2.y * (s0.y - s1.y)
+  ) / denominator;
+
+  const B = (
+    d0.x * (s2.x - s1.x) +
+    d1.x * (s0.x - s2.x) +
+    d2.x * (s1.x - s0.x)
+  ) / denominator;
+
+  const D = (
+    d0.y * (s2.x - s1.x) +
+    d1.y * (s0.x - s2.x) +
+    d2.y * (s1.x - s0.x)
+  ) / denominator;
+
+  const E = d0.x - A * s0.x - B * s0.y;
+  const F = d0.y - C * s0.x - D * s0.y;
+
+  context.save();
+  context.beginPath();
+  context.moveTo(d0.x, d0.y);
+  context.lineTo(d1.x, d1.y);
+  context.lineTo(d2.x, d2.y);
+  context.closePath();
+  context.clip();
+
+  context.transform(A, C, B, D, E, F);
+  context.drawImage(image, 0, 0);
+  context.restore();
+}
