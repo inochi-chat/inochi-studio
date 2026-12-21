@@ -16,7 +16,8 @@ import {
 import {
   beginPaintStroke,
   appendPaintPoint,
-  endPaintStroke
+  endPaintStroke,
+  fillPartArea
 } from "../painting/paint-manager.js";
 
 import { recordHistory } from "./history-manager.js";
