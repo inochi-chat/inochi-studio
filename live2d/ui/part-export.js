@@ -107,6 +107,10 @@ async function deflateRaw(bytes) {
 }
 
 export async function createZipBytes(entries, options = {}) {
+  if (!Array.isArray(entries) || entries.length > 300) {
+    throw new Error("ZIPに含めるファイル数が不正です");
+  }
+
   const encoder = new TextEncoder();
   const chunks = [];
   const central = [];
@@ -125,7 +129,22 @@ export async function createZipBytes(entries, options = {}) {
     (now.getDate() & 31);
 
   for (const entry of entries) {
+    if (
+      !entry ||
+      typeof entry.name !== "string" ||
+      !entry.name ||
+      entry.name.includes("/") ||
+      entry.name.includes("\\") ||
+      entry.name.includes("..")
+    ) {
+      throw new Error("ZIP内のファイル名が不正です");
+    }
+
     const nameBytes = encoder.encode(entry.name);
+
+    if (nameBytes.length > 65535) {
+      throw new Error("ファイル名が長すぎます");
+    }
 
     const data = entry.data instanceof Uint8Array
       ? entry.data
@@ -191,6 +210,13 @@ export async function createZipBytes(entries, options = {}) {
     );
 
     offset += 30 + nameBytes.length + stored.length;
+
+    if (
+      offset > 0xffffffff ||
+      central.length > 600
+    ) {
+      throw new Error("ZIPのサイズが上限を超えました");
+    }
   }
 
   const centralSize = central.reduce(
@@ -296,17 +322,27 @@ function partBounds(state, parts) {
     };
   }
 
-  const rectangles = parts.map(part => {
-    const rendered = renderPartForExport(state, part);
-    const rect = getTransformedPartBounds(part, rendered);
+  const rectangles = [];
 
-    return {
-      minX: (part.x ?? 0) + rect.minX,
-      minY: (part.y ?? 0) + rect.minY,
-      maxX: (part.x ?? 0) + rect.maxX,
-      maxY: (part.y ?? 0) + rect.maxY
-    };
-  });
+  for (const part of parts) {
+    const rendered = renderPartForExport(state, part);
+
+    try {
+      const rect = getTransformedPartBounds(part, rendered);
+
+      rectangles.push({
+        minX: (part.x ?? 0) + rect.minX,
+        minY: (part.y ?? 0) + rect.minY,
+        maxX: (part.x ?? 0) + rect.maxX,
+        maxY: (part.y ?? 0) + rect.maxY
+      });
+    } finally {
+      if (rendered && rendered !== part.image) {
+        rendered.width = 1;
+        rendered.height = 1;
+      }
+    }
+  }
 
   const minX = Math.floor(
     Math.min(...rectangles.map(rect => rect.minX))
@@ -356,7 +392,6 @@ function getPartMesh(state, part) {
   ) || null;
 }
 
-
 export function buildManifest(
   state,
   parts,
@@ -385,73 +420,80 @@ export function buildManifest(
       const deformer = getPartDeformer(state, part);
 
       const rendered = renderPartForExport(state, part);
-      const rect = getTransformedPartBounds(part, rendered);
 
-      const cropX = Math.floor(rect.minX);
-      const cropY = Math.floor(rect.minY);
-      const cropWidth = Math.max(
-        1,
-        Math.ceil(rect.maxX) - cropX
-      );
-      const cropHeight = Math.max(
-        1,
-        Math.ceil(rect.maxY) - cropY
-      );
+      try {
+        const rect = getTransformedPartBounds(part, rendered);
 
-      return {
-        id: part.id,
-        file: fileNames[index],
-        name: part.name || "",
-        category: part.category || "",
-        order: index,
+        const cropX = Math.floor(rect.minX);
+        const cropY = Math.floor(rect.minY);
+        const cropWidth = Math.max(
+          1,
+          Math.ceil(rect.maxX) - cropX
+        );
+        const cropHeight = Math.max(
+          1,
+          Math.ceil(rect.maxY) - cropY
+        );
 
-        x: part.x ?? 0,
-        y: part.y ?? 0,
-        width: part.width ?? part.image?.width ?? 0,
-        height: part.height ?? part.image?.height ?? 0,
+        return {
+          id: part.id,
+          file: fileNames[index],
+          name: part.name || "",
+          category: part.category || "",
+          order: index,
 
-        exportFrame: mode === "crop"
-          ? {
-              offsetX: cropX,
-              offsetY: cropY,
-              width: cropWidth,
-              height: cropHeight,
-              projectX: (part.x ?? 0) + cropX,
-              projectY: (part.y ?? 0) + cropY
-            }
-          : {
-              offsetX: 0,
-              offsetY: 0,
-              width: bounds?.width ?? 0,
-              height: bounds?.height ?? 0,
-              projectX: bounds?.minX ?? 0,
-              projectY: bounds?.minY ?? 0
-            },
+          x: part.x ?? 0,
+          y: part.y ?? 0,
+          width: part.width ?? part.image?.width ?? 0,
+          height: part.height ?? part.image?.height ?? 0,
 
-        rotation: part.rotation ?? 0,
-        physicsRotation: part.physicsRotation ?? 0,
-        scaleX: part.scaleX ?? 1,
-        scaleY: part.scaleY ?? 1,
-        opacity: part.opacity ?? 1,
-        visible: part.visible !== false,
+          exportFrame: mode === "crop"
+            ? {
+                offsetX: cropX,
+                offsetY: cropY,
+                width: cropWidth,
+                height: cropHeight,
+                projectX: (part.x ?? 0) + cropX,
+                projectY: (part.y ?? 0) + cropY
+              }
+            : {
+                offsetX: 0,
+                offsetY: 0,
+                width: bounds?.width ?? 0,
+                height: bounds?.height ?? 0,
+                projectX: bounds?.minX ?? 0,
+                projectY: bounds?.minY ?? 0
+              },
 
-        colorAdjustment: {
-          brightness: part.brightness ?? 0,
-          contrast: part.contrast ?? 0,
-          saturation: part.saturation ?? 0,
-          hue: part.hue ?? 0
-        },
+          rotation: part.rotation ?? 0,
+          physicsRotation: part.physicsRotation ?? 0,
+          scaleX: part.scaleX ?? 1,
+          scaleY: part.scaleY ?? 1,
+          opacity: part.opacity ?? 1,
+          visible: part.visible !== false,
 
-        maskStrokes: cloneJSON(part.maskStrokes, []),
-        paintStrokes: cloneJSON(part.paintStrokes, []),
+          colorAdjustment: {
+            brightness: part.brightness ?? 0,
+            contrast: part.contrast ?? 0,
+            saturation: part.saturation ?? 0,
+            hue: part.hue ?? 0
+          },
 
-        mesh: mesh ? cloneJSON(mesh) : null,
-        deformer: deformer ? cloneJSON(deformer) : null
-      };
+          maskStrokes: cloneJSON(part.maskStrokes, []),
+          paintStrokes: cloneJSON(part.paintStrokes, []),
+
+          mesh: mesh ? cloneJSON(mesh) : null,
+          deformer: deformer ? cloneJSON(deformer) : null
+        };
+      } finally {
+        if (rendered && rendered !== part.image) {
+          rendered.width = 1;
+          rendered.height = 1;
+        }
+      }
     })
   };
 }
-
 
 // =========================
 // PNG描画
@@ -460,79 +502,94 @@ export function buildManifest(
 function drawPartCanvas(state, part, mode, bounds) {
   const rendered = renderPartForExport(state, part);
 
-  const width = part.width ||
-    part.image?.naturalWidth ||
-    part.image?.width ||
-    1;
+  try {
+    const width = part.width ||
+      part.image?.naturalWidth ||
+      part.image?.width ||
+      1;
 
-  const height = part.height ||
-    part.image?.naturalHeight ||
-    part.image?.height ||
-    1;
+    const height = part.height ||
+      part.image?.naturalHeight ||
+      part.image?.height ||
+      1;
 
-  const rect = getTransformedPartBounds(part, rendered);
+    const rect = getTransformedPartBounds(part, rendered);
 
-  const canvas = document.createElement("canvas");
+    const canvas = document.createElement("canvas");
 
-  if (mode === "full") {
-    canvas.width = bounds.width;
-    canvas.height = bounds.height;
-  } else {
-    canvas.width = Math.max(
-      1,
-      Math.ceil(rect.maxX) - Math.floor(rect.minX)
-    );
+    if (mode === "full") {
+      canvas.width = bounds.width;
+      canvas.height = bounds.height;
+    } else {
+      canvas.width = Math.max(
+        1,
+        Math.ceil(rect.maxX) - Math.floor(rect.minX)
+      );
 
-    canvas.height = Math.max(
-      1,
-      Math.ceil(rect.maxY) - Math.floor(rect.minY)
-    );
+      canvas.height = Math.max(
+        1,
+        Math.ceil(rect.maxY) - Math.floor(rect.minY)
+      );
+    }
+
+    const context = canvas.getContext("2d");
+
+    if (!context) {
+      canvas.width = 1;
+      canvas.height = 1;
+      throw new Error("PNGキャンバスを作成できません");
+    }
+
+    const centerX = mode === "full"
+      ? (part.x ?? 0) + width / 2 - bounds.minX
+      : width / 2 - rect.minX;
+
+    const centerY = mode === "full"
+      ? (part.y ?? 0) + height / 2 - bounds.minY
+      : height / 2 - rect.minY;
+
+    try {
+      context.save();
+
+      context.globalAlpha = Math.max(
+        0,
+        Math.min(1, part.opacity ?? 1)
+      );
+
+      context.translate(centerX, centerY);
+
+      context.rotate(
+        ((part.rotation ?? 0) + (part.physicsRotation ?? 0)) *
+        Math.PI / 180
+      );
+
+      context.scale(
+        part.scaleX ?? 1,
+        part.scaleY ?? 1
+      );
+
+      context.drawImage(
+        rendered,
+        (rendered.exportOffsetX ?? 0) - width / 2,
+        (rendered.exportOffsetY ?? 0) - height / 2,
+        rendered.width,
+        rendered.height
+      );
+    } catch (error) {
+      canvas.width = 1;
+      canvas.height = 1;
+      throw error;
+    } finally {
+      context.restore();
+    }
+
+    return canvas;
+  } finally {
+    if (rendered && rendered !== part.image) {
+      rendered.width = 1;
+      rendered.height = 1;
+    }
   }
-
-  const context = canvas.getContext("2d");
-
-  if (!context) {
-    throw new Error("PNGキャンバスを作成できません");
-  }
-
-  const centerX = mode === "full"
-    ? (part.x ?? 0) + width / 2 - bounds.minX
-    : width / 2 - rect.minX;
-
-  const centerY = mode === "full"
-    ? (part.y ?? 0) + height / 2 - bounds.minY
-    : height / 2 - rect.minY;
-
-  context.save();
-
-  context.globalAlpha = Math.max(
-    0,
-    Math.min(1, part.opacity ?? 1)
-  );
-
-  context.translate(centerX, centerY);
-
-  context.rotate(
-    ((part.rotation ?? 0) + (part.physicsRotation ?? 0)) *
-    Math.PI / 180
-  );
-
-  context.scale(
-    part.scaleX ?? 1,
-    part.scaleY ?? 1
-  );
-
-  context.drawImage(
-    rendered,
-    (rendered.exportOffsetX ?? 0) - width / 2,
-    (rendered.exportOffsetY ?? 0) - height / 2,
-    rendered.width,
-    rendered.height
-  );
-
-  context.restore();
-
-  return canvas;
 }
 
 function canvasToPngBytes(canvas) {
@@ -703,7 +760,6 @@ function openPartExport(state) {
     [...list.querySelectorAll("input:checked")]
       .map(input => allParts[Number(input.dataset.index)]);
 
-  
   const buildEntries = async () => {
     const parts = selectedParts();
 
@@ -739,12 +795,10 @@ function openPartExport(state) {
             data: await canvasToPngBytes(canvas)
           });
         } finally {
-          // PNG変換後に一時Canvasを解放
           canvas.width = 1;
           canvas.height = 1;
         }
 
-        // iPhoneでの連続処理負荷を軽減
         await new Promise(resolve =>
           setTimeout(resolve, 0)
         );
@@ -767,12 +821,10 @@ function openPartExport(state) {
 
       return { parts, entries };
     } catch (error) {
-      // 途中まで作成したPNGデータを解放
       entries.length = 0;
       throw error;
     }
   };
-
 
   const zipFileName = () =>
     `${sanitizeFileName(state.project?.name || "inochi-model")}-parts.zip`;
