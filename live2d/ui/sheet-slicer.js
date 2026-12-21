@@ -347,6 +347,8 @@ function openSlicerModal(state) {
   const addBtn = modal.querySelector(".sheet-slicer-add");
   const addAllBtn = modal.querySelector(".sheet-slicer-add-all");
   let source = null;      // シート全体のキャンバス
+  let originalWidth = 0;
+  let originalHeight = 0;
   let detected = null;    // 検出結果
   let entries = [];       // {part, canvas, checkbox, select}
 
