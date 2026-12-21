@@ -333,9 +333,24 @@ function createPartItem(state, part) {
   const item = document.createElement("div");
   item.className = "part-list-item";
 
-  if (part.id === state.selectedPartId) {
+  const isSelected = part.id === state.selectedPartId;
+
+  if (isSelected) {
     item.classList.add("active");
   }
+
+  Object.assign(item.style, {
+    border: isSelected
+      ? "2px solid #72a7ff"
+      : "1px solid #555",
+    background: isSelected
+      ? "rgba(75, 125, 210, 0.22)"
+      : "#292b3d",
+    borderRadius: "8px",
+    padding: "8px",
+    margin: "6px 0",
+    boxSizing: "border-box"
+  });
 
   item.dataset.partId = part.id;
 
