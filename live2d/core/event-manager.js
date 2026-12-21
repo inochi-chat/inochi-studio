@@ -76,7 +76,7 @@ export function initializeEditorEvents(state) {
       visible: state.activeTool === "brush"
     };
   }
-  
+
   function beginHistoryGesture() {
     if (interaction.historyGesture) return;
 
@@ -184,7 +184,6 @@ export function initializeEditorEvents(state) {
     };
   }
 
-  // ブラシ専用：通常回転と物理回転を考慮する
   function screenToPaintLocal(point, part, zoom) {
     const safeZoom = zoom || 1;
 
@@ -246,7 +245,6 @@ export function initializeEditorEvents(state) {
     );
   }
 
-  // 透明部分を避けた当たり判定
   function findPartAt(point, zoom) {
     const candidates = candidatesAt(state, point, zoom, {
       includeLocked: true
@@ -255,8 +253,11 @@ export function initializeEditorEvents(state) {
     return candidates[0] || null;
   }
 
-  // 同じ場所の連続タップで重なったパーツを巡回する
-  let lastTap = { x: -9999, y: -9999, time: 0 };
+  let lastTap = {
+    x: -9999,
+    y: -9999,
+    time: 0
+  };
 
   function pickPartAt(point, zoom, tool) {
     const candidates = candidatesAt(state, point, zoom, {
@@ -268,13 +269,27 @@ export function initializeEditorEvents(state) {
     const now = Date.now();
 
     const sameSpot =
-      Math.hypot(point.x - lastTap.x, point.y - lastTap.y) <= 28 &&
+      Math.hypot(
+        point.x - lastTap.x,
+        point.y - lastTap.y
+      ) <= 28 &&
       now - lastTap.time <= 3000;
 
-    lastTap = { x: point.x, y: point.y, time: now };
+    lastTap = {
+      x: point.x,
+      y: point.y,
+      time: now
+    };
 
-    if (tool === "select" && candidates.length > 1 && sameSpot) {
-      const picked = cycleCandidate(candidates, state.selectedPartId);
+    if (
+      tool === "select" &&
+      candidates.length > 1 &&
+      sameSpot
+    ) {
+      const picked = cycleCandidate(
+        candidates,
+        state.selectedPartId
+      );
 
       state.partSelectToast?.(
         `${picked.part.name || "パーツ"} ${picked.index + 1}/${picked.total}` +
@@ -284,13 +299,12 @@ export function initializeEditorEvents(state) {
       return picked.part;
     }
 
-    if (tool === "select" && candidates.length > 1) {
-      const idx = candidates.findIndex(
-        p => p.id === candidates[0].id
-      );
-
+    if (
+      tool === "select" &&
+      candidates.length > 1
+    ) {
       state.partSelectToast?.(
-        `${candidates[0].name || "パーツ"} ${idx + 1}/${candidates.length}` +
+        `${candidates[0].name || "パーツ"} 1/${candidates.length}` +
         "（もう一度タップで奥のパーツ）"
       );
     }
@@ -339,7 +353,10 @@ export function initializeEditorEvents(state) {
       (p2.x - p1.x) * (p3.y - p1.y) -
       (p2.y - p1.y) * (p3.x - p1.x);
 
-    const point = { x: px, y: py };
+    const point = {
+      x: px,
+      y: py
+    };
 
     const d1 = cross(a, b, point);
     const d2 = cross(b, c, point);
@@ -380,6 +397,7 @@ export function initializeEditorEvents(state) {
       state.meshEditor.dragging = false;
     }
 
+    state.refreshPaintUI?.();
     render();
   }
 
@@ -399,10 +417,10 @@ export function initializeEditorEvents(state) {
     if (event.button !== 0) return;
 
     const point = getCanvasPoint(event);
+
     updateBrushCursor(point);
     render();
 
-    
     interaction.pointers.set(
       event.pointerId,
       point
@@ -463,13 +481,86 @@ export function initializeEditorEvents(state) {
     if (interaction.pointers.size > 1) return;
 
     const zoom = state.zoom || 1;
-    const activeButton = document.querySelector(".tool-button.active");
-    const tool = activeButton?.dataset.tool || state.activeTool || "select";
+
+    const activeButton = document.querySelector(
+      ".tool-button.active"
+    );
+
+    const brushButton = document.querySelector(
+      '.tool-button[data-tool="brush"]'
+    );
+
+    const tool =
+      state.activeTool === "brush" ||
+      brushButton?.classList.contains("active")
+        ? "brush"
+        : activeButton?.dataset.tool ||
+          state.activeTool ||
+          "select";
+
     state.activeTool = tool;
 
     interaction.pointerId = event.pointerId;
     interaction.lastX = event.clientX;
     interaction.lastY = event.clientY;
+
+    // ブラシ専用処理
+    // ここから通常のパーツ選択処理には進まない
+    if (tool === "brush") {
+      event.preventDefault();
+
+      const part = state.parts.find(
+        item => item.id === state.selectedPartId
+      );
+
+      if (
+        !part ||
+        !part.visible ||
+        part.locked ||
+        !part.image
+      ) {
+        interaction.pointerId = null;
+        interaction.dragging = false;
+        return;
+      }
+
+      const local = screenToPaintLocal(
+        point,
+        part,
+        zoom
+      );
+
+      const size = getPartSize(part);
+
+      if (
+        local.x < 0 ||
+        local.y < 0 ||
+        local.x > size.width ||
+        local.y > size.height
+      ) {
+        interaction.pointerId = null;
+        interaction.dragging = false;
+        return;
+      }
+
+      const started = beginPaintStroke(
+        state,
+        part.id,
+        local
+      );
+
+      if (started) {
+        interaction.painting = true;
+        interaction.paintPartId = part.id;
+        interaction.dragging = true;
+      } else {
+        interaction.pointerId = null;
+        interaction.dragging = false;
+      }
+
+      render();
+      return;
+    }
 
     // デフォーマ頂点選択
     if (tool === "deform") {
@@ -637,56 +728,6 @@ export function initializeEditorEvents(state) {
       item => item.id === state.selectedPartId
     );
 
-    // ブラシ：選択中のパーツだけに描画する
-    if (tool === "brush") {
-      const part = selectedPart;
-
-      if (
-        !part ||
-        !part.visible ||
-        part.locked ||
-        !part.image
-      ) {
-        interaction.pointerId = null;
-        interaction.dragging = false;
-        return;
-      }
-
-      const local = screenToPaintLocal(
-        point,
-        part,
-        zoom
-      );
-
-      const size = getPartSize(part);
-
-      if (
-        local.x < 0 ||
-        local.y < 0 ||
-        local.x > size.width ||
-        local.y > size.height
-      ) {
-        interaction.pointerId = null;
-        interaction.dragging = false;
-        return;
-      }
-
-      const started = beginPaintStroke(
-        state,
-        part.id,
-        local
-      );
-
-      if (started) {
-        interaction.painting = true;
-        interaction.paintPartId = part.id;
-        interaction.dragging = true;
-      }
-
-      render();
-      return;
-    }
-
     // 選択ツールの四隅ハンドル
     if (
       tool === "select" &&
@@ -766,15 +807,21 @@ export function initializeEditorEvents(state) {
       }
     }
 
-    const hitPart = pickPartAt(point, zoom, tool);
+    const hitPart = pickPartAt(
+      point,
+      zoom,
+      tool
+    );
 
     if (hitPart) {
-      const wasSelected = hitPart.id === state.selectedPartId;
+      const wasSelected =
+        hitPart.id === state.selectedPartId;
 
       selectPart(state, hitPart.id);
 
       state.refreshPartList?.();
       state.onPartSelected?.(hitPart);
+      state.refreshPaintUI?.();
 
       if (tool === "select") {
         interaction.dragging = false;
@@ -850,6 +897,7 @@ export function initializeEditorEvents(state) {
 
   canvas.addEventListener("pointermove", event => {
     const point = getCanvasPoint(event);
+
     updateBrushCursor(point);
 
     if (
@@ -1148,6 +1196,7 @@ export function initializeEditorEvents(state) {
 
     state.refreshPartList?.();
     state.refreshDeformerList?.();
+    state.refreshPaintUI?.();
 
     render();
   }
