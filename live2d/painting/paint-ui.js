@@ -37,52 +37,33 @@ export function initializePaintUI(state) {
   panel.className = "panel-section";
 
   panel.innerHTML = `
-    <div class="panel-title">
-      🎨 ブラシ・塗り設定
-    </div>
+    <div class="panel-title">🎨 ブラシ・塗り設定</div>
 
     <div class="paint-control">
       <div class="paint-label">描画モード</div>
 
       <div class="paint-mode-buttons">
-        <button
-          type="button"
-          id="paintBrushMode"
-          class="paint-action-button"
-        >
-          ✎ ブラシ
-        </button>
+        <button type="button" id="paintBrushMode"
+          class="paint-action-button">✎ ブラシ</button>
 
-        <button
-          type="button"
-          id="paintEraserButton"
-          class="paint-action-button"
-        >
-          ◯ 消しゴム
-        </button>
+        <button type="button" id="paintEraserButton"
+          class="paint-action-button">◯ 消しゴム</button>
       </div>
     </div>
 
     <div class="paint-control">
       <div class="paint-label">カラー</div>
 
-      <input
-        type="color"
-        id="paintColor"
-        value="#ff6699"
-        class="paint-color-input"
-      >
+      <input type="color" id="paintColor"
+        value="#ff6699" class="paint-color-input">
 
       <div id="paintColorPresets" class="paint-color-grid">
         ${COLOR_PRESETS.map(color => `
-          <button
-            type="button"
+          <button type="button"
             class="paint-color-button"
             data-color="${color}"
-            style="background:${color};"
-            aria-label="${color}"
-            title="${color}"
-          ></button>
+            style="background:${color}"
+            aria-label="${color}"></button>
         `).join("")}
       </div>
     </div>
@@ -93,22 +74,14 @@ export function initializePaintUI(state) {
         <span id="paintSizeValue">12 px</span>
       </div>
 
-      <input
-        type="range"
-        id="paintSize"
-        min="1"
-        max="200"
-        value="12"
-        class="paint-range"
-      >
+      <input type="range" id="paintSize"
+        min="1" max="200" value="12" class="paint-range">
 
       <div id="paintSizePresets" class="paint-size-grid">
         ${SIZE_PRESETS.map(size => `
-          <button
-            type="button"
+          <button type="button"
             class="paint-size-button"
-            data-size="${size}"
-          >${size}</button>
+            data-size="${size}">${size}</button>
         `).join("")}
       </div>
     </div>
@@ -119,24 +92,32 @@ export function initializePaintUI(state) {
         <span id="paintOpacityValue">100%</span>
       </div>
 
-      <input
-        type="range"
-        id="paintOpacity"
-        min="0"
-        max="100"
-        value="100"
-        class="paint-range"
-      >
+      <input type="range" id="paintOpacity"
+        min="0" max="100" value="100" class="paint-range">
+    </div>
+
+    <div class="paint-control">
+      <div class="paint-label">
+        手ブレ補正
+        <span id="paintSmoothingValue">35%</span>
+      </div>
+
+      <input type="range" id="paintSmoothing"
+        min="0" max="90" step="5" value="35"
+        class="paint-range">
+
+      <div class="paint-help">
+        0%：指の動きにそのまま追従<br>
+        35%：標準的な補正<br>
+        90%：強い補正・ゆっくり追従
+      </div>
     </div>
 
     <div class="paint-control">
       <div class="paint-label">操作</div>
 
-      <button
-        type="button"
-        id="clearPaintButton"
-        class="paint-danger-button"
-      >
+      <button type="button" id="clearPaintButton"
+        class="paint-danger-button">
         🗑 選択パーツの塗りを全消去
       </button>
     </div>
@@ -216,7 +197,7 @@ export function initializePaintUI(state) {
 
       #paintSettings .paint-range {
         width: 100%;
-        min-height: 32px;
+        min-height: 36px;
         accent-color: #a78bfa;
         touch-action: pan-y;
       }
@@ -241,6 +222,13 @@ export function initializePaintUI(state) {
       #paintSettings .paint-size-button.active {
         background: #7655c9;
         border-color: #b49aff;
+      }
+
+      #paintSettings .paint-help {
+        margin-top: 6px;
+        color: #aaa5bd;
+        font-size: 11px;
+        line-height: 1.8;
       }
 
       #paintSettings .paint-danger-button {
@@ -279,9 +267,11 @@ export function initializePaintUI(state) {
   const colorInput = $("#paintColor");
   const sizeInput = $("#paintSize");
   const opacityInput = $("#paintOpacity");
+  const smoothingInput = $("#paintSmoothing");
 
   const sizeValue = $("#paintSizeValue");
   const opacityValue = $("#paintOpacityValue");
+  const smoothingValue = $("#paintSmoothingValue");
 
   const brushButton = $("#paintBrushMode");
   const eraserButton = $("#paintEraserButton");
@@ -291,7 +281,6 @@ export function initializePaintUI(state) {
   function activatePaintTool(eraser) {
     if (!state.paintManager) return;
 
-    // 描画ツールへ切り替える
     state.activeTool = "brush";
 
     document.querySelectorAll(".tool-button").forEach(button => {
@@ -318,16 +307,21 @@ export function initializePaintUI(state) {
 
     if (!manager) return;
 
-    colorInput.value = manager.color || "#ff6699";
-    sizeInput.value = manager.size || 12;
-    opacityInput.value = Math.round(
-      (manager.opacity ?? 1) * 100
-    );
+    const color = manager.color || "#ff6699";
+    const size = manager.size || 12;
+    const opacity = manager.opacity ?? 1;
+    const smoothing = manager.smoothing ?? 0.35;
 
-    sizeValue.textContent = `${manager.size || 12} px`;
+    colorInput.value = color;
+    sizeInput.value = size;
+    opacityInput.value = Math.round(opacity * 100);
+    smoothingInput.value = Math.round(smoothing * 100);
 
+    sizeValue.textContent = `${size} px`;
     opacityValue.textContent =
-      `${Math.round((manager.opacity ?? 1) * 100)}%`;
+      `${Math.round(opacity * 100)}%`;
+    smoothingValue.textContent =
+      `${Math.round(smoothing * 100)}%`;
 
     const eraser = !!manager.eraser;
 
@@ -337,24 +331,23 @@ export function initializePaintUI(state) {
     panel.querySelectorAll(".paint-color-button").forEach(button => {
       button.classList.toggle(
         "active",
-        button.dataset.color.toLowerCase() ===
-          manager.color.toLowerCase()
+        button.dataset.color.toLowerCase() === color.toLowerCase()
       );
     });
 
     panel.querySelectorAll(".paint-size-button").forEach(button => {
       button.classList.toggle(
         "active",
-        Number(button.dataset.size) === manager.size
+        Number(button.dataset.size) === size
       );
     });
 
     if (state.activeTool !== "brush") {
       status.textContent =
-        "描画設定中：キャンバスのブラシツールを選ぶか、ブラシボタンを押してください。";
+        "ブラシボタンを押すとキャンバスに描画できます。";
     } else if (!state.selectedPartId) {
       status.textContent =
-        "ブラシモード：先に塗りたいパーツを選択してください。";
+        "塗りたいパーツを先に選択してください。";
     } else {
       const part = state.parts.find(
         item => item.id === state.selectedPartId
@@ -363,9 +356,9 @@ export function initializePaintUI(state) {
       if (!part) {
         status.textContent = "選択パーツが見つかりません。";
       } else if (!part.visible) {
-        status.textContent = "このパーツは非表示です。表示してから塗ってください。";
+        status.textContent = "このパーツは非表示です。";
       } else if (part.locked) {
-        status.textContent = "このパーツはロック中です。ロックを解除してください。";
+        status.textContent = "このパーツはロック中です。";
       } else {
         status.textContent = eraser
           ? `消しゴムモード：${part.name || "選択パーツ"} の塗りを消せます。`
@@ -374,66 +367,60 @@ export function initializePaintUI(state) {
     }
   }
 
-  // 色の直接指定
   colorInput.addEventListener("input", () => {
     setPaintSettings(state, {
       color: colorInput.value
     });
-
     refreshPaintUI();
   });
 
-  // 色プリセット
   panel.querySelectorAll(".paint-color-button").forEach(button => {
     button.addEventListener("click", () => {
-      const color = button.dataset.color;
-
-      setPaintSettings(state, { color });
-
+      setPaintSettings(state, {
+        color: button.dataset.color
+      });
       refreshPaintUI();
     });
   });
 
-  // 太さ
   sizeInput.addEventListener("input", () => {
     setPaintSettings(state, {
       size: Number(sizeInput.value)
     });
-
     refreshPaintUI();
   });
 
-  // 太さプリセット
   panel.querySelectorAll(".paint-size-button").forEach(button => {
     button.addEventListener("click", () => {
       setPaintSettings(state, {
         size: Number(button.dataset.size)
       });
-
       refreshPaintUI();
     });
   });
 
-  // 不透明度
   opacityInput.addEventListener("input", () => {
     setPaintSettings(state, {
       opacity: Number(opacityInput.value) / 100
     });
-
     refreshPaintUI();
   });
 
-  // ブラシ
+  smoothingInput.addEventListener("input", () => {
+    setPaintSettings(state, {
+      smoothing: Number(smoothingInput.value) / 100
+    });
+    refreshPaintUI();
+  });
+
   brushButton.addEventListener("click", () => {
     activatePaintTool(false);
   });
 
-  // 消しゴム
   eraserButton.addEventListener("click", () => {
     activatePaintTool(true);
   });
 
-  // 選択パーツの塗りを消去
   clearButton.addEventListener("click", () => {
     const partId = state.selectedPartId;
 
