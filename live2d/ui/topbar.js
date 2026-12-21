@@ -1,19 +1,11 @@
 
-// =========================
-// INOCHI STUDIO
-// MOBILE TOP BAR + FLOATING TOOL BOX 3.2
-// ・自由移動、サイズ変更
-// ・位置とサイズを保存
-// ・画面回転、サイズ変更に対応
-// ・PCでは元の左パネルへ戻す
-// =========================
-
 const STORAGE_KEY = "inochi-tool-box";
 const MOBILE = "(max-width: 820px)";
 
 function loadSaved() {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    return saved && typeof saved === "object" ? saved : {};
   } catch {
     return {};
   }
@@ -34,12 +26,8 @@ export function initializeTopBar(state) {
 
   toolSection.id = "toolSection";
 
-  // =========================
-  // 上バー
-  // =========================
-
+  // ---------- 上バー ----------
   const bar = document.createElement("nav");
-
   bar.id = "mobileTopBar";
   bar.className = "mobile-top-bar";
 
@@ -47,30 +35,12 @@ export function initializeTopBar(state) {
     <button type="button" data-top="canvas" class="active">
       キャンバス
     </button>
-
-    <button type="button" data-top="tools">
-      ツール
-    </button>
-
-    <button type="button" data-top="parts">
-      パーツ
-    </button>
-
-    <button type="button" data-top="settings">
-      設定
-    </button>
-
-    <button type="button" data-top="timeline">
-      タイムライン
-    </button>
-
-    <button type="button" data-top="undo" aria-label="戻す">
-      ↶
-    </button>
-
-    <button type="button" data-top="redo" aria-label="やり直し">
-      ↷
-    </button>
+    <button type="button" data-top="tools">ツール</button>
+    <button type="button" data-top="parts">パーツ</button>
+    <button type="button" data-top="settings">設定</button>
+    <button type="button" data-top="timeline">タイムライン</button>
+    <button type="button" data-top="undo" aria-label="戻す">↶</button>
+    <button type="button" data-top="redo" aria-label="やり直し">↷</button>
   `;
 
   const guide = document.getElementById("guideBar");
@@ -84,12 +54,8 @@ export function initializeTopBar(state) {
     document.body.prepend(bar);
   }
 
-  // =========================
-  // ツール箱
-  // =========================
-
+  // ---------- ツール箱 ----------
   const box = document.createElement("section");
-
   box.id = "toolBox";
   box.className = "tool-box";
 
@@ -97,39 +63,22 @@ export function initializeTopBar(state) {
     <div class="tool-box-header" title="ドラッグで移動">
       <span class="tool-box-grip">⠿</span>
       <span class="tool-box-title">ツール</span>
-
-      <button type="button" class="tool-box-reset">
-        位置リセット
-      </button>
-
-      <button
-        type="button"
-        class="tool-box-collapse"
-        aria-label="折りたたむ"
-      >
-        －
-      </button>
+      <button type="button" class="tool-box-reset"
+        title="位置と大きさを戻す">位置リセット</button>
+      <button type="button" class="tool-box-collapse"
+        aria-label="折りたたむ">－</button>
     </div>
-
     <div class="tool-box-body"></div>
-
-    <div
-      class="tool-box-resize"
-      title="ドラッグでサイズ変更"
-    ></div>
+    <div class="tool-box-resize"
+      title="ドラッグでサイズ変更"></div>
   `;
 
   document.body.appendChild(box);
 
   const boxBody = box.querySelector(".tool-box-body");
   const header = box.querySelector(".tool-box-header");
-  const resize = box.querySelector(".tool-box-resize");
   const collapseBtn = box.querySelector(".tool-box-collapse");
-  const resetBtn = box.querySelector(".tool-box-reset");
-
-  // =========================
-  // 保存データ
-  // =========================
+  const resizeHandle = box.querySelector(".tool-box-resize");
 
   const saved = loadSaved();
 
@@ -139,7 +88,7 @@ export function initializeTopBar(state) {
     w: Number.isFinite(saved.w) ? saved.w : 248,
     h: Number.isFinite(saved.h) ? saved.h : null,
     collapsed: !!saved.collapsed,
-    hidden: !!saved.hidden
+    hidden: saved.hidden !== undefined ? !!saved.hidden : true
   };
 
   function persist() {
@@ -149,47 +98,41 @@ export function initializeTopBar(state) {
         JSON.stringify(boxState)
       );
     } catch (error) {
-      console.warn("ツール箱の保存に失敗:", error);
+      console.warn("ツール箱の状態を保存できませんでした", error);
     }
   }
 
-  // =========================
-  // 画面内に収める
-  // =========================
+  function clamp(value, min, max) {
+    return Math.max(min, Math.min(value, Math.max(min, max)));
+  }
+
+  function defaultTop() {
+    return Math.round(bar.getBoundingClientRect().bottom + 6);
+  }
 
   function clampBox() {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
 
-    boxState.w = Math.max(
-      168,
-      Math.min(boxState.w, vw - 8)
-    );
+    boxState.w = clamp(boxState.w, 168, vw - 8);
 
     if (boxState.h !== null) {
-      boxState.h = Math.max(
-        120,
-        Math.min(boxState.h, vh - 8)
-      );
+      boxState.h = clamp(boxState.h, 120, vh - 8);
     }
 
-    boxState.x = Math.max(
+    boxState.x = clamp(
+      boxState.x,
       0,
-      Math.min(boxState.x, vw - Math.min(64, boxState.w))
+      vw - Math.min(64, boxState.w)
     );
 
     if (boxState.y !== null) {
-      boxState.y = Math.max(
+      boxState.y = clamp(
+        boxState.y,
         0,
-        Math.min(boxState.y, vh - 56)
+        vh - 56
       );
     }
-  }
-
-  function defaultTop() {
-    return Math.round(
-      bar.getBoundingClientRect().bottom + 6
-    );
   }
 
   function syncBar() {
@@ -201,7 +144,7 @@ export function initializeTopBar(state) {
       let active = false;
 
       if (name === "tools") {
-        active = !boxState.hidden;
+        active = !boxState.hidden && mq.matches;
       } else if (name === "parts") {
         active = tab === "tools";
       } else if (name === "canvas") {
@@ -211,42 +154,32 @@ export function initializeTopBar(state) {
       }
 
       button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
     });
   }
-
-  // =========================
-  // 表示更新
-  // =========================
 
   function applyBox() {
     clampBox();
 
-    box.style.left = boxState.x + "px";
-    box.style.top = (boxState.y ?? defaultTop()) + "px";
-    box.style.width = boxState.w + "px";
-    box.style.height =
-      boxState.h !== null ? boxState.h + "px" : "";
+    box.style.left = `${boxState.x}px`;
+    box.style.top = `${boxState.y ?? defaultTop()}px`;
+    box.style.width = `${boxState.w}px`;
+    box.style.height = boxState.h !== null
+      ? `${boxState.h}px`
+      : "";
 
-    box.classList.toggle(
-      "collapsed",
-      boxState.collapsed
-    );
-
+    box.classList.toggle("collapsed", boxState.collapsed);
     box.classList.toggle(
       "hidden",
       boxState.hidden || !mq.matches
     );
 
-    collapseBtn.textContent =
-      boxState.collapsed ? "＋" : "－";
+    collapseBtn.textContent = boxState.collapsed ? "＋" : "－";
 
     syncBar();
   }
 
-  // =========================
-  // ツール欄の移動
-  // =========================
-
+  // ---------- ツール欄の移動 ----------
   function placeToolSection() {
     if (mq.matches) {
       if (toolSection.parentElement !== boxBody) {
@@ -256,19 +189,57 @@ export function initializeTopBar(state) {
       if (toolSection.parentElement !== leftPanel) {
         leftPanel.prepend(toolSection);
       }
+
+      boxState.hidden = true;
     }
 
     applyBox();
   }
 
-  // =========================
-  // 上バー操作
-  // =========================
+  // ---------- タブ切り替え ----------
+  function showToolBox() {
+    boxState.hidden = false;
+    boxState.collapsed = false;
 
-  document.addEventListener(
-    "inochi:mobile-tab",
-    syncBar
-  );
+    state.setMobileTab?.("canvas");
+
+    persist();
+    applyBox();
+  }
+
+  function hideToolBox() {
+    boxState.hidden = true;
+    persist();
+    applyBox();
+  }
+
+  function selectTab(name) {
+    const internal = name === "parts" ? "tools" : name;
+
+    if (internal === "canvas") {
+      hideToolBox();
+      state.setMobileTab?.("canvas");
+      return;
+    }
+
+    if (internal === "tools") {
+      hideToolBox();
+      state.setMobileTab?.("tools");
+      return;
+    }
+
+    hideToolBox();
+
+    const current = state.getMobileTab?.();
+
+    state.setMobileTab?.(
+      current === internal ? "canvas" : internal
+    );
+
+    syncBar();
+  }
+
+  document.addEventListener("inochi:mobile-tab", syncBar);
 
   bar.addEventListener("click", event => {
     const button = event.target.closest("button[data-top]");
@@ -287,45 +258,19 @@ export function initializeTopBar(state) {
     }
 
     if (name === "tools") {
-      boxState.hidden = !boxState.hidden;
-
-      if (!boxState.hidden) {
-        boxState.collapsed = false;
+      if (boxState.hidden) {
+        showToolBox();
+      } else {
+        hideToolBox();
       }
-
-      persist();
-      applyBox();
       return;
     }
 
-    if (name === "canvas") {
-      boxState.hidden = true;
-
-      persist();
-
-      state.setMobileTab?.("canvas");
-
-      applyBox();
-      return;
-    }
-
-    const internal =
-      name === "parts" ? "tools" : name;
-
-    const current = state.getMobileTab?.();
-
-    state.setMobileTab?.(
-      current === internal ? "canvas" : internal
-    );
-
-    syncBar();
+    selectTab(name);
   });
 
-  // =========================
-  // ドラッグ移動
-  // =========================
-
-  let dragPointer = null;
+  // ---------- ドラッグ移動 ----------
+  let dragPointerId = null;
 
   header.addEventListener("pointerdown", event => {
     if (!mq.matches) return;
@@ -333,85 +278,112 @@ export function initializeTopBar(state) {
 
     event.preventDefault();
 
-    dragPointer = event.pointerId;
+    dragPointerId = event.pointerId;
 
-    header.setPointerCapture(event.pointerId);
+    const rect = box.getBoundingClientRect();
+    const startX = event.clientX - rect.left;
+    const startY = event.clientY - rect.top;
 
-    const startX = event.clientX - boxState.x;
+    try {
+      header.setPointerCapture(event.pointerId);
+    } catch {
+      dragPointerId = null;
+      return;
+    }
 
-    const startY =
-      event.clientY - (boxState.y ?? defaultTop());
-
-    const move = e => {
-      if (e.pointerId !== dragPointer) return;
+    function move(e) {
+      if (dragPointerId !== e.pointerId) return;
 
       boxState.x = e.clientX - startX;
       boxState.y = e.clientY - startY;
 
       applyBox();
-    };
+    }
 
-    const end = e => {
-      if (e.pointerId !== dragPointer) return;
+    function release(e) {
+      if (dragPointerId !== e.pointerId) return;
 
-      dragPointer = null;
+      dragPointerId = null;
+
+      try {
+        if (header.hasPointerCapture(e.pointerId)) {
+          header.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // 既に解放されている場合
+      }
 
       header.removeEventListener("pointermove", move);
-      header.removeEventListener("pointerup", end);
-      header.removeEventListener("pointercancel", end);
+      header.removeEventListener("pointerup", release);
+      header.removeEventListener("pointercancel", release);
 
       persist();
-    };
+    }
 
     header.addEventListener("pointermove", move);
-    header.addEventListener("pointerup", end);
-    header.addEventListener("pointercancel", end);
+    header.addEventListener("pointerup", release);
+    header.addEventListener("pointercancel", release);
   });
 
-  // =========================
-  // サイズ変更
-  // =========================
+  // ---------- サイズ変更 ----------
+  let resizePointerId = null;
 
-  resize.addEventListener("pointerdown", event => {
+  resizeHandle.addEventListener("pointerdown", event => {
     if (!mq.matches) return;
 
     event.preventDefault();
     event.stopPropagation();
 
-    resize.setPointerCapture(event.pointerId);
+    resizePointerId = event.pointerId;
 
     const startW = box.offsetWidth;
     const startH = box.offsetHeight;
-
     const startX = event.clientX;
     const startY = event.clientY;
 
-    const move = e => {
+    try {
+      resizeHandle.setPointerCapture(event.pointerId);
+    } catch {
+      resizePointerId = null;
+      return;
+    }
+
+    function move(e) {
+      if (resizePointerId !== e.pointerId) return;
+
       boxState.w = startW + e.clientX - startX;
       boxState.h = startH + e.clientY - startY;
-
       boxState.collapsed = false;
 
       applyBox();
-    };
+    }
 
-    const end = () => {
-      resize.removeEventListener("pointermove", move);
-      resize.removeEventListener("pointerup", end);
-      resize.removeEventListener("pointercancel", end);
+    function release(e) {
+      if (resizePointerId !== e.pointerId) return;
+
+      resizePointerId = null;
+
+      try {
+        if (resizeHandle.hasPointerCapture(e.pointerId)) {
+          resizeHandle.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // 既に解放されている場合
+      }
+
+      resizeHandle.removeEventListener("pointermove", move);
+      resizeHandle.removeEventListener("pointerup", release);
+      resizeHandle.removeEventListener("pointercancel", release);
 
       persist();
-    };
+    }
 
-    resize.addEventListener("pointermove", move);
-    resize.addEventListener("pointerup", end);
-    resize.addEventListener("pointercancel", end);
+    resizeHandle.addEventListener("pointermove", move);
+    resizeHandle.addEventListener("pointerup", release);
+    resizeHandle.addEventListener("pointercancel", release);
   });
 
-  // =========================
-  // 折りたたみ
-  // =========================
-
+  // ---------- 折りたたみ ----------
   collapseBtn.addEventListener("click", () => {
     boxState.collapsed = !boxState.collapsed;
 
@@ -419,51 +391,35 @@ export function initializeTopBar(state) {
     applyBox();
   });
 
-  // =========================
-  // 位置リセット
-  // =========================
+  // ---------- 位置リセット ----------
+  box.querySelector(".tool-box-reset").addEventListener(
+    "click",
+    () => {
+      boxState = {
+        x: 8,
+        y: null,
+        w: 248,
+        h: null,
+        collapsed: false,
+        hidden: false
+      };
 
-  resetBtn.addEventListener("click", () => {
-    boxState = {
-      x: 8,
-      y: null,
-      w: 248,
-      h: null,
-      collapsed: false,
-      hidden: false
-    };
-
-    persist();
-    applyBox();
-  });
-
-  // =========================
-  // 画面サイズ変更・回転
-  // =========================
-
-  function handleViewportChange() {
-    clampBox();
-    applyBox();
-  }
-
-  window.addEventListener(
-    "resize",
-    handleViewportChange
+      persist();
+      applyBox();
+    }
   );
 
-  window.addEventListener(
-    "orientationchange",
-    handleViewportChange
-  );
+  // ---------- 画面サイズ変更 ----------
+  window.addEventListener("resize", applyBox);
+  window.addEventListener("orientationchange", applyBox);
 
-  if (window.visualViewport) {
-    window.visualViewport.addEventListener(
-      "resize",
-      handleViewportChange
-    );
+  if (mq.addEventListener) {
+    mq.addEventListener("change", placeToolSection);
+  } else {
+    mq.addListener(placeToolSection);
   }
 
-  mq.addEventListener?.("change", placeToolSection);
-
+  // ---------- 初期化 ----------
   placeToolSection();
+  syncBar();
 }
