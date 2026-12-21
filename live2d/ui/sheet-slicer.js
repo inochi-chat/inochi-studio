@@ -276,8 +276,7 @@ function cutPartCanvas(source, detected, part) {
     img.data[di] = src.data[di];
     img.data[di + 1] = src.data[di + 1];
     img.data[di + 2] = src.data[di + 2];
-    const mn = Math.min(src.data[di], src.data[di + 1], src.data[di + 2]);
-    img.data[di + 3] = mn > 245 ? 0 : mn > 228 ? 140 : 255;
+    img.data[di + 3] = 255;
   }
   ctx.putImageData(img, 0, 0);
   return out;
