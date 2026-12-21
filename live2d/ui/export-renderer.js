@@ -2,10 +2,16 @@
 function getPartSize(part) {
   return {
     width: Math.max(1, Math.round(
-      part.width || part.image?.naturalWidth || part.image?.width || 1
+      part.width ||
+      part.image?.naturalWidth ||
+      part.image?.width ||
+      1
     )),
     height: Math.max(1, Math.round(
-      part.height || part.image?.naturalHeight || part.image?.height || 1
+      part.height ||
+      part.image?.naturalHeight ||
+      part.image?.height ||
+      1
     ))
   };
 }
@@ -19,12 +25,28 @@ function getColorFilter(part) {
   ].join(" ");
 }
 
+// ========================================
+// ブラシ
+// ========================================
+
+function pressureFactor(point) {
+  const pressure = Math.max(
+    0.1,
+    Math.min(1, point.pressure ?? 1)
+  );
+
+  return 0.15 + pressure * 0.85;
+}
+
 function drawStroke(context, stroke) {
   const points = stroke.points || [];
   if (!points.length) return;
 
   const size = Math.max(1, stroke.size || 1);
-  const taper = Math.max(0, Math.min(1, stroke.taper ?? 0));
+  const taper = Math.max(
+    0,
+    Math.min(1, stroke.taper ?? 0)
+  );
 
   context.strokeStyle = stroke.color || "#ff6699";
   context.fillStyle = stroke.color || "#ff6699";
@@ -32,44 +54,47 @@ function drawStroke(context, stroke) {
   context.lineJoin = "round";
 
   if (points.length === 1) {
+    const radius =
+      size * pressureFactor(points[0]) / 2;
+
     context.beginPath();
-    context.arc(points[0].x, points[0].y, size / 2, 0, Math.PI * 2);
+    context.arc(
+      points[0].x,
+      points[0].y,
+      radius,
+      0,
+      Math.PI * 2
+    );
     context.fill();
     return;
   }
 
-  let totalLength = 0;
   const lengths = [];
+  let totalLength = 0;
 
   for (let i = 1; i < points.length; i++) {
-    const length = Math.hypot(
+    const distance = Math.hypot(
       points[i].x - points[i - 1].x,
       points[i].y - points[i - 1].y
     );
-    lengths.push(length);
-    totalLength += length;
+
+    lengths.push(distance);
+    totalLength += distance;
   }
 
-  if (taper <= 0 || totalLength < 0.001) {
-    context.lineWidth = size;
+  if (totalLength < 0.001) {
+    const radius =
+      size * pressureFactor(points[0]) / 2;
+
     context.beginPath();
-    context.moveTo(points[0].x, points[0].y);
-
-    for (let i = 1; i < points.length - 1; i++) {
-      const current = points[i];
-      const next = points[i + 1];
-
-      context.quadraticCurveTo(
-        current.x,
-        current.y,
-        (current.x + next.x) / 2,
-        (current.y + next.y) / 2
-      );
-    }
-
-    const last = points[points.length - 1];
-    context.lineTo(last.x, last.y);
-    context.stroke();
+    context.arc(
+      points[0].x,
+      points[0].y,
+      radius,
+      0,
+      Math.PI * 2
+    );
+    context.fill();
     return;
   }
 
@@ -79,22 +104,48 @@ function drawStroke(context, stroke) {
   for (let i = 0; i < lengths.length; i++) {
     const start = points[i];
     const end = points[i + 1];
-    const middle = traveled + lengths[i] / 2;
+    const distance = lengths[i];
 
-    const factor = Math.max(
+    if (distance < 0.001) {
+      traveled += distance;
+      continue;
+    }
+
+    const middle = traveled + distance / 2;
+
+    const startFactor = taperLength > 0
+      ? Math.min(1, middle / taperLength)
+      : 1;
+
+    const endFactor = taperLength > 0
+      ? Math.min(1, (totalLength - middle) / taperLength)
+      : 1;
+
+    const taperFactor = Math.max(
       0.08,
-      Math.min(1, middle / taperLength, (totalLength - middle) / taperLength)
+      Math.min(startFactor, endFactor)
     );
 
-    context.lineWidth = size * factor;
+    const pressure = (
+      pressureFactor(start) +
+      pressureFactor(end)
+    ) / 2;
+
+    context.lineWidth =
+      size * taperFactor * pressure;
+
     context.beginPath();
     context.moveTo(start.x, start.y);
     context.lineTo(end.x, end.y);
     context.stroke();
 
-    traveled += lengths[i];
+    traveled += distance;
   }
 }
+
+// ========================================
+// 塗りつぶし
+// ========================================
 
 function drawFill(context, stroke) {
   const width = Math.max(1, stroke.width || 1);
@@ -109,16 +160,29 @@ function drawFill(context, stroke) {
     while (remaining > 0) {
       const y = Math.floor(index / width);
       const x = index % width;
-      const length = Math.min(remaining, width - x);
+      const length = Math.min(
+        remaining,
+        width - x
+      );
 
       context.fillRect(x, y, length, 1);
+
       index += length;
       remaining -= length;
     }
   }
 }
 
-function drawSymmetricStroke(context, stroke, width, height) {
+// ========================================
+// 対称ブラシ
+// ========================================
+
+function drawSymmetricStroke(
+  context,
+  stroke,
+  width,
+  height
+) {
   const symmetry = stroke.symmetry;
 
   if (!symmetry) {
@@ -131,8 +195,13 @@ function drawSymmetricStroke(context, stroke, width, height) {
 
   const variants = [{ x: 1, y: 1 }];
 
-  if (symmetry.horizontal) variants.push({ x: -1, y: 1 });
-  if (symmetry.vertical) variants.push({ x: 1, y: -1 });
+  if (symmetry.horizontal) {
+    variants.push({ x: -1, y: 1 });
+  }
+
+  if (symmetry.vertical) {
+    variants.push({ x: 1, y: -1 });
+  }
 
   if (symmetry.horizontal && symmetry.vertical) {
     variants.push({ x: -1, y: -1 });
@@ -140,16 +209,23 @@ function drawSymmetricStroke(context, stroke, width, height) {
 
   for (const variant of variants) {
     context.save();
+
     context.translate(
       variant.x < 0 ? centerX * 2 : 0,
       variant.y < 0 ? centerY * 2 : 0
     );
+
     context.scale(variant.x, variant.y);
+
     drawStroke(context, stroke);
+
     context.restore();
   }
 }
 
+// ========================================
+// 塗装レイヤー
+// ========================================
 
 function drawPaintLayer(part, width, height) {
   const layer = document.createElement("canvas");
@@ -157,11 +233,11 @@ function drawPaintLayer(part, width, height) {
   layer.height = height;
 
   const context = layer.getContext("2d");
+
   if (!context) {
     throw new Error("塗りレイヤーを作成できません");
   }
 
-  // まず補正なしで塗装を描画
   for (const stroke of part.paintStrokes || []) {
     context.save();
 
@@ -171,7 +247,9 @@ function drawPaintLayer(part, width, height) {
     );
 
     context.globalCompositeOperation =
-      stroke.eraser ? "destination-out" : "source-over";
+      stroke.eraser
+        ? "destination-out"
+        : "source-over";
 
     if (stroke.type === "fill") {
       drawFill(context, stroke);
@@ -189,46 +267,56 @@ function drawPaintLayer(part, width, height) {
 
   // 元画像の透明部分には塗らない
   context.save();
-  context.globalCompositeOperation = "destination-in";
-  context.drawImage(part.image, 0, 0, width, height);
+
+  context.globalCompositeOperation =
+    "destination-in";
+
+  context.drawImage(
+    part.image,
+    0,
+    0,
+    width,
+    height
+  );
+
   context.restore();
 
-  // マスクを塗装レイヤーにも適用
-  const maskedLayer = document.createElement("canvas");
-  maskedLayer.width = width;
-  maskedLayer.height = height;
-
-  const maskedContext = maskedLayer.getContext("2d");
-
-  if (!maskedContext) {
-    throw new Error("マスク付き塗りレイヤーを作成できません");
-  }
-
-  maskedContext.drawImage(layer, 0, 0);
-
-  applyMask(maskedLayer, part, width, height);
-
   // 塗装レイヤー全体に色調補正
-  const adjustedLayer = document.createElement("canvas");
+  const adjustedLayer =
+    document.createElement("canvas");
+
   adjustedLayer.width = width;
   adjustedLayer.height = height;
 
-  const adjustedContext = adjustedLayer.getContext("2d");
+  const adjustedContext =
+    adjustedLayer.getContext("2d");
 
   if (!adjustedContext) {
-    throw new Error("色調補正レイヤーを作成できません");
+    throw new Error(
+      "色調補正レイヤーを作成できません"
+    );
   }
 
   adjustedContext.filter = getColorFilter(part);
-  adjustedContext.drawImage(maskedLayer, 0, 0);
+
+  adjustedContext.drawImage(
+    layer,
+    0,
+    0
+  );
+
   adjustedContext.filter = "none";
 
   return adjustedLayer;
 }
 
+// ========================================
+// マスク
+// ========================================
 
 function applyMask(canvas, part, width, height) {
   const strokes = part.maskStrokes || [];
+
   if (!strokes.length) return;
 
   const mask = document.createElement("canvas");
@@ -246,25 +334,50 @@ function applyMask(canvas, part, width, height) {
     if (!points.length) continue;
 
     context.save();
+
     context.globalCompositeOperation =
-      stroke.mode === "reveal" ? "source-over" : "destination-out";
+      stroke.mode === "reveal"
+        ? "source-over"
+        : "destination-out";
 
     context.strokeStyle = "#ffffff";
     context.fillStyle = "#ffffff";
-    context.lineWidth = Math.max(1, stroke.size || 1);
+
+    context.lineWidth = Math.max(
+      1,
+      stroke.size || 1
+    );
+
     context.lineCap = "round";
     context.lineJoin = "round";
 
     if (points.length === 1) {
       context.beginPath();
-      context.arc(points[0].x, points[0].y, context.lineWidth / 2, 0, Math.PI * 2);
+
+      context.arc(
+        points[0].x,
+        points[0].y,
+        context.lineWidth / 2,
+        0,
+        Math.PI * 2
+      );
+
       context.fill();
     } else {
       context.beginPath();
-      context.moveTo(points[0].x, points[0].y);
+
+      context.moveTo(
+        points[0].x,
+        points[0].y
+      );
+
       for (let i = 1; i < points.length; i++) {
-        context.lineTo(points[i].x, points[i].y);
+        context.lineTo(
+          points[i].x,
+          points[i].y
+        );
       }
+
       context.stroke();
     }
 
@@ -272,13 +385,28 @@ function applyMask(canvas, part, width, height) {
   }
 
   const target = canvas.getContext("2d");
+  if (!target) return;
+
   target.save();
-  target.globalCompositeOperation = "destination-in";
+
+  target.globalCompositeOperation =
+    "destination-in";
+
   target.drawImage(mask, 0, 0);
+
   target.restore();
 }
 
-function drawTriangle(context, image, source, destination) {
+// ========================================
+// 三角形変形
+// ========================================
+
+function drawTriangle(
+  context,
+  image,
+  source,
+  destination
+) {
   const [s0, s1, s2] = source;
   const [d0, d1, d2] = destination;
 
@@ -287,7 +415,9 @@ function drawTriangle(context, image, source, destination) {
     s1.x * (s2.y - s0.y) +
     s2.x * (s0.y - s1.y);
 
-  if (Math.abs(denominator) < 0.000001) return;
+  if (Math.abs(denominator) < 0.000001) {
+    return;
+  }
 
   const A = (
     d0.x * (s1.y - s2.y) +
@@ -317,6 +447,7 @@ function drawTriangle(context, image, source, destination) {
   const F = d0.y - C * s0.x - D * s0.y;
 
   context.save();
+
   context.beginPath();
   context.moveTo(d0.x, d0.y);
   context.lineTo(d1.x, d1.y);
@@ -326,24 +457,53 @@ function drawTriangle(context, image, source, destination) {
 
   context.transform(A, C, B, D, E, F);
   context.drawImage(image, 0, 0);
+
   context.restore();
 }
 
-function getDeformedBounds(width, height, mesh, deformer, part) {
+// ========================================
+// 変形後の範囲
+// ========================================
+
+function getDeformedBounds(
+  width,
+  height,
+  mesh,
+  deformer,
+  part
+) {
   let minX = 0;
   let minY = 0;
   let maxX = width;
   let maxY = height;
 
   if (deformer?.warp?.vertices?.length) {
-    const offsetX = (deformer.x || 0) - (part.x || 0);
-    const offsetY = (deformer.y || 0) - (part.y || 0);
+    const offsetX =
+      (deformer.x || 0) - (part.x || 0);
+
+    const offsetY =
+      (deformer.y || 0) - (part.y || 0);
 
     for (const vertex of deformer.warp.vertices) {
-      minX = Math.min(minX, offsetX + vertex.x);
-      minY = Math.min(minY, offsetY + vertex.y);
-      maxX = Math.max(maxX, offsetX + vertex.x);
-      maxY = Math.max(maxY, offsetY + vertex.y);
+      minX = Math.min(
+        minX,
+        offsetX + vertex.x
+      );
+
+      minY = Math.min(
+        minY,
+        offsetY + vertex.y
+      );
+
+      maxX = Math.max(
+        maxX,
+        offsetX + vertex.x
+      );
+
+      maxY = Math.max(
+        maxY,
+        offsetY + vertex.y
+      );
     }
   } else if (mesh?.vertices?.length) {
     for (const vertex of mesh.vertices) {
@@ -369,14 +529,22 @@ function getDeformedBounds(width, height, mesh, deformer, part) {
   };
 }
 
+// ========================================
+// メッシュ描画
+// ========================================
+
 function drawMesh(context, image, mesh) {
   for (const triangle of mesh.triangles || []) {
     const indices = triangle.vertices;
-    if (!indices || indices.length !== 3) continue;
+
+    if (!indices || indices.length !== 3) {
+      continue;
+    }
 
     const a = mesh.vertices[indices[0]];
     const b = mesh.vertices[indices[1]];
     const c = mesh.vertices[indices[2]];
+
     if (!a || !b || !c) continue;
 
     const sourceWidth = image.width;
@@ -386,9 +554,18 @@ function drawMesh(context, image, mesh) {
       context,
       image,
       [
-        { x: a.u * sourceWidth, y: a.v * sourceHeight },
-        { x: b.u * sourceWidth, y: b.v * sourceHeight },
-        { x: c.u * sourceWidth, y: c.v * sourceHeight }
+        {
+          x: a.u * sourceWidth,
+          y: a.v * sourceHeight
+        },
+        {
+          x: b.u * sourceWidth,
+          y: b.v * sourceHeight
+        },
+        {
+          x: c.u * sourceWidth,
+          y: c.v * sourceHeight
+        }
       ],
       [
         { x: a.x, y: a.y },
@@ -399,26 +576,39 @@ function drawMesh(context, image, mesh) {
   }
 }
 
+// ========================================
+// ワープ描画
+// ========================================
+
 function drawWarp(context, image, deformer, part) {
   const warp = deformer.warp;
+
   const columns = warp.columns;
   const rows = warp.rows;
 
   if (
-    !columns || !rows ||
+    !columns ||
+    !rows ||
     !Array.isArray(warp.vertices) ||
-    warp.vertices.length !== (columns + 1) * (rows + 1)
+    warp.vertices.length !==
+      (columns + 1) * (rows + 1)
   ) {
     return false;
   }
 
   const sourceWidth = image.width;
   const sourceHeight = image.height;
-  const offsetX = (deformer.x || 0) - (part.x || 0);
-  const offsetY = (deformer.y || 0) - (part.y || 0);
+
+  const offsetX =
+    (deformer.x || 0) - (part.x || 0);
+
+  const offsetY =
+    (deformer.y || 0) - (part.y || 0);
 
   const getVertex = (column, row) =>
-    warp.vertices[row * (columns + 1) + column];
+    warp.vertices[
+      row * (columns + 1) + column
+    ];
 
   for (let row = 0; row < rows; row++) {
     for (let column = 0; column < columns; column++) {
@@ -427,34 +617,79 @@ function drawWarp(context, image, deformer, part) {
       const bl = getVertex(column, row + 1);
       const br = getVertex(column + 1, row + 1);
 
-      if (!tl || !tr || !bl || !br) continue;
+      if (!tl || !tr || !bl || !br) {
+        continue;
+      }
 
-      const sx1 = column / columns * sourceWidth;
-      const sx2 = (column + 1) / columns * sourceWidth;
-      const sy1 = row / rows * sourceHeight;
-      const sy2 = (row + 1) / rows * sourceHeight;
+      const sx1 =
+        column / columns * sourceWidth;
+
+      const sx2 =
+        (column + 1) / columns * sourceWidth;
+
+      const sy1 =
+        row / rows * sourceHeight;
+
+      const sy2 =
+        (row + 1) / rows * sourceHeight;
 
       const destination = [
-        { x: offsetX + tl.x, y: offsetY + tl.y },
-        { x: offsetX + tr.x, y: offsetY + tr.y },
-        { x: offsetX + bl.x, y: offsetY + bl.y },
-        { x: offsetX + br.x, y: offsetY + br.y }
+        {
+          x: offsetX + tl.x,
+          y: offsetY + tl.y
+        },
+        {
+          x: offsetX + tr.x,
+          y: offsetY + tr.y
+        },
+        {
+          x: offsetX + bl.x,
+          y: offsetY + bl.y
+        },
+        {
+          x: offsetX + br.x,
+          y: offsetY + br.y
+        }
       ];
 
-      drawTriangle(context, image,
-        [{ x: sx1, y: sy1 }, { x: sx2, y: sy1 }, { x: sx1, y: sy2 }],
-        [destination[0], destination[1], destination[2]]
+      drawTriangle(
+        context,
+        image,
+        [
+          { x: sx1, y: sy1 },
+          { x: sx2, y: sy1 },
+          { x: sx1, y: sy2 }
+        ],
+        [
+          destination[0],
+          destination[1],
+          destination[2]
+        ]
       );
 
-      drawTriangle(context, image,
-        [{ x: sx2, y: sy1 }, { x: sx2, y: sy2 }, { x: sx1, y: sy2 }],
-        [destination[1], destination[3], destination[2]]
+      drawTriangle(
+        context,
+        image,
+        [
+          { x: sx2, y: sy1 },
+          { x: sx2, y: sy2 },
+          { x: sx1, y: sy2 }
+        ],
+        [
+          destination[1],
+          destination[3],
+          destination[2]
+        ]
       );
     }
   }
 
   return true;
 }
+
+// ========================================
+// 書き出し用パーツ描画
+// ========================================
 
 export function renderPartForExport(state, part) {
   if (!part?.image) {
@@ -463,22 +698,48 @@ export function renderPartForExport(state, part) {
 
   const { width, height } = getPartSize(part);
 
+  // 元画像に色調補正
   const source = document.createElement("canvas");
+
   source.width = width;
   source.height = height;
 
   const sourceContext = source.getContext("2d");
-  if (!sourceContext) throw new Error("画像を作成できません");
+
+  if (!sourceContext) {
+    throw new Error("画像を作成できません");
+  }
 
   sourceContext.filter = getColorFilter(part);
-  sourceContext.drawImage(part.image, 0, 0, width, height);
+
+  sourceContext.drawImage(
+    part.image,
+    0,
+    0,
+    width,
+    height
+  );
+
   sourceContext.filter = "none";
 
-  const paint = drawPaintLayer(part, width, height);
+  // 塗装レイヤーを合成
+  const paint = drawPaintLayer(
+    part,
+    width,
+    height
+  );
+
   sourceContext.drawImage(paint, 0, 0);
 
-  applyMask(source, part, width, height);
+  // 合成後にマスクを一度だけ適用
+  applyMask(
+    source,
+    part,
+    width,
+    height
+  );
 
+  // ワープ変形を取得
   const deformer = (state.deformers || []).find(item =>
     item.partId === part.id &&
     item.visible !== false &&
@@ -486,6 +747,7 @@ export function renderPartForExport(state, part) {
     Array.isArray(item.warp.vertices)
   );
 
+  // メッシュを取得
   const mesh = !deformer
     ? (state.meshes || []).find(item =>
         item.partId === part.id &&
@@ -495,13 +757,22 @@ export function renderPartForExport(state, part) {
       )
     : null;
 
-  const isDeformedMesh = mesh && !mesh.vertices.every(vertex =>
-    Math.abs(vertex.x - vertex.originalX) < 0.001 &&
-    Math.abs(vertex.y - vertex.originalY) < 0.001
-  );
+  const isDeformedMesh =
+    mesh &&
+    !mesh.vertices.every(vertex =>
+      Math.abs(
+        vertex.x - vertex.originalX
+      ) < 0.001 &&
+      Math.abs(
+        vertex.y - vertex.originalY
+      ) < 0.001
+    );
 
-  const activeMesh = isDeformedMesh ? mesh : null;
-  const activeDeformer = deformer || null;
+  const activeMesh =
+    isDeformedMesh ? mesh : null;
+
+  const activeDeformer =
+    deformer || null;
 
   const bounds = getDeformedBounds(
     width,
@@ -512,22 +783,40 @@ export function renderPartForExport(state, part) {
   );
 
   const output = document.createElement("canvas");
+
   output.width = bounds.width;
   output.height = bounds.height;
 
   const context = output.getContext("2d");
-  if (!context) throw new Error("変形画像を作成できません");
+
+  if (!context) {
+    throw new Error("変形画像を作成できません");
+  }
 
   context.save();
-  context.translate(-bounds.minX, -bounds.minY);
+
+  context.translate(
+    -bounds.minX,
+    -bounds.minY
+  );
 
   if (activeDeformer) {
-    const rendered = drawWarp(context, source, activeDeformer, part);
+    const rendered = drawWarp(
+      context,
+      source,
+      activeDeformer,
+      part
+    );
+
     if (!rendered) {
       context.drawImage(source, 0, 0);
     }
   } else if (activeMesh) {
-    drawMesh(context, source, activeMesh);
+    drawMesh(
+      context,
+      source,
+      activeMesh
+    );
   } else {
     context.drawImage(source, 0, 0);
   }
