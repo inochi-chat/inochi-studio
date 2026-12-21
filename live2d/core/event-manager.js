@@ -511,6 +511,54 @@ export function initializeEditorEvents(state) {
     interaction.lastX = event.clientX;
     interaction.lastY = event.clientY;
 
+    // バケツ塗りつぶし
+    if (tool === "fill") {
+      event.preventDefault();
+
+      const part = state.parts.find(
+        item => item.id === state.selectedPartId
+      );
+
+      if (
+        !part ||
+        !part.visible ||
+        part.locked ||
+        !part.image
+      ) {
+        interaction.pointerId = null;
+        interaction.dragging = false;
+        return;
+      }
+
+      const local = screenToPaintLocal(
+        point,
+        part,
+        zoom
+      );
+
+      const size = getPartSize(part);
+
+      if (
+        local.x < 0 ||
+        local.y < 0 ||
+        local.x >= size.width ||
+        local.y >= size.height
+      ) {
+        interaction.pointerId = null;
+        interaction.dragging = false;
+        return;
+      }
+
+      fillPartArea(state, part.id, local, 32);
+
+      interaction.pointerId = null;
+      interaction.dragging = false;
+
+      state.refreshPaintUI?.();
+      render();
+      return;
+    }
+    
     // ブラシ専用処理
     // ここから通常のパーツ選択処理には進まない
     if (tool === "brush") {
