@@ -124,18 +124,45 @@ export function appendPaintPoint(state, point) {
   const points = current.stroke.points;
   const previous = points[points.length - 1];
 
+  if (!previous) return false;
+
   const dx = point.x - previous.x;
   const dy = point.y - previous.y;
 
-  // 細かすぎる点の追加を抑える
-  if (Math.hypot(dx, dy) < 0.5) {
+  const distance = Math.hypot(dx, dy);
+
+  if (distance < 0.5) {
     return false;
   }
 
-  points.push({
-    x: point.x,
-    y: point.y
-  });
+  // ブラシサイズに合わせて点の間隔を調整
+  const brushSize = Math.max(
+    1,
+    current.stroke.size || 1
+  );
+
+  const spacing = Math.max(
+    1,
+    Math.min(4, brushSize * 0.2)
+  );
+
+  // 必要な補間点数を計算
+  const steps = Math.max(
+    1,
+    Math.ceil(distance / spacing)
+  );
+
+  // 極端に長い移動による負荷を抑える
+  const safeSteps = Math.min(steps, 1000);
+
+  for (let i = 1; i <= safeSteps; i++) {
+    const ratio = i / safeSteps;
+
+    points.push({
+      x: previous.x + dx * ratio,
+      y: previous.y + dy * ratio
+    });
+  }
 
   state.project.modified = true;
   state.requestRender?.();
