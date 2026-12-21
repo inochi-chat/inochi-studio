@@ -176,6 +176,49 @@ export function initializeEditorEvents(state) {
     };
   }
 
+  // ブラシ専用：通常回転と物理回転を考慮する
+  function screenToPaintLocal(point, part, zoom) {
+    const safeZoom = zoom || 1;
+
+    const worldX =
+      (point.x - (state.panX || 0)) / safeZoom;
+
+    const worldY =
+      (point.y - (state.panY || 0)) / safeZoom;
+
+    const { width, height } = getPartSize(part);
+
+    const centerX = (part.x || 0) + width / 2;
+    const centerY = (part.y || 0) + height / 2;
+
+    const dx = worldX - centerX;
+    const dy = worldY - centerY;
+
+    const angle =
+      -(
+        (part.rotation || 0) +
+        (part.physicsRotation || 0)
+      ) * Math.PI / 180;
+
+    const rotatedX =
+      dx * Math.cos(angle) -
+      dy * Math.sin(angle);
+
+    const rotatedY =
+      dx * Math.sin(angle) +
+      dy * Math.cos(angle);
+
+    return {
+      x:
+        rotatedX / (part.scaleX || 1) +
+        width / 2,
+
+      y:
+        rotatedY / (part.scaleY || 1) +
+        height / 2
+    };
+  }
+
   function isPointInPart(point, part, zoom) {
     const { width, height } = getPartSize(part);
 
@@ -195,11 +238,12 @@ export function initializeEditorEvents(state) {
     );
   }
 
-  // 透明部分を避けた当たり判定（手前→奥の候補一覧）
+  // 透明部分を避けた当たり判定
   function findPartAt(point, zoom) {
     const candidates = candidatesAt(state, point, zoom, {
       includeLocked: true
     });
+
     return candidates[0] || null;
   }
 
@@ -210,31 +254,39 @@ export function initializeEditorEvents(state) {
     const candidates = candidatesAt(state, point, zoom, {
       includeLocked: tool !== "select"
     });
+
     if (!candidates.length) return null;
 
     const now = Date.now();
+
     const sameSpot =
       Math.hypot(point.x - lastTap.x, point.y - lastTap.y) <= 28 &&
       now - lastTap.time <= 3000;
+
     lastTap = { x: point.x, y: point.y, time: now };
 
     if (tool === "select" && candidates.length > 1 && sameSpot) {
       const picked = cycleCandidate(candidates, state.selectedPartId);
+
       state.partSelectToast?.(
         `${picked.part.name || "パーツ"} ${picked.index + 1}/${picked.total}` +
         "（もう一度タップで次のパーツ）"
       );
+
       return picked.part;
     }
+
     if (tool === "select" && candidates.length > 1) {
       const idx = candidates.findIndex(
         p => p.id === candidates[0].id
       );
+
       state.partSelectToast?.(
         `${candidates[0].name || "パーツ"} ${idx + 1}/${candidates.length}` +
         "（もう一度タップで奥のパーツ）"
       );
     }
+
     return candidates[0];
   }
 
@@ -262,7 +314,6 @@ export function initializeEditorEvents(state) {
           deformer.y = (deformer.y || 0) + dy;
         });
 
-      // 選択中だけ動くモードでは子パーツを連れて行かない
       if (!state.soloLock) {
         state.parts
           .filter(item => item.parentId === id)
@@ -494,9 +545,16 @@ export function initializeEditorEvents(state) {
         item => item.id === mesh.partId
       );
 
-      if (mesh && part && state.soloLock &&
-          part.id !== state.selectedPartId) {
-        state.soloLockToast?.("🔒 選択中パーツのメッシュだけ編集できます");
+      if (
+        mesh &&
+        part &&
+        state.soloLock &&
+        part.id !== state.selectedPartId
+      ) {
+        state.soloLockToast?.(
+          "🔒 選択中パーツのメッシュだけ編集できます"
+        );
+
         interaction.pointerId = null;
         return;
       }
@@ -565,6 +623,56 @@ export function initializeEditorEvents(state) {
     const selectedPart = state.parts.find(
       item => item.id === state.selectedPartId
     );
+
+    // ブラシ：選択中のパーツだけに描画する
+    if (tool === "brush") {
+      const part = selectedPart;
+
+      if (
+        !part ||
+        !part.visible ||
+        part.locked ||
+        !part.image
+      ) {
+        interaction.pointerId = null;
+        interaction.dragging = false;
+        return;
+      }
+
+      const local = screenToPaintLocal(
+        point,
+        part,
+        zoom
+      );
+
+      const size = getPartSize(part);
+
+      if (
+        local.x < 0 ||
+        local.y < 0 ||
+        local.x > size.width ||
+        local.y > size.height
+      ) {
+        interaction.pointerId = null;
+        interaction.dragging = false;
+        return;
+      }
+
+      const started = beginPaintStroke(
+        state,
+        part.id,
+        local
+      );
+
+      if (started) {
+        interaction.painting = true;
+        interaction.paintPartId = part.id;
+        interaction.dragging = true;
+      }
+
+      render();
+      return;
+    }
 
     // 選択ツールの四隅ハンドル
     if (
@@ -649,6 +757,7 @@ export function initializeEditorEvents(state) {
 
     if (hitPart) {
       const wasSelected = hitPart.id === state.selectedPartId;
+
       selectPart(state, hitPart.id);
 
       state.refreshPartList?.();
@@ -666,36 +775,12 @@ export function initializeEditorEvents(state) {
         return;
       }
 
-      // 選択中だけ動く: 別パーツを掴んだ時は選択だけ切り替え、
-      // このドラッグでは動かさない（次にドラッグすると動く）
       if (state.soloLock && !wasSelected) {
         interaction.dragging = false;
+
         state.soloLockToast?.(
           `「${hitPart.name || "パーツ"}」を選択しました。もう一度ドラッグで動きます`
         );
-        render();
-        return;
-      }
-
-      // ブラシ描画
-      if (tool === "brush") {
-        const local = screenToPartLocal(
-          point,
-          hitPart,
-          zoom
-        );
-
-        const started = beginPaintStroke(
-          state,
-          hitPart.id,
-          local
-        );
-
-        if (started) {
-          interaction.painting = true;
-          interaction.paintPartId = hitPart.id;
-          interaction.dragging = true;
-        }
 
         render();
         return;
@@ -740,13 +825,6 @@ export function initializeEditorEvents(state) {
       }
 
       render();
-      return;
-    }
-
-    // ブラシ使用中、パーツ外では何もしない
-    if (tool === "brush") {
-      interaction.pointerId = null;
-      interaction.dragging = false;
       return;
     }
 
@@ -832,7 +910,7 @@ export function initializeEditorEvents(state) {
       );
 
       if (part) {
-        const local = screenToPartLocal(
+        const local = screenToPaintLocal(
           point,
           part,
           zoom
