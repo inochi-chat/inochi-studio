@@ -1268,25 +1268,6 @@ button:focus-visible {
 }
 .part-list-item .part-thumb { vertical-align: middle; }
 
-
-
-/* =========================
-   上バー統一＋ツール箱
-   live2d/styles/workspace-layout.css の一番最後に追加
-========================= */
-
-/* PCでは出さない */
-.mobile-top-bar,
-.tool-box {
-  display: none;
-}
-
-@media (max-width: 820px) {
-  /* 下タブバーは廃止（残っていても出さない） */
-  .mobile-tab-bar {
-    display: none !important;
-  }
-
   /* 上バー：横スクロールで全部届く、44px以上 */
   .mobile-top-bar {
     display: flex;
