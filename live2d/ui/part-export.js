@@ -703,6 +703,7 @@ function openPartExport(state) {
     [...list.querySelectorAll("input:checked")]
       .map(input => allParts[Number(input.dataset.index)]);
 
+  
   const buildEntries = async () => {
     const parts = selectedParts();
 
@@ -720,40 +721,58 @@ function openPartExport(state) {
     const fileNames = partFileNames(parts, numbered);
     const entries = [];
 
-    for (let i = 0; i < parts.length; i++) {
-      status.textContent =
-        `PNG作成中… ${i + 1}/${parts.length}`;
+    try {
+      for (let i = 0; i < parts.length; i++) {
+        status.textContent =
+          `PNG作成中… ${i + 1}/${parts.length}`;
 
-      const canvas = drawPartCanvas(
+        const canvas = drawPartCanvas(
+          state,
+          parts[i],
+          mode,
+          bounds
+        );
+
+        try {
+          entries.push({
+            name: fileNames[i],
+            data: await canvasToPngBytes(canvas)
+          });
+        } finally {
+          // PNG変換後に一時Canvasを解放
+          canvas.width = 1;
+          canvas.height = 1;
+        }
+
+        // iPhoneでの連続処理負荷を軽減
+        await new Promise(resolve =>
+          setTimeout(resolve, 0)
+        );
+      }
+
+      const manifest = buildManifest(
         state,
-        parts[i],
+        parts,
+        fileNames,
         mode,
         bounds
       );
 
       entries.push({
-        name: fileNames[i],
-        data: await canvasToPngBytes(canvas)
+        name: "parts.json",
+        data: new TextEncoder().encode(
+          JSON.stringify(manifest, null, 2)
+        )
       });
+
+      return { parts, entries };
+    } catch (error) {
+      // 途中まで作成したPNGデータを解放
+      entries.length = 0;
+      throw error;
     }
-
-    const manifest = buildManifest(
-      state,
-      parts,
-      fileNames,
-      mode,
-      bounds
-    );
-
-    entries.push({
-      name: "parts.json",
-      data: new TextEncoder().encode(
-        JSON.stringify(manifest, null, 2)
-      )
-    });
-
-    return { parts, entries };
   };
+
 
   const zipFileName = () =>
     `${sanitizeFileName(state.project?.name || "inochi-model")}-parts.zip`;
