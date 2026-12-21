@@ -316,20 +316,31 @@ export function initializeMobileUsability(state) {
     const action = button.dataset.guide;
 
     if (action === "import") {
+    if (window.matchMedia("(max-width: 820px)").matches) {
+      document.querySelector('#mobileTopBar [data-top="tools"]')?.click();
+    } else {
       setTab("tools");
-
+    }
       document.getElementById("importImageButton")?.click();
 
       showToast("大きなイラストか、パーツ分けPSDを選んでね");
     }
 
     if (action === "preset-es") {
+      if (window.matchMedia("(max-width: 820px)").matches) {
+        document.querySelector('#mobileTopBar [data-top="tools"]')?.click();
+    } else {
       setTab("tools");
+    }
       clickByText("エス用プリセット");
     }
 
     if (action === "preset-maru") {
-      setTab("tools");
+      if (window.matchMedia("(max-width: 820px)").matches) {
+        document.querySelector('#mobileTopBar [data-top="tools"]')?.click();
+      } else {
+        setTab("tools");
+      }
       clickByText("花火用プリセット");
     }
 
