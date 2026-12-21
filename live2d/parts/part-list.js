@@ -465,6 +465,72 @@ function createPartItem(state, part) {
     renderPartList(state);
   });
 
+  
+  // パーツの不透明度
+  const opacityArea = document.createElement("div");
+  opacityArea.className = "part-opacity-control";
+
+  Object.assign(opacityArea.style, {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    width: "100%",
+    padding: "6px 4px",
+    boxSizing: "border-box"
+  });
+
+  const opacityLabel = document.createElement("span");
+  opacityLabel.textContent = "不透明度";
+  opacityLabel.style.fontSize = "12px";
+  opacityLabel.style.whiteSpace = "nowrap";
+
+  const opacitySlider = document.createElement("input");
+  opacitySlider.type = "range";
+  opacitySlider.min = "0";
+  opacitySlider.max = "100";
+  opacitySlider.step = "1";
+  opacitySlider.value = String(
+    Math.round((part.opacity ?? 1) * 100)
+  );
+
+  Object.assign(opacitySlider.style, {
+    flex: "1",
+    minWidth: "0",
+    minHeight: "32px",
+    touchAction: "pan-y"
+  });
+
+  const opacityValue = document.createElement("span");
+  opacityValue.textContent = `${opacitySlider.value}%`;
+  opacityValue.style.fontSize = "12px";
+  opacityValue.style.minWidth = "38px";
+  opacityValue.style.textAlign = "right";
+
+  opacitySlider.addEventListener("pointerdown", () => {
+    recordHistory(state);
+  });
+
+  opacitySlider.addEventListener("input", () => {
+    part.opacity = Number(opacitySlider.value) / 100;
+    opacityValue.textContent = `${opacitySlider.value}%`;
+    state.requestRender?.();
+  });
+
+  opacitySlider.addEventListener("change", () => {
+    recordHistory(state);
+  });
+
+  opacitySlider.addEventListener("click", event => {
+    event.stopPropagation();
+  });
+
+  opacityArea.append(
+    opacityLabel,
+    opacitySlider,
+    opacityValue
+  );
+
+  
   // 操作ボタン
   const controls = document.createElement("div");
   controls.className = "part-controls";
