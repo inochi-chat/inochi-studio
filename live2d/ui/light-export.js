@@ -424,6 +424,11 @@ data.exportInfo = {
       out = canvas.toDataURL("image/png");
     }
 
+    // 一時画像メモリを解放
+    canvas.width = 1;
+    canvas.height = 1;
+    img.src = "";
+    
     if (
       frac.w === 1 &&
       frac.h === 1 &&
