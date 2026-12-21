@@ -380,9 +380,16 @@ function createPartItem(state, part) {
     part.locked ? "🔒" : ""
   ].filter(Boolean).join(" ");
 
-  name.textContent = stateIcon
-    ? `${stateIcon} ${part.name}`
-    : part.name;
+const maskIcon = part.maskStrokes?.length ? "◐" : "";
+
+const icons = [
+  stateIcon,
+  maskIcon
+].filter(Boolean).join(" ");
+
+name.textContent = icons
+  ? `${icons} ${part.name}`
+  : part.name;
 
   Object.assign(name.style, {
     flex: "1",
