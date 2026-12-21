@@ -695,6 +695,7 @@ item.addEventListener("click", () => {
 
   state.refreshMaskUI?.();
   state.refreshPartTransformUI?.();
+  state.refreshColorAdjustmentUI?.();
 
   if (typeof state.onPartSelected === "function") {
     state.onPartSelected(part);
