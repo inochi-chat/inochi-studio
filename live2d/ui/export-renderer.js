@@ -25,6 +25,13 @@ function getColorFilter(part) {
   ].join(" ");
 }
 
+function releaseCanvas(canvas) {
+  if (!canvas) return;
+
+  canvas.width = 1;
+  canvas.height = 1;
+}
+
 // ========================================
 // ブラシ
 // ========================================
@@ -210,16 +217,18 @@ function drawSymmetricStroke(
   for (const variant of variants) {
     context.save();
 
-    context.translate(
-      variant.x < 0 ? centerX * 2 : 0,
-      variant.y < 0 ? centerY * 2 : 0
-    );
+    try {
+      context.translate(
+        variant.x < 0 ? centerX * 2 : 0,
+        variant.y < 0 ? centerY * 2 : 0
+      );
 
-    context.scale(variant.x, variant.y);
+      context.scale(variant.x, variant.y);
 
-    drawStroke(context, stroke);
-
-    context.restore();
+      drawStroke(context, stroke);
+    } finally {
+      context.restore();
+    }
   }
 }
 
@@ -232,82 +241,92 @@ function drawPaintLayer(part, width, height) {
   layer.width = width;
   layer.height = height;
 
-  const context = layer.getContext("2d");
+  let adjustedLayer = null;
 
-  if (!context) {
-    throw new Error("塗りレイヤーを作成できません");
-  }
+  try {
+    const context = layer.getContext("2d");
 
-  for (const stroke of part.paintStrokes || []) {
+    if (!context) {
+      throw new Error("塗りレイヤーを作成できません");
+    }
+
+    for (const stroke of part.paintStrokes || []) {
+      context.save();
+
+      try {
+        context.globalAlpha = Math.max(
+          0,
+          Math.min(1, stroke.opacity ?? 1)
+        );
+
+        context.globalCompositeOperation =
+          stroke.eraser
+            ? "destination-out"
+            : "source-over";
+
+        if (stroke.type === "fill") {
+          drawFill(context, stroke);
+        } else {
+          drawSymmetricStroke(
+            context,
+            stroke,
+            width,
+            height
+          );
+        }
+      } finally {
+        context.restore();
+      }
+    }
+
+    // 元画像の透明部分には塗らない
     context.save();
 
-    context.globalAlpha = Math.max(
-      0,
-      Math.min(1, stroke.opacity ?? 1)
-    );
+    try {
+      context.globalCompositeOperation =
+        "destination-in";
 
-    context.globalCompositeOperation =
-      stroke.eraser
-        ? "destination-out"
-        : "source-over";
-
-    if (stroke.type === "fill") {
-      drawFill(context, stroke);
-    } else {
-      drawSymmetricStroke(
-        context,
-        stroke,
+      context.drawImage(
+        part.image,
+        0,
+        0,
         width,
         height
       );
+    } finally {
+      context.restore();
     }
 
-    context.restore();
-  }
+    adjustedLayer = document.createElement("canvas");
+    adjustedLayer.width = width;
+    adjustedLayer.height = height;
 
-  // 元画像の透明部分には塗らない
-  context.save();
+    const adjustedContext =
+      adjustedLayer.getContext("2d");
 
-  context.globalCompositeOperation =
-    "destination-in";
+    if (!adjustedContext) {
+      throw new Error(
+        "色調補正レイヤーを作成できません"
+      );
+    }
 
-  context.drawImage(
-    part.image,
-    0,
-    0,
-    width,
-    height
-  );
+    adjustedContext.filter = getColorFilter(part);
 
-  context.restore();
-
-  // 塗装レイヤー全体に色調補正
-  const adjustedLayer =
-    document.createElement("canvas");
-
-  adjustedLayer.width = width;
-  adjustedLayer.height = height;
-
-  const adjustedContext =
-    adjustedLayer.getContext("2d");
-
-  if (!adjustedContext) {
-    throw new Error(
-      "色調補正レイヤーを作成できません"
+    adjustedContext.drawImage(
+      layer,
+      0,
+      0
     );
+
+    adjustedContext.filter = "none";
+
+    return adjustedLayer;
+  } catch (error) {
+    releaseCanvas(adjustedLayer);
+    throw error;
+  } finally {
+    releaseCanvas(layer);
   }
-
-  adjustedContext.filter = getColorFilter(part);
-
-  adjustedContext.drawImage(
-    layer,
-    0,
-    0
-  );
-
-  adjustedContext.filter = "none";
-
-  return adjustedLayer;
 }
 
 // ========================================
@@ -323,78 +342,92 @@ function applyMask(canvas, part, width, height) {
   mask.width = width;
   mask.height = height;
 
-  const context = mask.getContext("2d");
-  if (!context) return;
+  try {
+    const context = mask.getContext("2d");
 
-  context.fillStyle = "#ffffff";
-  context.fillRect(0, 0, width, height);
-
-  for (const stroke of strokes) {
-    const points = stroke.points || [];
-    if (!points.length) continue;
-
-    context.save();
-
-    context.globalCompositeOperation =
-      stroke.mode === "reveal"
-        ? "source-over"
-        : "destination-out";
-
-    context.strokeStyle = "#ffffff";
-    context.fillStyle = "#ffffff";
-
-    context.lineWidth = Math.max(
-      1,
-      stroke.size || 1
-    );
-
-    context.lineCap = "round";
-    context.lineJoin = "round";
-
-    if (points.length === 1) {
-      context.beginPath();
-
-      context.arc(
-        points[0].x,
-        points[0].y,
-        context.lineWidth / 2,
-        0,
-        Math.PI * 2
-      );
-
-      context.fill();
-    } else {
-      context.beginPath();
-
-      context.moveTo(
-        points[0].x,
-        points[0].y
-      );
-
-      for (let i = 1; i < points.length; i++) {
-        context.lineTo(
-          points[i].x,
-          points[i].y
-        );
-      }
-
-      context.stroke();
+    if (!context) {
+      throw new Error("マスクを作成できません");
     }
 
-    context.restore();
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, width, height);
+
+    for (const stroke of strokes) {
+      const points = stroke.points || [];
+      if (!points.length) continue;
+
+      context.save();
+
+      try {
+        context.globalCompositeOperation =
+          stroke.mode === "reveal"
+            ? "source-over"
+            : "destination-out";
+
+        context.strokeStyle = "#ffffff";
+        context.fillStyle = "#ffffff";
+
+        context.lineWidth = Math.max(
+          1,
+          stroke.size || 1
+        );
+
+        context.lineCap = "round";
+        context.lineJoin = "round";
+
+        if (points.length === 1) {
+          context.beginPath();
+
+          context.arc(
+            points[0].x,
+            points[0].y,
+            context.lineWidth / 2,
+            0,
+            Math.PI * 2
+          );
+
+          context.fill();
+        } else {
+          context.beginPath();
+
+          context.moveTo(
+            points[0].x,
+            points[0].y
+          );
+
+          for (let i = 1; i < points.length; i++) {
+            context.lineTo(
+              points[i].x,
+              points[i].y
+            );
+          }
+
+          context.stroke();
+        }
+      } finally {
+        context.restore();
+      }
+    }
+
+    const target = canvas.getContext("2d");
+
+    if (!target) {
+      throw new Error("マスクの合成に失敗しました");
+    }
+
+    target.save();
+
+    try {
+      target.globalCompositeOperation =
+        "destination-in";
+
+      target.drawImage(mask, 0, 0);
+    } finally {
+      target.restore();
+    }
+  } finally {
+    releaseCanvas(mask);
   }
-
-  const target = canvas.getContext("2d");
-  if (!target) return;
-
-  target.save();
-
-  target.globalCompositeOperation =
-    "destination-in";
-
-  target.drawImage(mask, 0, 0);
-
-  target.restore();
 }
 
 // ========================================
@@ -448,17 +481,19 @@ function drawTriangle(
 
   context.save();
 
-  context.beginPath();
-  context.moveTo(d0.x, d0.y);
-  context.lineTo(d1.x, d1.y);
-  context.lineTo(d2.x, d2.y);
-  context.closePath();
-  context.clip();
+  try {
+    context.beginPath();
+    context.moveTo(d0.x, d0.y);
+    context.lineTo(d1.x, d1.y);
+    context.lineTo(d2.x, d2.y);
+    context.closePath();
+    context.clip();
 
-  context.transform(A, C, B, D, E, F);
-  context.drawImage(image, 0, 0);
-
-  context.restore();
+    context.transform(A, C, B, D, E, F);
+    context.drawImage(image, 0, 0);
+  } finally {
+    context.restore();
+  }
 }
 
 // ========================================
@@ -698,135 +733,151 @@ export function renderPartForExport(state, part) {
 
   const { width, height } = getPartSize(part);
 
-  // 元画像に色調補正
-  const source = document.createElement("canvas");
+  let source = null;
+  let paint = null;
+  let output = null;
 
-  source.width = width;
-  source.height = height;
+  try {
+    // 元画像の色調補正
+    source = document.createElement("canvas");
+    source.width = width;
+    source.height = height;
 
-  const sourceContext = source.getContext("2d");
+    const sourceContext = source.getContext("2d");
 
-  if (!sourceContext) {
-    throw new Error("画像を作成できません");
-  }
+    if (!sourceContext) {
+      throw new Error("画像を作成できません");
+    }
 
-  sourceContext.filter = getColorFilter(part);
+    sourceContext.filter = getColorFilter(part);
 
-  sourceContext.drawImage(
-    part.image,
-    0,
-    0,
-    width,
-    height
-  );
-
-  sourceContext.filter = "none";
-
-  // 塗装レイヤーを合成
-  const paint = drawPaintLayer(
-    part,
-    width,
-    height
-  );
-
-  sourceContext.drawImage(paint, 0, 0);
-
-  // 合成後にマスクを一度だけ適用
-  applyMask(
-    source,
-    part,
-    width,
-    height
-  );
-
-  // ワープ変形を取得
-  const deformer = (state.deformers || []).find(item =>
-    item.partId === part.id &&
-    item.visible !== false &&
-    item.warp &&
-    Array.isArray(item.warp.vertices)
-  );
-
-  // メッシュを取得
-  const mesh = !deformer
-    ? (state.meshes || []).find(item =>
-        item.partId === part.id &&
-        item.visible !== false &&
-        item.vertices?.length &&
-        item.triangles?.length
-      )
-    : null;
-
-  const isDeformedMesh =
-    mesh &&
-    !mesh.vertices.every(vertex =>
-      Math.abs(
-        vertex.x - vertex.originalX
-      ) < 0.001 &&
-      Math.abs(
-        vertex.y - vertex.originalY
-      ) < 0.001
+    sourceContext.drawImage(
+      part.image,
+      0,
+      0,
+      width,
+      height
     );
 
-  const activeMesh =
-    isDeformedMesh ? mesh : null;
+    sourceContext.filter = "none";
 
-  const activeDeformer =
-    deformer || null;
+    // 塗装レイヤーを合成
+    paint = drawPaintLayer(
+      part,
+      width,
+      height
+    );
 
-  const bounds = getDeformedBounds(
-    width,
-    height,
-    activeMesh,
-    activeDeformer,
-    part
-  );
+    sourceContext.drawImage(paint, 0, 0);
 
-  const output = document.createElement("canvas");
-
-  output.width = bounds.width;
-  output.height = bounds.height;
-
-  const context = output.getContext("2d");
-
-  if (!context) {
-    throw new Error("変形画像を作成できません");
-  }
-
-  context.save();
-
-  context.translate(
-    -bounds.minX,
-    -bounds.minY
-  );
-
-  if (activeDeformer) {
-    const rendered = drawWarp(
-      context,
+    // マスク適用
+    applyMask(
       source,
+      part,
+      width,
+      height
+    );
+
+    // ワープ変形を取得
+    const deformer = (state.deformers || []).find(item =>
+      item.partId === part.id &&
+      item.visible !== false &&
+      item.warp &&
+      Array.isArray(item.warp.vertices)
+    );
+
+    // メッシュを取得
+    const mesh = !deformer
+      ? (state.meshes || []).find(item =>
+          item.partId === part.id &&
+          item.visible !== false &&
+          item.vertices?.length &&
+          item.triangles?.length
+        )
+      : null;
+
+    const isDeformedMesh =
+      mesh &&
+      !mesh.vertices.every(vertex =>
+        Math.abs(
+          vertex.x - vertex.originalX
+        ) < 0.001 &&
+        Math.abs(
+          vertex.y - vertex.originalY
+        ) < 0.001
+      );
+
+    const activeMesh =
+      isDeformedMesh ? mesh : null;
+
+    const activeDeformer =
+      deformer || null;
+
+    const bounds = getDeformedBounds(
+      width,
+      height,
+      activeMesh,
       activeDeformer,
       part
     );
 
-    if (!rendered) {
-      context.drawImage(source, 0, 0);
+    output = document.createElement("canvas");
+
+    output.width = bounds.width;
+    output.height = bounds.height;
+
+    const context = output.getContext("2d");
+
+    if (!context) {
+      throw new Error("変形画像を作成できません");
     }
-  } else if (activeMesh) {
-    drawMesh(
-      context,
-      source,
-      activeMesh
-    );
-  } else {
-    context.drawImage(source, 0, 0);
+
+    context.save();
+
+    try {
+      context.translate(
+        -bounds.minX,
+        -bounds.minY
+      );
+
+      if (activeDeformer) {
+        const rendered = drawWarp(
+          context,
+          source,
+          activeDeformer,
+          part
+        );
+
+        if (!rendered) {
+          context.drawImage(source, 0, 0);
+        }
+      } else if (activeMesh) {
+        drawMesh(
+          context,
+          source,
+          activeMesh
+        );
+      } else {
+        context.drawImage(source, 0, 0);
+      }
+    } finally {
+      context.restore();
+    }
+
+    output.exportOffsetX = bounds.minX;
+    output.exportOffsetY = bounds.minY;
+    output.originalWidth = width;
+    output.originalHeight = height;
+
+    const result = output;
+    output = null;
+
+    return result;
+  } catch (error) {
+    releaseCanvas(output);
+    throw error;
+  } finally {
+    releaseCanvas(paint);
+    releaseCanvas(source);
   }
-
-  context.restore();
-
-  output.exportOffsetX = bounds.minX;
-  output.exportOffsetY = bounds.minY;
-  output.originalWidth = width;
-  output.originalHeight = height;
-
-  return output;
 }
