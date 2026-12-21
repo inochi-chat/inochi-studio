@@ -1042,7 +1042,10 @@ export function initializeEditorEvents(state) {
           zoom
         );
 
-        appendPaintPoint(state, local);
+        appendPaintPoint(state, {
+          ...local,
+          pressure: event.pressure > 0 ? event.pressure : 1
+        });
       }
 
       return;
