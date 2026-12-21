@@ -9,7 +9,8 @@ export function initializePaintUI(state) {
 
   if (!leftPanel) return;
 
-  if (document.getElementById("paintSettings")) return;
+  const existing = document.getElementById("paintSettings");
+  if (existing) existing.remove();
 
   const panel = document.createElement("section");
 
@@ -17,14 +18,34 @@ export function initializePaintUI(state) {
   panel.className = "panel-section";
 
   panel.innerHTML = `
-    <div class="panel-title">ブラシ設定</div>
+    <div class="panel-title">ブラシ・消しゴム設定</div>
 
     <div class="paint-control">
+      <label>描画モード</label>
+      <div style="display:flex;gap:8px;">
+        <button
+          type="button"
+          id="paintBrushMode"
+          class="wide-button"
+          style="flex:1;"
+        >ブラシ</button>
+
+        <button
+          type="button"
+          id="paintEraserButton"
+          class="wide-button"
+          style="flex:1;"
+        >消しゴム</button>
+      </div>
+    </div>
+
+    <div class="paint-control" id="paintColorControl">
       <label for="paintColor">色</label>
       <input
         type="color"
         id="paintColor"
         value="#ff6699"
+        style="width:100%;height:40px;"
       >
     </div>
 
@@ -41,6 +62,13 @@ export function initializePaintUI(state) {
         max="200"
         value="12"
       >
+
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+        <button type="button" class="paint-size-preset" data-size="4">細</button>
+        <button type="button" class="paint-size-preset" data-size="12">中</button>
+        <button type="button" class="paint-size-preset" data-size="24">太</button>
+        <button type="button" class="paint-size-preset" data-size="48">極太</button>
+      </div>
     </div>
 
     <div class="paint-control">
@@ -60,24 +88,21 @@ export function initializePaintUI(state) {
 
     <button
       type="button"
-      id="paintEraserButton"
-      class="wide-button"
-    >
-      消しゴム：OFF
-    </button>
-
-    <button
-      type="button"
       id="clearPaintButton"
       class="wide-button"
     >
-      選択パーツの塗りを消去
+      選択パーツの塗りを全消去
     </button>
+
+    <div
+      id="paintModeStatus"
+      style="font-size:12px;margin-top:8px;opacity:.75;"
+    >
+      ブラシで描画できます
+    </div>
   `;
 
-  const toolSection = leftPanel.querySelector(
-    ".panel-section"
-  );
+  const toolSection = leftPanel.querySelector(".panel-section");
 
   if (toolSection) {
     toolSection.after(panel);
@@ -92,15 +117,12 @@ export function initializePaintUI(state) {
   const sizeValue = panel.querySelector("#paintSizeValue");
   const opacityValue = panel.querySelector("#paintOpacityValue");
 
-  const eraserButton = panel.querySelector(
-    "#paintEraserButton"
-  );
+  const brushButton = panel.querySelector("#paintBrushMode");
+  const eraserButton = panel.querySelector("#paintEraserButton");
+  const clearButton = panel.querySelector("#clearPaintButton");
 
-  const clearButton = panel.querySelector(
-    "#clearPaintButton"
-  );
-
-  let eraserEnabled = false;
+  const colorControl = panel.querySelector("#paintColorControl");
+  const status = panel.querySelector("#paintModeStatus");
 
   function refreshPaintUI() {
     const manager = state.paintManager;
@@ -115,15 +137,17 @@ export function initializePaintUI(state) {
     opacityValue.textContent =
       `${Math.round(manager.opacity * 100)}%`;
 
-    eraserEnabled = manager.eraser;
+    const eraser = manager.eraser;
 
-    eraserButton.textContent =
-      `消しゴム：${eraserEnabled ? "ON" : "OFF"}`;
+    brushButton.classList.toggle("active", !eraser);
+    eraserButton.classList.toggle("active", eraser);
 
-    eraserButton.classList.toggle(
-      "active",
-      eraserEnabled
-    );
+    colorControl.style.opacity = eraser ? "0.45" : "1";
+    colorInput.disabled = eraser;
+
+    status.textContent = eraser
+      ? "消しゴムで塗りを透明にできます"
+      : "ブラシで描画できます";
   }
 
   colorInput.addEventListener("input", () => {
@@ -149,11 +173,23 @@ export function initializePaintUI(state) {
       `${Math.round(opacity * 100)}%`;
   });
 
-  eraserButton.addEventListener("click", () => {
-    eraserEnabled = !eraserEnabled;
-
+  brushButton.addEventListener("click", () => {
     setPaintSettings(state, {
-      eraser: eraserEnabled
+      eraser: false
+    });
+  });
+
+  eraserButton.addEventListener("click", () => {
+    setPaintSettings(state, {
+      eraser: true
+    });
+  });
+
+  panel.querySelectorAll(".paint-size-preset").forEach(button => {
+    button.addEventListener("click", () => {
+      const size = Number(button.dataset.size);
+
+      setPaintSettings(state, { size });
     });
   });
 
