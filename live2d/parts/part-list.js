@@ -69,6 +69,7 @@ renderPartList(state);
 state.refreshPartList = () => {
   renderPartList(state);
   state.refreshMaskUI?.();
+  state.refreshPartTransformUI?.();
 };
 
   console.log("Part List: Ready");
