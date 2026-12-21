@@ -2,6 +2,7 @@
 import { initializeCanvas } from "../canvas/canvas-manager.js";
 import { initializePartManager } from "../parts/part-manager.js";
 import { initializePartList } from "../parts/part-list.js";
+import { initializePartTransformUI } from "../parts/part-transform-ui.js";
 import { initializeImageManager } from "../assets/image-manager.js";
 import { initializeEditorEvents } from "./event-manager.js";
 import { initializeGrid } from "../canvas/canvas-grid.js";
@@ -53,6 +54,9 @@ export function initializeEditor(state) {
   // マスク機能
   initializeMaskManager(state);
   initializeMaskUI(state);
+
+  // パーツ変形機能
+  initializePartTransformUI(state);
 
   // エディター操作イベント
   initializeEditorEvents(state);
