@@ -17,15 +17,22 @@ function getImageData(image) {
   canvas.width = width;
   canvas.height = height;
 
-  const context = canvas.getContext("2d");
+  try {
+    const context = canvas.getContext("2d");
 
-  if (!context) {
-    throw new Error("画像保存用キャンバスを作成できません");
+    if (!context) {
+      throw new Error(
+        "画像保存用キャンバスを作成できません"
+      );
+    }
+
+    context.drawImage(image, 0, 0);
+
+    return canvas.toDataURL("image/png");
+  } finally {
+    canvas.width = 1;
+    canvas.height = 1;
   }
-
-  context.drawImage(image, 0, 0);
-
-  return canvas.toDataURL("image/png");
 }
 
 export function createProjectData(state) {
@@ -342,6 +349,10 @@ function getNextId(items, prefix) {
 export function downloadProjectFile(state) {
   const data = createProjectData(state);
 
+  if (data.project) {
+    data.project.modified = false;
+  }
+
   const blob = new Blob(
     [JSON.stringify(data)],
     { type: "application/json" }
@@ -352,16 +363,16 @@ export function downloadProjectFile(state) {
 
   link.href = url;
 
-const safeName = String(
-  state.project?.name || "inochi-model"
-)
-  .replace(/[\\/:*?"<>|]/g, "_")
-  .replace(/^\.+|\.+$/g, "")
-  .trim()
-  .slice(0, 80);
+  const safeName = String(
+    state.project?.name || "inochi-model"
+  )
+    .replace(/[\\/:*?"<>|]/g, "_")
+    .replace(/^\.+|\.+$/g, "")
+    .trim()
+    .slice(0, 80);
 
-link.download =
-  `${safeName || "inochi-model"}.inochi.json`;
+  link.download =
+    `${safeName || "inochi-model"}.inochi.json`;
 
   document.body.appendChild(link);
   link.click();
