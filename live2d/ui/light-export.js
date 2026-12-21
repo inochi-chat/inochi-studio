@@ -395,6 +395,12 @@ data.exportInfo = {
 
     const ctx = canvas.getContext("2d");
 
+    if (!ctx) {
+      canvas.width = 1;
+      canvas.height = 1;
+      throw new Error("画像変換用Canvasを作成できませんでした");
+    }
+
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
 
