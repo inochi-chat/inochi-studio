@@ -416,18 +416,24 @@ data.exportInfo = {
       target.height
     );
 
-    let out = canvas.toDataURL("image/webp", opts.quality);
+let out;
+let isWebp = false;
 
-    const isWebp = out.startsWith("data:image/webp");
+try {
+  out = canvas.toDataURL("image/webp", opts.quality);
 
-    if (!isWebp) {
-      out = canvas.toDataURL("image/png");
-    }
+  isWebp = out.startsWith("data:image/webp");
 
-    // 一時画像メモリを解放
-    canvas.width = 1;
-    canvas.height = 1;
-    img.src = "";
+  if (!isWebp) {
+    out = canvas.toDataURL("image/png");
+  }
+} catch (error) {
+  throw new Error("画像を書き出せませんでした。画像サイズを小さくして試してください。");
+} finally {
+  canvas.width = 1;
+  canvas.height = 1;
+  img.src = "";
+}
     
     if (
       frac.w === 1 &&
