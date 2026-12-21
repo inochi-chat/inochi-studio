@@ -675,9 +675,17 @@ function openLightExport(state) {
     }
   });
 
-  const fileName = () =>
-    `${state.project?.name || "inochi-model"}-light.inochi.json`;
+const fileName = () => {
+  const name = String(
+    state.project?.name || "inochi-model"
+  )
+    .replace(/[\\/:*?"<>|]/g, "_")
+    .replace(/^\.+|\.+$/g, "")
+    .trim()
+    .slice(0, 80);
 
+  return `${name || "inochi-model"}-light.inochi.json`;
+};
   q(".le-build").addEventListener("click", async event => {
     const button = event.currentTarget;
     button.disabled = true;
