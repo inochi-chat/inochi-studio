@@ -23,10 +23,7 @@ function getPaintLayer(state, part, width, height) {
   const targetWidth = Math.max(1, Math.ceil(width));
   const targetHeight = Math.max(1, Math.ceil(height));
 
-  if (
-    layer.width !== targetWidth ||
-    layer.height !== targetHeight
-  ) {
+  if (layer.width !== targetWidth || layer.height !== targetHeight) {
     layer.width = targetWidth;
     layer.height = targetHeight;
   }
@@ -51,25 +48,14 @@ function drawTaperedPaintStroke(context, stroke) {
   context.lineJoin = "round";
 
   function pressureFactor(point) {
-    const pressure = Math.max(
-      0.1,
-      Math.min(1, point.pressure ?? 1)
-    );
-
+    const pressure = Math.max(0.1, Math.min(1, point.pressure ?? 1));
     return 0.15 + pressure * 0.85;
   }
 
   if (points.length === 1) {
     const radius = size * pressureFactor(points[0]) / 2;
-
     context.beginPath();
-    context.arc(
-      points[0].x,
-      points[0].y,
-      radius,
-      0,
-      Math.PI * 2
-    );
+    context.arc(points[0].x, points[0].y, radius, 0, Math.PI * 2);
     context.fill();
     return;
   }
@@ -82,22 +68,14 @@ function drawTaperedPaintStroke(context, stroke) {
       points[i].x - points[i - 1].x,
       points[i].y - points[i - 1].y
     );
-
     lengths.push(distance);
     totalLength += distance;
   }
 
   if (totalLength < 0.001) {
     const radius = size * pressureFactor(points[0]) / 2;
-
     context.beginPath();
-    context.arc(
-      points[0].x,
-      points[0].y,
-      radius,
-      0,
-      Math.PI * 2
-    );
+    context.arc(points[0].x, points[0].y, radius, 0, Math.PI * 2);
     context.fill();
     return;
   }
@@ -122,10 +100,7 @@ function drawTaperedPaintStroke(context, stroke) {
       ? Math.min(1, (totalLength - middle) / taperLength)
       : 1;
 
-    const taperFactor = Math.max(
-      0.08,
-      Math.min(startFactor, endFactor)
-    );
+    const taperFactor = Math.max(0.08, Math.min(startFactor, endFactor));
 
     const pressure = (
       pressureFactor(start) +
@@ -133,7 +108,6 @@ function drawTaperedPaintStroke(context, stroke) {
     ) / 2;
 
     context.lineWidth = size * taperFactor * pressure;
-
     context.beginPath();
     context.moveTo(start.x, start.y);
     context.lineTo(end.x, end.y);
@@ -158,8 +132,9 @@ function drawSymmetricPaintStroke(context, stroke, width, height) {
   const horizontal = !!symmetry.horizontal;
   const vertical = !!symmetry.vertical;
 
-  const centerX = symmetry.centerX || width / 2;
-  const centerY = symmetry.centerY || height / 2;
+  // 0を正しく中心座標として扱う
+  const centerX = symmetry.centerX ?? width / 2;
+  const centerY = symmetry.centerY ?? height / 2;
 
   const variants = [{ x: 1, y: 1 }];
 
@@ -247,7 +222,6 @@ function applyLocalMaskStrokesToPaintLayer(
   if (!ctx) return;
 
   ctx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
-
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, maskCanvas.width, maskCanvas.height);
 
@@ -258,9 +232,7 @@ function applyLocalMaskStrokesToPaintLayer(
     ctx.save();
 
     ctx.globalCompositeOperation =
-      stroke.mode === "reveal"
-        ? "source-over"
-        : "destination-out";
+      stroke.mode === "reveal" ? "source-over" : "destination-out";
 
     ctx.strokeStyle = "#ffffff";
     ctx.fillStyle = "#ffffff";
@@ -270,13 +242,7 @@ function applyLocalMaskStrokesToPaintLayer(
 
     if (points.length === 1) {
       ctx.beginPath();
-      ctx.arc(
-        points[0].x,
-        points[0].y,
-        ctx.lineWidth / 2,
-        0,
-        Math.PI * 2
-      );
+      ctx.arc(points[0].x, points[0].y, ctx.lineWidth / 2, 0, Math.PI * 2);
       ctx.fill();
     } else {
       ctx.beginPath();
@@ -293,7 +259,6 @@ function applyLocalMaskStrokesToPaintLayer(
   }
 
   const targetContext = targetCanvas.getContext("2d");
-
   targetContext.save();
   targetContext.globalCompositeOperation = "destination-in";
   targetContext.drawImage(maskCanvas, 0, 0);
@@ -336,12 +301,7 @@ export function drawPaintStrokes(state, context) {
       if (stroke.type === "fill") {
         drawFillPaint(paintContext, stroke);
       } else {
-        drawSymmetricPaintStroke(
-          paintContext,
-          stroke,
-          width,
-          height
-        );
+        drawSymmetricPaintStroke(paintContext, stroke, width, height);
       }
 
       paintContext.restore();
@@ -375,11 +335,7 @@ export function drawPaintStrokes(state, context) {
 
     context.save();
 
-    context.globalAlpha = Math.max(
-      0,
-      Math.min(1, part.opacity ?? 1)
-    );
-
+    context.globalAlpha = Math.max(0, Math.min(1, part.opacity ?? 1));
     context.translate(centerX, centerY);
 
     context.rotate(
@@ -388,7 +344,6 @@ export function drawPaintStrokes(state, context) {
     );
 
     context.scale(part.scaleX ?? 1, part.scaleY ?? 1);
-
     context.filter = getColorAdjustmentFilter(part);
 
     context.drawImage(
