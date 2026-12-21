@@ -37,23 +37,43 @@ export function computeTargetSize(iw, ih, displayW, displayH, opts) {
 export function adjustPartForCrop(part, frac) {
   const w = part.width || 0;
   const h = part.height || 0;
+
   const sx = part.scaleX ?? 1;
   const sy = part.scaleY ?? 1;
-  const rad = (part.rotation || 0) * Math.PI / 180;
 
-  const dx = (frac.x + frac.w / 2 - 0.5) * w * sx;
-  const dy = (frac.y + frac.h / 2 - 0.5) * h * sy;
+  // 通常回転と物理回転を両方反映
+  const angle =
+    ((part.rotation ?? 0) + (part.physicsRotation ?? 0)) *
+    Math.PI / 180;
 
-  const rx = dx * Math.cos(rad) - dy * Math.sin(rad);
-  const ry = dx * Math.sin(rad) + dy * Math.cos(rad);
+  // 切り抜き後の中心位置
+  const dx =
+    (frac.x + frac.w / 2 - 0.5) * w * sx;
+
+  const dy =
+    (frac.y + frac.h / 2 - 0.5) * h * sy;
+
+  // 回転後の移動量
+  const rx =
+    dx * Math.cos(angle) -
+    dy * Math.sin(angle);
+
+  const ry =
+    dx * Math.sin(angle) +
+    dy * Math.cos(angle);
 
   const newW = w * frac.w;
   const newH = h * frac.h;
 
   return {
     ...part,
-    x: (part.x || 0) + w / 2 + rx - newW / 2,
-    y: (part.y || 0) + h / 2 + ry - newH / 2,
+
+    x: (part.x || 0) +
+      w / 2 + rx - newW / 2,
+
+    y: (part.y || 0) +
+      h / 2 + ry - newH / 2,
+
     width: newW,
     height: newH
   };
