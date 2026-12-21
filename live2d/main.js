@@ -38,8 +38,8 @@ import { initializeMeshControls } from "./mesh/mesh-controls.js";
 import { initializeEditorMenu } from "./ui/editor-menu.js";
 import { initializeChatLink } from "./core/chat-link.js?v=2500";
 
-import { initializeMobileUsability } from "./ui/mobile-usability.js?v=2500";
-import { initializeTopBar } from "./ui/topbar.js?v=2500";
+import { initializeMobileUsability } from "./ui/mobile-usability.js?v=2601";
+import { initializeTopBar } from "./ui/topbar.js?v=2601";
 
 import { initializeFeaturePack } from "./ui/feature-pack.js?v=2500";
 import { initializeFeaturesAll } from "./ui/features-all.js?v=2500";
