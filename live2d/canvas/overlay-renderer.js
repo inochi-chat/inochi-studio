@@ -19,9 +19,7 @@ export function drawMeshes(state, context) {
   for (const mesh of state.meshes) {
     if (mesh.visible === false) continue;
 
-    const part = state.parts.find(
-      item => item.id === mesh.partId
-    );
+    const part = state.parts.find(item => item.id === mesh.partId);
 
     if (!part || !part.visible || !part.image) continue;
     if (state.selectedPartId && part.id !== state.selectedPartId) continue;
@@ -58,12 +56,7 @@ export function drawMeshes(state, context) {
     context.stroke();
 
     for (const vertex of vertices) {
-      const point = partPointToScreen(
-        state,
-        part,
-        vertex.x,
-        vertex.y
-      );
+      const point = partPointToScreen(state, part, vertex.x, vertex.y);
 
       context.beginPath();
       context.arc(point.x, point.y, 2.2, 0, Math.PI * 2);
@@ -83,10 +76,7 @@ export function drawMeshes(state, context) {
 // ========================================
 
 export function drawSelection(state, context) {
-  const part = state.parts.find(
-    item => item.id === state.selectedPartId
-  );
-
+  const part = state.parts.find(item => item.id === state.selectedPartId);
   if (!part || !part.image) return;
 
   const { width, height } = getPartSize(part);
@@ -138,10 +128,7 @@ export function drawSelection(state, context) {
 // ========================================
 
 export function drawResizeHandles(state, context) {
-  const part = state.parts.find(
-    item => item.id === state.selectedPartId
-  );
-
+  const part = state.parts.find(item => item.id === state.selectedPartId);
   if (!part || !part.image) return;
 
   const { width, height } = getPartSize(part);
@@ -183,17 +170,13 @@ export function drawDeformers(state, context) {
   if (!shouldShowMeshPoints(state)) return;
 
   const deformers = state.deformers || [];
-  const selectedId =
-    state.deformerManager?.selectedDeformerId;
+  const selectedId = state.deformerManager?.selectedDeformerId;
 
   for (const deformer of deformers) {
     if (deformer.visible === false || !deformer.warp) continue;
     if (deformer.id !== selectedId) continue;
 
-    const part = state.parts.find(
-      item => item.id === deformer.partId
-    );
-
+    const part = state.parts.find(item => item.id === deformer.partId);
     if (!part || !part.visible) continue;
 
     const warp = deformer.warp;
@@ -202,11 +185,8 @@ export function drawDeformers(state, context) {
 
     if (!columns || !rows) continue;
 
-    const offsetX =
-      (deformer.x || 0) - (part.x || 0);
-
-    const offsetY =
-      (deformer.y || 0) - (part.y || 0);
+    const offsetX = (deformer.x || 0) - (part.x || 0);
+    const offsetY = (deformer.y || 0) - (part.y || 0);
 
     const toScreen = vertex =>
       partPointToScreen(
@@ -289,10 +269,7 @@ export function drawDeformers(state, context) {
 export function drawSymmetryGuides(state, context) {
   if (state.showSymmetryGuides === false) return;
 
-  const part = state.parts?.find(
-    item => item.id === state.selectedPartId
-  );
-
+  const part = state.parts?.find(item => item.id === state.selectedPartId);
   if (!part || !part.visible || !part.image) return;
 
   const horizontal = !!state.symmetryHorizontal;
@@ -301,29 +278,20 @@ export function drawSymmetryGuides(state, context) {
   if (!horizontal && !vertical) return;
 
   const { width, height } = getPartSize(part);
-
   if (!width || !height) return;
 
-  const centerX =
-    state.symmetryCenterX || width / 2;
-
-  const centerY =
-    state.symmetryCenterY || height / 2;
+  // 0を正しい中心座標として扱う
+  const centerX = state.symmetryCenterX ?? width / 2;
+  const centerY = state.symmetryCenterY ?? height / 2;
 
   context.save();
-
   context.strokeStyle = "rgba(80, 220, 255, 0.85)";
   context.lineWidth = 1.5;
   context.setLineDash([7, 5]);
 
   if (horizontal) {
-    const top = partPointToScreen(
-      state, part, centerX, 0
-    );
-
-    const bottom = partPointToScreen(
-      state, part, centerX, height
-    );
+    const top = partPointToScreen(state, part, centerX, 0);
+    const bottom = partPointToScreen(state, part, centerX, height);
 
     context.beginPath();
     context.moveTo(top.x, top.y);
@@ -332,13 +300,8 @@ export function drawSymmetryGuides(state, context) {
   }
 
   if (vertical) {
-    const left = partPointToScreen(
-      state, part, 0, centerY
-    );
-
-    const right = partPointToScreen(
-      state, part, width, centerY
-    );
+    const left = partPointToScreen(state, part, 0, centerY);
+    const right = partPointToScreen(state, part, width, centerY);
 
     context.beginPath();
     context.moveTo(left.x, left.y);
@@ -364,23 +327,13 @@ export function drawBrushCursor(state, context) {
 
   const zoom = state.zoom || 1;
 
-  const radius = Math.max(
-    2,
-    (manager.size || 1) * zoom / 2
-  );
-
+  const radius = Math.max(2, (manager.size || 1) * zoom / 2);
   const eraser = !!manager.eraser;
 
   context.save();
 
   context.beginPath();
-  context.arc(
-    cursor.x,
-    cursor.y,
-    radius,
-    0,
-    Math.PI * 2
-  );
+  context.arc(cursor.x, cursor.y, radius, 0, Math.PI * 2);
 
   context.fillStyle = eraser
     ? "rgba(255, 180, 60, 0.12)"
@@ -388,10 +341,7 @@ export function drawBrushCursor(state, context) {
 
   context.fill();
 
-  context.strokeStyle = eraser
-    ? "#ffb347"
-    : "#ffffff";
-
+  context.strokeStyle = eraser ? "#ffb347" : "#ffffff";
   context.lineWidth = 1.5;
   context.setLineDash(eraser ? [4, 3] : []);
   context.stroke();
@@ -399,10 +349,8 @@ export function drawBrushCursor(state, context) {
   context.beginPath();
   context.arc(cursor.x, cursor.y, 2, 0, Math.PI * 2);
 
-  context.fillStyle = eraser
-    ? "#ffb347"
-    : "#ff6699";
-
+  context.fillStyle = eraser ? "#ffb347" : "#ff6699";
   context.fill();
+
   context.restore();
 }
