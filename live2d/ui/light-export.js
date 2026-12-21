@@ -401,34 +401,35 @@ data.exportInfo = {
       throw new Error("画像変換用Canvasを作成できませんでした");
     }
 
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
-
-    ctx.drawImage(
-      img,
-      Math.round(iw * frac.x),
-      Math.round(ih * frac.y),
-      srcW,
-      srcH,
-      0,
-      0,
-      target.width,
-      target.height
-    );
-
 let out;
 let isWebp = false;
 
 try {
-  out = canvas.toDataURL("image/webp", opts.quality);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
 
+  ctx.drawImage(
+    img,
+    Math.round(iw * frac.x),
+    Math.round(ih * frac.y),
+    srcW,
+    srcH,
+    0,
+    0,
+    target.width,
+    target.height
+  );
+
+  out = canvas.toDataURL("image/webp", opts.quality);
   isWebp = out.startsWith("data:image/webp");
 
   if (!isWebp) {
     out = canvas.toDataURL("image/png");
   }
 } catch (error) {
-  throw new Error("画像を書き出せませんでした。画像サイズを小さくして試してください。");
+  throw new Error(
+    "画像を書き出せませんでした。画像サイズを小さくして試してください。"
+  );
 } finally {
   canvas.width = 1;
   canvas.height = 1;
