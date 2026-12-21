@@ -8,6 +8,79 @@ function shouldShowMeshPoints(state) {
   return state.activeTool === "mesh" || state.activeTool === "deform";
 }
 
+
+function getAdjustedPartImage(state, part) {
+  const image = part.image;
+
+  if (!image) return image;
+
+  const brightness = Number(part.brightness ?? 0);
+  const contrast = Number(part.contrast ?? 0);
+  const saturation = Number(part.saturation ?? 0);
+  const hue = Number(part.hue ?? 0);
+
+  if (
+    brightness === 0 &&
+    contrast === 0 &&
+    saturation === 0 &&
+    hue === 0
+  ) {
+    return image;
+  }
+
+  const width = image.naturalWidth || image.width;
+  const height = image.naturalHeight || image.height;
+
+  if (!width || !height) return image;
+
+  const cacheKey = [
+    brightness,
+    contrast,
+    saturation,
+    hue,
+    width,
+    height
+  ].join("_");
+
+  if (!state.colorAdjustmentCache) {
+    state.colorAdjustmentCache = new Map();
+  }
+
+  const cached = state.colorAdjustmentCache.get(part.id);
+
+  if (cached && cached.key === cacheKey) {
+    return cached.canvas;
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+
+  const ctx = canvas.getContext("2d");
+
+  if (!ctx || !("filter" in ctx)) {
+    return image;
+  }
+
+  ctx.filter = [
+    `brightness(${100 + brightness}%)`,
+    `contrast(${100 + contrast}%)`,
+    `saturate(${100 + saturation}%)`,
+    `hue-rotate(${hue}deg)`
+  ].join(" ");
+
+  ctx.drawImage(image, 0, 0, width, height);
+  ctx.filter = "none";
+
+  state.colorAdjustmentCache.set(part.id, {
+    key: cacheKey,
+    canvas
+  });
+
+  return canvas;
+}
+
+
 export function renderCanvas(state) {
   const canvas = state.canvas;
   const context = state.context;
