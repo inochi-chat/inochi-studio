@@ -366,6 +366,30 @@ function drawExportTaperedStroke(context, stroke) {
   }
 }
 
+
+function drawExportFillPaint(context, stroke) {
+  const width = Math.max(1, stroke.width || 1);
+  const runs = stroke.runs || [];
+
+  context.fillStyle = stroke.color || "#ff6699";
+
+  for (let i = 0; i < runs.length; i += 2) {
+    let index = runs[i];
+    let remaining = runs[i + 1];
+
+    while (remaining > 0) {
+      const y = Math.floor(index / width);
+      const x = index % width;
+      const length = Math.min(remaining, width - x);
+
+      context.fillRect(x, y, length, 1);
+
+      index += length;
+      remaining -= length;
+    }
+  }
+}
+
 function drawPartCanvas(part, mode, bounds) {
   const width = Math.max(1, Math.round(part.width ?? 0));
   const height = Math.max(1, Math.round(part.height ?? 0));
@@ -380,13 +404,7 @@ function drawPartCanvas(part, mode, bounds) {
     throw new Error("画像を書き出せません");
   }
 
-  combinedCtx.drawImage(
-    part.image,
-    0,
-    0,
-    width,
-    height
-  );
+  combinedCtx.drawImage(part.image, 0, 0, width, height);
 
   const paintLayer = document.createElement("canvas");
   paintLayer.width = width;
@@ -409,7 +427,11 @@ function drawPartCanvas(part, mode, bounds) {
     paintCtx.globalCompositeOperation =
       stroke.eraser ? "destination-out" : "source-over";
 
-    drawExportTaperedStroke(paintCtx, stroke);
+    if (stroke.type === "fill") {
+      drawExportFillPaint(paintCtx, stroke);
+    } else {
+      drawExportTaperedStroke(paintCtx, stroke);
+    }
 
     paintCtx.restore();
   }
@@ -458,9 +480,7 @@ function drawPartCanvas(part, mode, bounds) {
     canvas.height = height;
 
     ctx.globalAlpha = Math.min(1, part.opacity ?? 1);
-
     ctx.translate(width / 2, height / 2);
-
     ctx.rotate((part.rotation || 0) * Math.PI / 180);
 
     ctx.scale(
@@ -479,6 +499,7 @@ function drawPartCanvas(part, mode, bounds) {
 
   return canvas;
 }
+
 
 
 function canvasToPngBytes(canvas) {
