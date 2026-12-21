@@ -1,7 +1,7 @@
 
 /* =====================================
    INOCHI STUDIO
-   WORKSPACE LAYOUT 3.0
+   WORKSPACE LAYOUT 3.1
    PC WORKSPACE + FEATURE COMPONENTS
 ===================================== */
 
@@ -42,6 +42,13 @@ body.live2d-editor {
   overflow: hidden;
   background: var(--workspace-bg);
   color: var(--workspace-text);
+  box-sizing: border-box;
+}
+
+body.live2d-editor *,
+body.live2d-editor *::before,
+body.live2d-editor *::after {
+  box-sizing: border-box;
 }
 
 /* =====================================
@@ -82,7 +89,6 @@ body.live2d-editor {
     minmax(190px, 240px)
     minmax(0, 1fr)
     minmax(220px, 280px);
-
   flex: 1 1 auto;
   width: 100%;
   min-width: 0;
@@ -762,7 +768,6 @@ button:focus-visible {
   background: rgba(10,8,30,.72);
   overflow-y: auto;
   padding: 12px;
-  box-sizing: border-box;
 }
 
 .sheet-slicer-card {
@@ -772,7 +777,6 @@ button:focus-visible {
   color: #fff;
   border-radius: 18px;
   padding: 16px;
-  box-sizing: border-box;
 }
 
 .sheet-slicer-card h2 {
@@ -1185,7 +1189,6 @@ button:focus-visible {
   border: 1px solid rgba(255,150,215,.45);
   box-shadow: 0 12px 36px rgba(0,0,0,.45);
   color: #fff;
-  box-sizing: border-box;
 }
 
 .scale-tool-panel[hidden] {
