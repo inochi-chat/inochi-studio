@@ -32,6 +32,13 @@ export function createPart(state, options = {}) {
     visible: true,
     locked: false,
     opacity: 1,
+
+    // 色調補正
+    brightness: 0,
+    contrast: 0,
+    saturation: 0,
+    hue: 0,
+
     parentId: null,
     meshId: null,
     deformerIds: [],
@@ -175,6 +182,11 @@ export function duplicatePart(state, partId) {
     x: (original.x || 0) + 20,
     y: (original.y || 0) + 20,
 
+    brightness: original.brightness ?? 0,
+    contrast: original.contrast ?? 0,
+    saturation: original.saturation ?? 0,
+    hue: original.hue ?? 0,
+
     deformerIds: [
       ...(original.deformerIds || [])
     ],
@@ -215,21 +227,18 @@ export function duplicatePart(state, partId) {
   return duplicate;
 }
 
-
 // 重なり順を変更する共通処理
 function changePartOrder(state, partId, action) {
   const index = state.parts.findIndex(part => part.id === partId);
 
   if (index === -1) return false;
 
-  // 変更前の状態を先に保存
   recordHistory(state);
 
   const changed = action(index);
 
   if (!changed) return false;
 
-  // 変更後の状態も保存
   recordHistory(state);
 
   state.refreshPartList?.();
