@@ -20,6 +20,12 @@ import {
   fillPartArea
 } from "../painting/paint-manager.js";
 
+import {
+  beginMaskStroke,
+  appendMaskPoint,
+  endMaskStroke
+} from "../painting/mask-manager.js";
+
 import { recordHistory } from "./history-manager.js";
 import { candidatesAt, cycleCandidate } from "../ui/part-select.js";
 
@@ -45,6 +51,9 @@ export function initializeEditorEvents(state) {
     painting: false,
     paintPartId: null,
 
+    masking: false,
+    maskPartId: null,
+    
     rotateStartAngle: 0,
     rotateStartValue: 0,
 
