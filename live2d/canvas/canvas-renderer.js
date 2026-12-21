@@ -484,9 +484,104 @@ function getPaintLayer(state, part, width, height) {
 }
 
 // ペイントレイヤー
-function drawPaintStrokes(state, context) {
-  const activePartIds = new Set();
 
+function drawTaperedPaintStroke(context, stroke) {
+  const points = stroke.points || [];
+  if (!points.length) return;
+
+  const size = Math.max(1, stroke.size || 1);
+  const taper = Math.max(0, Math.min(1, stroke.taper ?? 0));
+
+  context.strokeStyle = stroke.color || "#ff6699";
+  context.fillStyle = stroke.color || "#ff6699";
+  context.lineCap = "round";
+  context.lineJoin = "round";
+
+  if (points.length === 1) {
+    context.beginPath();
+    context.arc(
+      points[0].x,
+      points[0].y,
+      size / 2,
+      0,
+      Math.PI * 2
+    );
+    context.fill();
+    return;
+  }
+
+  const lengths = [];
+  let totalLength = 0;
+
+  for (let i = 1; i < points.length; i++) {
+    const distance = Math.hypot(
+      points[i].x - points[i - 1].x,
+      points[i].y - points[i - 1].y
+    );
+
+    lengths.push(distance);
+    totalLength += distance;
+  }
+
+  if (totalLength < 0.001 || taper <= 0) {
+    context.lineWidth = size;
+    context.beginPath();
+    context.moveTo(points[0].x, points[0].y);
+
+    for (let i = 1; i < points.length - 1; i++) {
+      const current = points[i];
+      const next = points[i + 1];
+
+      context.quadraticCurveTo(
+        current.x,
+        current.y,
+        (current.x + next.x) / 2,
+        (current.y + next.y) / 2
+      );
+    }
+
+    const last = points[points.length - 1];
+    context.lineTo(last.x, last.y);
+    context.stroke();
+    return;
+  }
+
+  const taperLength = totalLength * taper * 0.35;
+  let traveled = 0;
+
+  for (let i = 0; i < lengths.length; i++) {
+    const start = points[i];
+    const end = points[i + 1];
+    const distance = lengths[i];
+
+    if (distance < 0.001) continue;
+
+    const middle = traveled + distance / 2;
+
+    const startFactor = taperLength > 0
+      ? Math.min(1, middle / taperLength)
+      : 1;
+
+    const endFactor = taperLength > 0
+      ? Math.min(1, (totalLength - middle) / taperLength)
+      : 1;
+
+    const factor = Math.max(
+      0.08,
+      Math.min(startFactor, endFactor)
+    );
+
+    context.lineWidth = size * factor;
+    context.beginPath();
+    context.moveTo(start.x, start.y);
+    context.lineTo(end.x, end.y);
+    context.stroke();
+
+    traveled += distance;
+  }
+}
+
+function drawPaintStrokes(state, context) {
   for (const part of state.parts || []) {
     if (!part.visible || !part.image) continue;
 
@@ -495,8 +590,6 @@ function drawPaintStrokes(state, context) {
 
     const { width, height } = getPartSize(part);
     if (!width || !height) continue;
-
-    activePartIds.add(part.id);
 
     const layer = getPaintLayer(
       state,
@@ -510,17 +603,9 @@ function drawPaintStrokes(state, context) {
 
     paintContext.imageSmoothingEnabled = true;
     paintContext.imageSmoothingQuality = "high";
-    paintContext.clearRect(
-      0,
-      0,
-      layer.width,
-      layer.height
-    );
+    paintContext.clearRect(0, 0, layer.width, layer.height);
 
     for (const stroke of strokes) {
-      const points = stroke.points || [];
-      if (!points.length) continue;
-
       paintContext.save();
 
       paintContext.globalAlpha = Math.max(
@@ -531,65 +616,11 @@ function drawPaintStrokes(state, context) {
       paintContext.globalCompositeOperation =
         stroke.eraser ? "destination-out" : "source-over";
 
-      paintContext.strokeStyle = stroke.color || "#ff6699";
-      paintContext.fillStyle = stroke.color || "#ff6699";
-      paintContext.lineWidth = Math.max(1, stroke.size || 1);
-      paintContext.lineCap = "round";
-      paintContext.lineJoin = "round";
-
-      if (points.length === 1) {
-        paintContext.beginPath();
-        paintContext.arc(
-          points[0].x,
-          points[0].y,
-          Math.max(1, (stroke.size || 1) / 2),
-          0,
-          Math.PI * 2
-        );
-        paintContext.fill();
-      } else {
-        paintContext.beginPath();
-        paintContext.moveTo(
-          points[0].x,
-          points[0].y
-        );
-
-        if (points.length === 2) {
-          paintContext.lineTo(
-            points[1].x,
-            points[1].y
-          );
-        } else {
-          for (let i = 1; i < points.length - 1; i++) {
-            const current = points[i];
-            const next = points[i + 1];
-
-            const midX = (current.x + next.x) / 2;
-            const midY = (current.y + next.y) / 2;
-
-            paintContext.quadraticCurveTo(
-              current.x,
-              current.y,
-              midX,
-              midY
-            );
-          }
-
-          const last = points[points.length - 1];
-
-          paintContext.lineTo(
-            last.x,
-            last.y
-          );
-        }
-
-        paintContext.stroke();
-      }
+      drawTaperedPaintStroke(paintContext, stroke);
 
       paintContext.restore();
     }
 
-    // 元画像の透明部分には塗りを表示しない
     paintContext.save();
     paintContext.globalCompositeOperation = "destination-in";
     paintContext.drawImage(
@@ -636,7 +667,6 @@ function drawPaintStrokes(state, context) {
     context.restore();
   }
 
-  // 削除済みパーツのキャッシュを解放
   if (state.paintLayerCache) {
     for (const partId of state.paintLayerCache.keys()) {
       if (!state.parts.some(part => part.id === partId)) {
@@ -645,6 +675,7 @@ function drawPaintStrokes(state, context) {
     }
   }
 }
+
 
 function drawMeshes(state, context) {
   if (!state.meshes) return;
