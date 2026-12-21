@@ -454,6 +454,32 @@ export function fillPartArea(state, partId, point, tolerance = 32) {
 
     if (!tail) return false;
 
+    // 白い隙間を減らすため、塗り範囲を1pxだけ拡張
+    const expanded = new Uint8Array(total);
+
+    for (let i = 0; i < total; i++) {
+      if (!visited[i]) continue;
+
+      expanded[i] = 1;
+
+      const x = i % width;
+      const y = Math.floor(i / width);
+
+      if (x > 0) expanded[i - 1] = 1;
+      if (x < width - 1) expanded[i + 1] = 1;
+      if (y > 0) expanded[i - width] = 1;
+      if (y < height - 1) expanded[i + width] = 1;
+    }
+
+    // 元画像の透明部分には塗り足さない
+    for (let i = 0; i < total; i++) {
+      if (pixels[i * 4 + 3] < 16) {
+        expanded[i] = 0;
+      }
+    }
+
+    visited.set(expanded);
+  
     // 塗る領域を連続したピクセル範囲に圧縮
     const runs = [];
     let runStart = -1;
