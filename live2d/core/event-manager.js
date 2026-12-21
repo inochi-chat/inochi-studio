@@ -399,7 +399,10 @@ export function initializeEditorEvents(state) {
     if (event.button !== 0) return;
 
     const point = getCanvasPoint(event);
+    updateBrushCursor(point);
+    render();
 
+    
     interaction.pointers.set(
       event.pointerId,
       point
