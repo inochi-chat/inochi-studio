@@ -5,18 +5,10 @@ import {
 } from "./paint-manager.js";
 
 const COLOR_PRESETS = [
-  "#ff6699",
-  "#ff3366",
-  "#ff9900",
-  "#ffcc33",
-  "#ffff66",
-  "#66cc66",
-  "#33cccc",
-  "#3399ff",
-  "#6666ff",
-  "#9966ff",
-  "#ffffff",
-  "#222222"
+  "#ff6699", "#ff3366", "#ff9900",
+  "#ffcc33", "#ffff66", "#66cc66",
+  "#33cccc", "#3399ff", "#6666ff",
+  "#9966ff", "#ffffff", "#222222"
 ];
 
 const SIZE_PRESETS = [2, 4, 8, 12, 20, 32, 48, 72];
@@ -32,7 +24,6 @@ export function initializePaintUI(state) {
   document.getElementById("paintSettings")?.remove();
 
   const panel = document.createElement("section");
-
   panel.id = "paintSettings";
   panel.className = "panel-section";
 
@@ -41,11 +32,9 @@ export function initializePaintUI(state) {
 
     <div class="paint-control">
       <div class="paint-label">描画モード</div>
-
       <div class="paint-mode-buttons">
         <button type="button" id="paintBrushMode"
           class="paint-action-button">✎ ブラシ</button>
-
         <button type="button" id="paintEraserButton"
           class="paint-action-button">◯ 消しゴム</button>
       </div>
@@ -53,10 +42,8 @@ export function initializePaintUI(state) {
 
     <div class="paint-control">
       <div class="paint-label">カラー</div>
-
       <input type="color" id="paintColor"
         value="#ff6699" class="paint-color-input">
-
       <div id="paintColorPresets" class="paint-color-grid">
         ${COLOR_PRESETS.map(color => `
           <button type="button"
@@ -73,10 +60,8 @@ export function initializePaintUI(state) {
         太さ
         <span id="paintSizeValue">12 px</span>
       </div>
-
       <input type="range" id="paintSize"
         min="1" max="200" value="12" class="paint-range">
-
       <div id="paintSizePresets" class="paint-size-grid">
         ${SIZE_PRESETS.map(size => `
           <button type="button"
@@ -91,7 +76,6 @@ export function initializePaintUI(state) {
         不透明度
         <span id="paintOpacityValue">100%</span>
       </div>
-
       <input type="range" id="paintOpacity"
         min="0" max="100" value="100" class="paint-range">
     </div>
@@ -101,11 +85,9 @@ export function initializePaintUI(state) {
         手ブレ補正
         <span id="paintSmoothingValue">35%</span>
       </div>
-
       <input type="range" id="paintSmoothing"
         min="0" max="90" step="5" value="35"
         class="paint-range">
-
       <div class="paint-help">
         0%：指の動きにそのまま追従<br>
         35%：標準的な補正<br>
@@ -114,8 +96,22 @@ export function initializePaintUI(state) {
     </div>
 
     <div class="paint-control">
-      <div class="paint-label">操作</div>
+      <div class="paint-label">
+        線の入り抜き
+        <span id="paintTaperValue">35%</span>
+      </div>
+      <input type="range" id="paintTaper"
+        min="0" max="100" step="5" value="35"
+        class="paint-range">
+      <div class="paint-help">
+        0%：始まりから終わりまで同じ太さ<br>
+        35%：自然な入り抜き<br>
+        100%：細くなる範囲が広い
+      </div>
+    </div>
 
+    <div class="paint-control">
+      <div class="paint-label">操作</div>
       <button type="button" id="clearPaintButton"
         class="paint-danger-button">
         🗑 選択パーツの塗りを全消去
@@ -268,10 +264,12 @@ export function initializePaintUI(state) {
   const sizeInput = $("#paintSize");
   const opacityInput = $("#paintOpacity");
   const smoothingInput = $("#paintSmoothing");
+  const taperInput = $("#paintTaper");
 
   const sizeValue = $("#paintSizeValue");
   const opacityValue = $("#paintOpacityValue");
   const smoothingValue = $("#paintSmoothingValue");
+  const taperValue = $("#paintTaperValue");
 
   const brushButton = $("#paintBrushMode");
   const eraserButton = $("#paintEraserButton");
@@ -304,24 +302,24 @@ export function initializePaintUI(state) {
 
   function refreshPaintUI() {
     const manager = state.paintManager;
-
     if (!manager) return;
 
     const color = manager.color || "#ff6699";
     const size = manager.size || 12;
     const opacity = manager.opacity ?? 1;
     const smoothing = manager.smoothing ?? 0.35;
+    const taper = manager.taper ?? 0.35;
 
     colorInput.value = color;
     sizeInput.value = size;
     opacityInput.value = Math.round(opacity * 100);
     smoothingInput.value = Math.round(smoothing * 100);
+    taperInput.value = Math.round(taper * 100);
 
     sizeValue.textContent = `${size} px`;
-    opacityValue.textContent =
-      `${Math.round(opacity * 100)}%`;
-    smoothingValue.textContent =
-      `${Math.round(smoothing * 100)}%`;
+    opacityValue.textContent = `${Math.round(opacity * 100)}%`;
+    smoothingValue.textContent = `${Math.round(smoothing * 100)}%`;
+    taperValue.textContent = `${Math.round(taper * 100)}%`;
 
     const eraser = !!manager.eraser;
 
@@ -368,17 +366,13 @@ export function initializePaintUI(state) {
   }
 
   colorInput.addEventListener("input", () => {
-    setPaintSettings(state, {
-      color: colorInput.value
-    });
+    setPaintSettings(state, { color: colorInput.value });
     refreshPaintUI();
   });
 
   panel.querySelectorAll(".paint-color-button").forEach(button => {
     button.addEventListener("click", () => {
-      setPaintSettings(state, {
-        color: button.dataset.color
-      });
+      setPaintSettings(state, { color: button.dataset.color });
       refreshPaintUI();
     });
   });
@@ -413,6 +407,13 @@ export function initializePaintUI(state) {
     refreshPaintUI();
   });
 
+  taperInput.addEventListener("input", () => {
+    setPaintSettings(state, {
+      taper: Number(taperInput.value) / 100
+    });
+    refreshPaintUI();
+  });
+
   brushButton.addEventListener("click", () => {
     activatePaintTool(false);
   });
@@ -429,9 +430,7 @@ export function initializePaintUI(state) {
       return;
     }
 
-    const part = state.parts.find(
-      item => item.id === partId
-    );
+    const part = state.parts.find(item => item.id === partId);
 
     if (!part || !part.paintStrokes?.length) {
       alert("このパーツには消す塗りがありません。");
