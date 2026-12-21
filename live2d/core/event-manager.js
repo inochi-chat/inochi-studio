@@ -600,7 +600,10 @@ export function initializeEditorEvents(state) {
       const started = beginPaintStroke(
         state,
         part.id,
-        local
+        {
+          ...local,
+          pressure: event.pressure > 0 ? event.pressure : 1
+        }
       );
 
       if (started) {
