@@ -692,8 +692,8 @@ item.addEventListener("click", () => {
   selectPart(state, part.id);
   renderPartList(state);
 
-  // マスク設定の表示を更新
   state.refreshMaskUI?.();
+  state.refreshPartTransformUI?.();
 
   if (typeof state.onPartSelected === "function") {
     state.onPartSelected(part);
