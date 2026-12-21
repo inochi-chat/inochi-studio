@@ -1,0 +1,418 @@
+
+import {
+  getPartSize,
+  getColorAdjustmentFilter
+} from "./render-utils.js";
+
+// ========================================
+// ペイントレイヤー
+// ========================================
+
+function getPaintLayer(state, part, width, height) {
+  if (!state.paintLayerCache) {
+    state.paintLayerCache = new Map();
+  }
+
+  let layer = state.paintLayerCache.get(part.id);
+
+  if (!layer) {
+    layer = document.createElement("canvas");
+    state.paintLayerCache.set(part.id, layer);
+  }
+
+  const targetWidth = Math.max(1, Math.ceil(width));
+  const targetHeight = Math.max(1, Math.ceil(height));
+
+  if (
+    layer.width !== targetWidth ||
+    layer.height !== targetHeight
+  ) {
+    layer.width = targetWidth;
+    layer.height = targetHeight;
+  }
+
+  return layer;
+}
+
+// ========================================
+// ブラシ描画
+// ========================================
+
+function drawTaperedPaintStroke(context, stroke) {
+  const points = stroke.points || [];
+  if (!points.length) return;
+
+  const size = Math.max(1, stroke.size || 1);
+  const taper = Math.max(0, Math.min(1, stroke.taper ?? 0));
+
+  context.strokeStyle = stroke.color || "#ff6699";
+  context.fillStyle = stroke.color || "#ff6699";
+  context.lineCap = "round";
+  context.lineJoin = "round";
+
+  function pressureFactor(point) {
+    const pressure = Math.max(
+      0.1,
+      Math.min(1, point.pressure ?? 1)
+    );
+
+    return 0.15 + pressure * 0.85;
+  }
+
+  if (points.length === 1) {
+    const radius = size * pressureFactor(points[0]) / 2;
+
+    context.beginPath();
+    context.arc(
+      points[0].x,
+      points[0].y,
+      radius,
+      0,
+      Math.PI * 2
+    );
+    context.fill();
+    return;
+  }
+
+  const lengths = [];
+  let totalLength = 0;
+
+  for (let i = 1; i < points.length; i++) {
+    const distance = Math.hypot(
+      points[i].x - points[i - 1].x,
+      points[i].y - points[i - 1].y
+    );
+
+    lengths.push(distance);
+    totalLength += distance;
+  }
+
+  if (totalLength < 0.001) {
+    const radius = size * pressureFactor(points[0]) / 2;
+
+    context.beginPath();
+    context.arc(
+      points[0].x,
+      points[0].y,
+      radius,
+      0,
+      Math.PI * 2
+    );
+    context.fill();
+    return;
+  }
+
+  const taperLength = totalLength * taper * 0.35;
+  let traveled = 0;
+
+  for (let i = 0; i < lengths.length; i++) {
+    const start = points[i];
+    const end = points[i + 1];
+    const distance = lengths[i];
+
+    if (distance < 0.001) continue;
+
+    const middle = traveled + distance / 2;
+
+    const startFactor = taperLength > 0
+      ? Math.min(1, middle / taperLength)
+      : 1;
+
+    const endFactor = taperLength > 0
+      ? Math.min(1, (totalLength - middle) / taperLength)
+      : 1;
+
+    const taperFactor = Math.max(
+      0.08,
+      Math.min(startFactor, endFactor)
+    );
+
+    const pressure = (
+      pressureFactor(start) +
+      pressureFactor(end)
+    ) / 2;
+
+    context.lineWidth = size * taperFactor * pressure;
+
+    context.beginPath();
+    context.moveTo(start.x, start.y);
+    context.lineTo(end.x, end.y);
+    context.stroke();
+
+    traveled += distance;
+  }
+}
+
+// ========================================
+// 対称ペイント描画
+// ========================================
+
+function drawSymmetricPaintStroke(context, stroke, width, height) {
+  const symmetry = stroke.symmetry;
+
+  if (!symmetry) {
+    drawTaperedPaintStroke(context, stroke);
+    return;
+  }
+
+  const horizontal = !!symmetry.horizontal;
+  const vertical = !!symmetry.vertical;
+
+  const centerX = symmetry.centerX || width / 2;
+  const centerY = symmetry.centerY || height / 2;
+
+  const variants = [{ x: 1, y: 1 }];
+
+  if (horizontal) variants.push({ x: -1, y: 1 });
+  if (vertical) variants.push({ x: 1, y: -1 });
+
+  if (horizontal && vertical) {
+    variants.push({ x: -1, y: -1 });
+  }
+
+  for (const variant of variants) {
+    context.save();
+
+    context.translate(
+      variant.x === -1 ? centerX * 2 : 0,
+      variant.y === -1 ? centerY * 2 : 0
+    );
+
+    context.scale(variant.x, variant.y);
+    drawTaperedPaintStroke(context, stroke);
+
+    context.restore();
+  }
+}
+
+// ========================================
+// 塗りつぶし描画
+// ========================================
+
+function drawFillPaint(context, stroke) {
+  const width = Math.max(1, stroke.width || 1);
+  const runs = stroke.runs || [];
+
+  context.fillStyle = stroke.color || "#ff6699";
+
+  for (let i = 0; i < runs.length; i += 2) {
+    let index = runs[i];
+    let remaining = runs[i + 1];
+
+    while (remaining > 0) {
+      const y = Math.floor(index / width);
+      const x = index % width;
+      const length = Math.min(remaining, width - x);
+
+      context.fillRect(x, y, length, 1);
+
+      index += length;
+      remaining -= length;
+    }
+  }
+}
+
+// ========================================
+// ペイント用ローカルマスク
+// ========================================
+
+function applyLocalMaskStrokesToPaintLayer(
+  state,
+  targetCanvas,
+  part,
+  strokes
+) {
+  if (!strokes?.length) return;
+
+  if (!state.localMaskCanvasCache) {
+    state.localMaskCanvasCache = new Map();
+  }
+
+  let maskCanvas = state.localMaskCanvasCache.get(part.id);
+
+  if (!maskCanvas) {
+    maskCanvas = document.createElement("canvas");
+    state.localMaskCanvasCache.set(part.id, maskCanvas);
+  }
+
+  if (
+    maskCanvas.width !== targetCanvas.width ||
+    maskCanvas.height !== targetCanvas.height
+  ) {
+    maskCanvas.width = targetCanvas.width;
+    maskCanvas.height = targetCanvas.height;
+  }
+
+  const ctx = maskCanvas.getContext("2d");
+  if (!ctx) return;
+
+  ctx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, maskCanvas.width, maskCanvas.height);
+
+  for (const stroke of strokes) {
+    const points = stroke.points || [];
+    if (!points.length) continue;
+
+    ctx.save();
+
+    ctx.globalCompositeOperation =
+      stroke.mode === "reveal"
+        ? "source-over"
+        : "destination-out";
+
+    ctx.strokeStyle = "#ffffff";
+    ctx.fillStyle = "#ffffff";
+    ctx.lineWidth = Math.max(1, stroke.size || 1);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    if (points.length === 1) {
+      ctx.beginPath();
+      ctx.arc(
+        points[0].x,
+        points[0].y,
+        ctx.lineWidth / 2,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+
+      for (let i = 1; i < points.length; i++) {
+        ctx.lineTo(points[i].x, points[i].y);
+      }
+
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  const targetContext = targetCanvas.getContext("2d");
+
+  targetContext.save();
+  targetContext.globalCompositeOperation = "destination-in";
+  targetContext.drawImage(maskCanvas, 0, 0);
+  targetContext.restore();
+}
+
+// ========================================
+// ペイント描画
+// ========================================
+
+export function drawPaintStrokes(state, context) {
+  for (const part of state.parts || []) {
+    if (!part.visible || !part.image) continue;
+
+    const strokes = part.paintStrokes || [];
+    if (!strokes.length) continue;
+
+    const { width, height } = getPartSize(part);
+    if (!width || !height) continue;
+
+    const layer = getPaintLayer(state, part, width, height);
+    const paintContext = layer.getContext("2d");
+    if (!paintContext) continue;
+
+    paintContext.imageSmoothingEnabled = true;
+    paintContext.imageSmoothingQuality = "high";
+    paintContext.clearRect(0, 0, layer.width, layer.height);
+
+    for (const stroke of strokes) {
+      paintContext.save();
+
+      paintContext.globalAlpha = Math.max(
+        0,
+        Math.min(1, stroke.opacity ?? 1)
+      );
+
+      paintContext.globalCompositeOperation =
+        stroke.eraser ? "destination-out" : "source-over";
+
+      if (stroke.type === "fill") {
+        drawFillPaint(paintContext, stroke);
+      } else {
+        drawSymmetricPaintStroke(
+          paintContext,
+          stroke,
+          width,
+          height
+        );
+      }
+
+      paintContext.restore();
+    }
+
+    // 元画像の透明部分には塗らない
+    paintContext.save();
+    paintContext.globalCompositeOperation = "destination-in";
+    paintContext.drawImage(part.image, 0, 0, layer.width, layer.height);
+    paintContext.restore();
+
+    // マスクを塗装レイヤーにも適用
+    if (part.maskStrokes?.length) {
+      applyLocalMaskStrokesToPaintLayer(
+        state,
+        layer,
+        part,
+        part.maskStrokes
+      );
+    }
+
+    const scale = state.zoom || 1;
+
+    const centerX =
+      ((part.x || 0) + width / 2) * scale +
+      (state.panX || 0);
+
+    const centerY =
+      ((part.y || 0) + height / 2) * scale +
+      (state.panY || 0);
+
+    context.save();
+
+    context.globalAlpha = Math.max(
+      0,
+      Math.min(1, part.opacity ?? 1)
+    );
+
+    context.translate(centerX, centerY);
+
+    context.rotate(
+      ((part.rotation || 0) + (part.physicsRotation || 0)) *
+      Math.PI / 180
+    );
+
+    context.scale(part.scaleX ?? 1, part.scaleY ?? 1);
+
+    context.filter = getColorAdjustmentFilter(part);
+
+    context.drawImage(
+      layer,
+      -width * scale / 2,
+      -height * scale / 2,
+      width * scale,
+      height * scale
+    );
+
+    context.filter = "none";
+    context.restore();
+  }
+
+  // 削除されたパーツのキャッシュを整理
+  if (state.paintLayerCache) {
+    const activeIds = new Set(
+      (state.parts || []).map(part => part.id)
+    );
+
+    for (const partId of state.paintLayerCache.keys()) {
+      if (!activeIds.has(partId)) {
+        state.paintLayerCache.delete(partId);
+      }
+    }
+  }
+}
