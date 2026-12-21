@@ -28,7 +28,7 @@ export function initializePaintUI(state) {
   panel.className = "panel-section";
 
   panel.innerHTML = `
-    <div class="panel-title">🎨 ブラシ・塗り設定</div>
+    <div class="panel-title">🎨 ペイント設定</div>
 
     <div class="paint-control">
       <div class="paint-label">描画モード</div>
@@ -44,7 +44,7 @@ export function initializePaintUI(state) {
       <div class="paint-label">カラー</div>
       <input type="color" id="paintColor"
         value="#ff6699" class="paint-color-input">
-      <div id="paintColorPresets" class="paint-color-grid">
+      <div class="paint-color-grid">
         ${COLOR_PRESETS.map(color => `
           <button type="button"
             class="paint-color-button"
@@ -57,12 +57,12 @@ export function initializePaintUI(state) {
 
     <div class="paint-control">
       <div class="paint-label">
-        太さ
+        ブラシの太さ
         <span id="paintSizeValue">12 px</span>
       </div>
       <input type="range" id="paintSize"
         min="1" max="200" value="12" class="paint-range">
-      <div id="paintSizePresets" class="paint-size-grid">
+      <div class="paint-size-grid">
         ${SIZE_PRESETS.map(size => `
           <button type="button"
             class="paint-size-button"
@@ -91,7 +91,7 @@ export function initializePaintUI(state) {
       <div class="paint-help">
         0%：指の動きにそのまま追従<br>
         35%：標準的な補正<br>
-        90%：強い補正・ゆっくり追従
+        90%：強い補正
       </div>
     </div>
 
@@ -104,9 +104,24 @@ export function initializePaintUI(state) {
         min="0" max="100" step="5" value="35"
         class="paint-range">
       <div class="paint-help">
-        0%：始まりから終わりまで同じ太さ<br>
+        0%：一定の太さ<br>
         35%：自然な入り抜き<br>
         100%：細くなる範囲が広い
+      </div>
+    </div>
+
+    <div class="paint-control">
+      <div class="paint-label">
+        🪣 バケツ許容値
+        <span id="paintToleranceValue">32</span>
+      </div>
+      <input type="range" id="paintTolerance"
+        min="0" max="255" step="1" value="32"
+        class="paint-range">
+      <div class="paint-help">
+        低い：似た色だけ塗る<br>
+        32：標準<br>
+        高い：少し違う色もまとめて塗る
       </div>
     </div>
 
@@ -119,7 +134,7 @@ export function initializePaintUI(state) {
     </div>
 
     <div id="paintModeStatus" class="paint-status">
-      ブラシ設定を準備しています
+      ペイント設定を準備しています
     </div>
 
     <style>
@@ -265,16 +280,26 @@ export function initializePaintUI(state) {
   const opacityInput = $("#paintOpacity");
   const smoothingInput = $("#paintSmoothing");
   const taperInput = $("#paintTaper");
+  const toleranceInput = $("#paintTolerance");
 
   const sizeValue = $("#paintSizeValue");
   const opacityValue = $("#paintOpacityValue");
   const smoothingValue = $("#paintSmoothingValue");
   const taperValue = $("#paintTaperValue");
+  const toleranceValue = $("#paintToleranceValue");
 
   const brushButton = $("#paintBrushMode");
   const eraserButton = $("#paintEraserButton");
   const clearButton = $("#clearPaintButton");
   const status = $("#paintModeStatus");
+
+  state.fillTolerance = Math.max(
+    0,
+    Math.min(255, Number(state.fillTolerance ?? 32))
+  );
+
+  toleranceInput.value = state.fillTolerance;
+  toleranceValue.textContent = state.fillTolerance;
 
   function activatePaintTool(eraser) {
     if (!state.paintManager) return;
@@ -320,6 +345,7 @@ export function initializePaintUI(state) {
     opacityValue.textContent = `${Math.round(opacity * 100)}%`;
     smoothingValue.textContent = `${Math.round(smoothing * 100)}%`;
     taperValue.textContent = `${Math.round(taper * 100)}%`;
+    toleranceValue.textContent = state.fillTolerance;
 
     const eraser = !!manager.eraser;
 
@@ -340,28 +366,38 @@ export function initializePaintUI(state) {
       );
     });
 
+    if (state.activeTool === "fill") {
+      status.textContent =
+        `バケツモード：許容値 ${state.fillTolerance}。塗りたいパーツを選択してね。`;
+      return;
+    }
+
     if (state.activeTool !== "brush") {
       status.textContent =
-        "ブラシボタンを押すとキャンバスに描画できます。";
-    } else if (!state.selectedPartId) {
+        "ブラシまたはバケツのツールを選択してください。";
+      return;
+    }
+
+    if (!state.selectedPartId) {
       status.textContent =
         "塗りたいパーツを先に選択してください。";
-    } else {
-      const part = state.parts.find(
-        item => item.id === state.selectedPartId
-      );
+      return;
+    }
 
-      if (!part) {
-        status.textContent = "選択パーツが見つかりません。";
-      } else if (!part.visible) {
-        status.textContent = "このパーツは非表示です。";
-      } else if (part.locked) {
-        status.textContent = "このパーツはロック中です。";
-      } else {
-        status.textContent = eraser
-          ? `消しゴムモード：${part.name || "選択パーツ"} の塗りを消せます。`
-          : `ブラシモード：${part.name || "選択パーツ"} に描画できます。`;
-      }
+    const part = state.parts.find(
+      item => item.id === state.selectedPartId
+    );
+
+    if (!part) {
+      status.textContent = "選択パーツが見つかりません。";
+    } else if (!part.visible) {
+      status.textContent = "このパーツは非表示です。";
+    } else if (part.locked) {
+      status.textContent = "このパーツはロック中です。";
+    } else {
+      status.textContent = eraser
+        ? `消しゴムモード：${part.name || "選択パーツ"} の塗りを消せます。`
+        : `ブラシモード：${part.name || "選択パーツ"} に描画できます。`;
     }
   }
 
@@ -411,6 +447,12 @@ export function initializePaintUI(state) {
     setPaintSettings(state, {
       taper: Number(taperInput.value) / 100
     });
+    refreshPaintUI();
+  });
+
+  toleranceInput.addEventListener("input", () => {
+    state.fillTolerance = Number(toleranceInput.value);
+    toleranceValue.textContent = state.fillTolerance;
     refreshPaintUI();
   });
 
