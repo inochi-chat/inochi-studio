@@ -21,6 +21,18 @@ export function initializePaintManager(state) {
     currentStroke: null
   };
 
+  state.fillTolerance = clamp(
+    Number(state.fillTolerance ?? 32),
+    0,
+    255
+  );
+
+  state.fillExpand = clamp(
+    Number(state.fillExpand ?? 1),
+    0,
+    3
+  );
+
   state.parts.forEach(part => {
     if (!Array.isArray(part.paintStrokes)) {
       part.paintStrokes = [];
@@ -148,7 +160,6 @@ export function appendPaintPoint(state, point) {
 
   if (rawDistance < 0.15) return false;
 
-  // 直近3点を使って細かな揺れを平均化
   current.rawPoints.push({
     x: point.x,
     y: point.y
@@ -191,7 +202,6 @@ export function appendPaintPoint(state, point) {
     current.stroke.size || 1
   );
 
-  // 動きが速いときは追従を速くする
   const speedFactor = clamp(
     rawDistance / Math.max(brushSize * 1.5, 8),
     0,
@@ -220,7 +230,6 @@ export function appendPaintPoint(state, point) {
 
   if (distance < 0.25) return false;
 
-  // ブラシサイズに合わせて点を補間
   const spacing = clamp(
     brushSize * 0.18,
     0.7,
@@ -314,9 +323,13 @@ export function getPartPaintStrokes(state, partId) {
   return [...(part?.paintStrokes || [])];
 }
 
-
 // 塗りつぶし（バケツ）
-export function fillPartArea(state, partId, point, tolerance = 32) {
+export function fillPartArea(
+  state,
+  partId,
+  point,
+  tolerance = 32
+) {
   const manager = state.paintManager;
   const part = state.parts.find(item => item.id === partId);
 
@@ -331,11 +344,15 @@ export function fillPartArea(state, partId, point, tolerance = 32) {
   }
 
   const width = Math.floor(
-    part.width || part.image.naturalWidth || part.image.width
+    part.width ||
+    part.image.naturalWidth ||
+    part.image.width
   );
 
   const height = Math.floor(
-    part.height || part.image.naturalHeight || part.image.height
+    part.height ||
+    part.image.naturalHeight ||
+    part.image.height
   );
 
   if (!width || !height || width * height > 8000000) {
@@ -367,10 +384,19 @@ export function fillPartArea(state, partId, point, tolerance = 32) {
 
     if (!sourceContext) return false;
 
-    sourceContext.drawImage(part.image, 0, 0, width, height);
+    sourceContext.drawImage(
+      part.image,
+      0,
+      0,
+      width,
+      height
+    );
 
     const imageData = sourceContext.getImageData(
-      0, 0, width, height
+      0,
+      0,
+      width,
+      height
     );
 
     const pixels = imageData.data;
@@ -385,7 +411,12 @@ export function fillPartArea(state, partId, point, tolerance = 32) {
 
     if (targetA < 16) return false;
 
-    const limit = Math.max(0, Math.min(255, tolerance));
+    const limit = clamp(
+      Number(tolerance),
+      0,
+      255
+    );
+
     const limitSquared = limit * limit * 3;
 
     const visited = new Uint8Array(total);
@@ -397,28 +428,32 @@ export function fillPartArea(state, partId, point, tolerance = 32) {
     function matches(index) {
       const offset = index * 4;
 
-      if (pixels[offset + 3] < 16) return false;
+      if (pixels[offset + 3] < 16) {
+        return false;
+      }
 
       const dr = pixels[offset] - targetR;
       const dg = pixels[offset + 1] - targetG;
       const db = pixels[offset + 2] - targetB;
 
       return (
-        dr * dr + dg * dg + db * db <= limitSquared
+        dr * dr +
+        dg * dg +
+        db * db <= limitSquared
       );
     }
 
     visited[startIndex] = 1;
     queue[tail++] = startIndex;
 
+    // 上下左右だけで範囲を判定
     while (head < tail) {
       const index = queue[head++];
       const x = index % width;
       const y = Math.floor(index / width);
 
-            const neighbors = [];
+      const neighbors = [];
 
-      // 上下左右
       if (x > 0) neighbors.push(index - 1);
       if (x < width - 1) neighbors.push(index + 1);
       if (y > 0) neighbors.push(index - width);
@@ -437,38 +472,51 @@ export function fillPartArea(state, partId, point, tolerance = 32) {
 
     if (!tail) return false;
 
-    // 白い隙間を減らすため、塗り範囲を1pxだけ拡張
-    const expanded = new Uint8Array(total);
+    // 塗り範囲の拡張：0〜3px
+    const expand = clamp(
+      Number(state.fillExpand ?? 1),
+      0,
+      3
+    );
 
-    for (let i = 0; i < total; i++) {
-      if (!visited[i]) continue;
+    let expanded = new Uint8Array(visited);
 
-      expanded[i] = 1;
+    for (let step = 0; step < expand; step++) {
+      const next = new Uint8Array(expanded);
 
-      const x = i % width;
-      const y = Math.floor(i / width);
+      for (let i = 0; i < total; i++) {
+        if (!expanded[i]) continue;
 
-      if (x > 0) expanded[i - 1] = 1;
-      if (x < width - 1) expanded[i + 1] = 1;
-      if (y > 0) expanded[i - width] = 1;
-      if (y < height - 1) expanded[i + width] = 1;
-    }
+        const x = i % width;
+        const y = Math.floor(i / width);
 
-    // 元画像の透明部分には塗り足さない
-    for (let i = 0; i < total; i++) {
-      if (pixels[i * 4 + 3] < 16) {
-        expanded[i] = 0;
+        const neighbors = [];
+
+        if (x > 0) neighbors.push(i - 1);
+        if (x < width - 1) neighbors.push(i + 1);
+        if (y > 0) neighbors.push(i - width);
+        if (y < height - 1) neighbors.push(i + width);
+
+        for (const neighbor of neighbors) {
+          // 透明部分には拡張しない
+          if (pixels[neighbor * 4 + 3] >= 16) {
+            next[neighbor] = 1;
+          }
+        }
       }
+
+      expanded = next;
     }
 
     visited.set(expanded);
-  
-    // 塗る領域を連続したピクセル範囲に圧縮
+
+    // 塗る領域を連続した範囲に圧縮
     const runs = [];
     let runStart = -1;
 
     for (let i = 0; i <= total; i++) {
-      const filled = i < total && visited[i] === 1;
+      const filled =
+        i < total && visited[i] === 1;
 
       if (filled && runStart === -1) {
         runStart = i;
