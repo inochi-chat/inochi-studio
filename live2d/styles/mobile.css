@@ -1,1 +1,445 @@
 
+/* =========================================
+   INOCHI STUDIO
+   MOBILE RESPONSIVE
+   iPhone / Tablet
+========================================= */
+
+/* -----------------------------------------
+   共通：タッチ操作
+----------------------------------------- */
+
+@media (max-width: 820px) {
+  html,
+  body.live2d-editor {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  body.live2d-editor {
+    height: 100dvh;
+    min-height: 100dvh;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  button {
+    min-height: 44px;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  input,
+  select,
+  textarea {
+    max-width: 100%;
+  }
+
+  .editor-header {
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+
+  .editor-menu {
+    flex: 0 0 auto;
+    min-width: 0;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .editor-menu button {
+    min-height: 44px;
+    white-space: nowrap;
+  }
+
+  /* キャンバスを画面の中心にする */
+  .editor-layout {
+    position: relative;
+    display: block !important;
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    min-height: 0 !important;
+    height: auto !important;
+    overflow: hidden;
+  }
+
+  .canvas-area {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .canvas-wrapper {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* パネルは画面下から開く */
+  .left-panel,
+  .right-panel {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 8000;
+    width: 100%;
+    max-width: 100%;
+    max-height: 60dvh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -12px 32px rgba(0, 0, 0, .45);
+    transform: translateY(110%);
+    transition: transform .25s ease;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  body.mobile-panel-left .left-panel,
+  body.mobile-panel-right .right-panel {
+    transform: translateY(0);
+  }
+
+  body.hide-tools .left-panel,
+  body.hide-properties .right-panel {
+    display: block;
+  }
+
+  .timeline-panel {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 7900;
+    width: 100%;
+    max-height: 45dvh;
+    overflow-y: auto;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+    transform: translateY(110%);
+    transition: transform .25s ease;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  body.mobile-panel-timeline .timeline-panel {
+    transform: translateY(0);
+  }
+
+  /* パネル内の余白 */
+  .panel-section {
+    min-width: 0;
+    padding: 12px;
+  }
+
+  .parts-list,
+  .part-list-item {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .part-controls {
+    flex-wrap: wrap;
+  }
+
+  .part-controls button,
+  .part-group-section button {
+    min-height: 44px;
+  }
+
+  /* 上部メニュー */
+  .mobile-top-bar {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 4px;
+    min-width: 0;
+    padding: 4px 6px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    background: rgba(16, 13, 30, .98);
+    border-bottom: 1px solid rgba(255, 150, 215, .4);
+    z-index: 8200;
+  }
+
+  .mobile-top-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mobile-top-bar button {
+    flex: 0 0 auto;
+    min-width: 56px;
+    min-height: 46px;
+    padding: 6px 10px;
+    border: none;
+    border-radius: 12px;
+    background: transparent;
+    color: #cfc4e8;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .mobile-top-bar button.active {
+    background: rgba(255, 95, 210, .22);
+    color: #fff;
+    box-shadow: inset 0 -2px 0 #ff5fd2;
+  }
+
+  .mobile-tab-bar {
+    display: none !important;
+  }
+
+  /* 浮かぶツール箱 */
+  .tool-box {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    z-index: 8300;
+    max-width: calc(100vw - 8px);
+    max-height: calc(100dvh - 8px);
+    background: rgba(25, 26, 37, .97);
+    border: 1px solid rgba(255, 150, 215, .5);
+    border-radius: 16px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, .5);
+    overflow: hidden;
+  }
+
+  .tool-box.hidden {
+    display: none;
+  }
+
+  .tool-box-header {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 6px;
+    min-height: 46px;
+    padding: 2px 6px 2px 10px;
+    background: rgba(255, 95, 210, .14);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .tool-box-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .tool-box-header button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 4px 10px;
+    border: none;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, .08);
+    color: #fff;
+    font-size: 12px;
+  }
+
+  .tool-box-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .tool-box.collapsed .tool-box-body,
+  .tool-box.collapsed .tool-box-resize {
+    display: none;
+  }
+
+  .tool-box-body .panel-section {
+    padding: 10px;
+    border-bottom: none;
+  }
+
+  .tool-box-body .panel-title {
+    display: none;
+  }
+
+  .tool-box .tool-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+    gap: 8px;
+  }
+
+  .tool-box .tool-button {
+    min-height: 56px;
+    white-space: normal;
+  }
+
+  .tool-box .mesh-points-button,
+  .tool-box .solo-lock-button {
+    grid-column: 1 / -1;
+    white-space: normal;
+  }
+
+  .tool-box-resize {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 44px;
+    height: 44px;
+    cursor: nwse-resize;
+    touch-action: none;
+    border-bottom-right-radius: 16px;
+  }
+
+  /* メニューや通知を前面に */
+  .menu-dropdown {
+    z-index: 9999 !important;
+  }
+
+  .studio-toast,
+  .restore-banner {
+    bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+
+  /* 描画設定 */
+  #paintSettings {
+    gap: 10px;
+    padding: 10px;
+  }
+
+  #paintSettings .wide-button {
+    min-height: 44px;
+  }
+
+  /* パラメーター */
+  #parameterList {
+    gap: 11px;
+  }
+
+  .parameter-item {
+    padding: 12px;
+    gap: 9px;
+  }
+
+  /* パーツ一覧 */
+  .parts-list {
+    gap: 8px;
+  }
+
+  .part-list-item {
+    gap: 7px;
+    padding: 8px;
+  }
+
+  .parts-list > div {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  /* 操作パネル */
+  .scale-tool-row input[type="range"] {
+    width: 100%;
+    min-height: 44px;
+    touch-action: pan-x;
+  }
+
+  .scale-tool-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .scale-tool-buttons button {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+
+  /* ガイド */
+  .guide-bar {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    align-items: center;
+    overflow-x: auto;
+    padding: 6px 8px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .guide-bar button {
+    flex: 0 0 auto;
+    min-height: 44px;
+    white-space: nowrap;
+  }
+}
+
+/* -----------------------------------------
+   小さめのiPhone
+----------------------------------------- */
+
+@media (max-width: 380px) {
+  .editor-header {
+    gap: 4px;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+
+  .editor-logo {
+    font-size: 10px;
+  }
+
+  .back-button {
+    font-size: 10px;
+  }
+
+  .editor-header button {
+    padding: 5px 6px;
+    font-size: 11px;
+  }
+
+  .panel-section {
+    padding: 9px;
+  }
+
+  .mobile-top-bar button {
+    min-width: 50px;
+    padding-left: 8px;
+    padding-right: 8px;
+    font-size: 12px;
+  }
+
+  .tool-box .tool-grid {
+    grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  }
+}
+
+/* -----------------------------------------
+   横向き・画面が低い場合
+----------------------------------------- */
+
+@media (max-width: 820px) and (max-height: 500px) {
+  .left-panel,
+  .right-panel {
+    max-height: 75dvh;
+  }
+
+  .timeline-panel {
+    max-height: 65dvh;
+  }
+
+  .editor-header {
+    max-height: 44px;
+    overflow: hidden;
+  }
+}
