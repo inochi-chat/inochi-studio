@@ -53,7 +53,7 @@ export function initializeEditorEvents(state) {
 
     masking: false,
     maskPartId: null,
-    
+
     rotateStartAngle: 0,
     rotateStartValue: 0,
 
@@ -83,7 +83,9 @@ export function initializeEditorEvents(state) {
     state.brushCursor = {
       x: point.x,
       y: point.y,
-      visible: state.activeTool === "brush"
+      visible:
+        state.activeTool === "brush" ||
+        state.activeTool === "mask"
     };
   }
 
@@ -108,6 +110,15 @@ export function initializeEditorEvents(state) {
 
     interaction.painting = false;
     interaction.paintPartId = null;
+  }
+
+  function finishMasking() {
+    if (!interaction.masking) return;
+
+    endMaskStroke(state);
+
+    interaction.masking = false;
+    interaction.maskPartId = null;
   }
 
   function distance(a, b) {
@@ -386,6 +397,10 @@ export function initializeEditorEvents(state) {
       finishPainting();
     }
 
+    if (interaction.masking) {
+      finishMasking();
+    }
+
     finishHistoryGesture();
 
     state.activeTool = tool;
@@ -443,6 +458,7 @@ export function initializeEditorEvents(state) {
     // 2本指ズーム
     if (interaction.pointers.size === 2) {
       finishPainting();
+      finishMasking();
       finishHistoryGesture();
 
       interaction.draggingWarp = false;
@@ -566,9 +582,65 @@ export function initializeEditorEvents(state) {
       render();
       return;
     }
-    
+
+    // マスク専用処理
+    if (tool === "mask") {
+      event.preventDefault();
+
+      const part = state.parts.find(
+        item => item.id === state.selectedPartId
+      );
+
+      if (
+        !part ||
+        !part.visible ||
+        part.locked ||
+        !part.image
+      ) {
+        interaction.pointerId = null;
+        interaction.dragging = false;
+        return;
+      }
+
+      const local = screenToPaintLocal(
+        point,
+        part,
+        zoom
+      );
+
+      const size = getPartSize(part);
+
+      if (
+        local.x < 0 ||
+        local.y < 0 ||
+        local.x > size.width ||
+        local.y > size.height
+      ) {
+        interaction.pointerId = null;
+        interaction.dragging = false;
+        return;
+      }
+
+      const started = beginMaskStroke(
+        state,
+        part.id,
+        local
+      );
+
+      if (started) {
+        interaction.masking = true;
+        interaction.maskPartId = part.id;
+        interaction.dragging = true;
+      } else {
+        interaction.pointerId = null;
+        interaction.dragging = false;
+      }
+
+      render();
+      return;
+    }
+
     // ブラシ専用処理
-    // ここから通常のパーツ選択処理には進まない
     if (tool === "brush") {
       event.preventDefault();
 
@@ -967,7 +1039,10 @@ export function initializeEditorEvents(state) {
     updateBrushCursor(point);
 
     if (
-      state.activeTool === "brush" &&
+      (
+        state.activeTool === "brush" ||
+        state.activeTool === "mask"
+      ) &&
       !interaction.dragging
     ) {
       render();
@@ -1055,6 +1130,25 @@ export function initializeEditorEvents(state) {
           ...local,
           pressure: event.pressure > 0 ? event.pressure : 1
         });
+      }
+
+      return;
+    }
+
+    // マスク描画
+    if (interaction.masking) {
+      const part = state.parts.find(
+        item => item.id === interaction.maskPartId
+      );
+
+      if (part) {
+        const local = screenToPaintLocal(
+          point,
+          part,
+          zoom
+        );
+
+        appendMaskPoint(state, local);
       }
 
       return;
@@ -1246,6 +1340,7 @@ export function initializeEditorEvents(state) {
     }
 
     finishPainting();
+    finishMasking();
     finishHistoryGesture();
 
     interaction.dragging = false;
@@ -1275,7 +1370,7 @@ export function initializeEditorEvents(state) {
   canvas.addEventListener("lostpointercapture", stopDragging);
 
   canvas.addEventListener("pointerleave", () => {
-    if (interaction.painting) return;
+    if (interaction.painting || interaction.masking) return;
 
     if (state.brushCursor) {
       state.brushCursor.visible = false;
