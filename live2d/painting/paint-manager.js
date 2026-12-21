@@ -6,7 +6,6 @@ const DEFAULT_SETTINGS = {
   size: 12,
   opacity: 1,
   eraser: false,
-  smoothing: 0.35
   smoothing: 0.35,
   taper: 0.35
 };
@@ -16,8 +15,6 @@ export function initializePaintManager(state) {
     ...DEFAULT_SETTINGS,
     nextId: 1,
     currentStroke: null
-    smoothing: 0.35,
-    taper: 0.35
   };
 
   state.parts.forEach(part => {
@@ -40,17 +37,11 @@ export function setPaintSettings(state, settings = {}) {
   }
 
   if (Number.isFinite(settings.size)) {
-    manager.size = Math.max(
-      1,
-      Math.min(200, settings.size)
-    );
+    manager.size = Math.max(1, Math.min(200, settings.size));
   }
 
   if (Number.isFinite(settings.opacity)) {
-    manager.opacity = Math.max(
-      0,
-      Math.min(1, settings.opacity)
-    );
+    manager.opacity = Math.max(0, Math.min(1, settings.opacity));
   }
 
   if (typeof settings.eraser === "boolean") {
@@ -70,9 +61,8 @@ export function setPaintSettings(state, settings = {}) {
       Math.min(1, settings.taper)
     );
   }
-  
-  state.refreshPaintUI?.();
 
+  state.refreshPaintUI?.();
   return true;
 }
 
@@ -81,9 +71,7 @@ export function beginPaintStroke(state, partId, point) {
 
   if (!manager || manager.currentStroke) return false;
 
-  const part = state.parts.find(
-    item => item.id === partId
-  );
+  const part = state.parts.find(item => item.id === partId);
 
   if (!part || part.locked || !part.visible || !part.image) {
     return false;
@@ -149,37 +137,21 @@ export function appendPaintPoint(state, point) {
 
   const smoothing = Math.max(
     0,
-    Math.min(
-      0.9,
-      current.stroke.smoothing ?? 0
-    )
+    Math.min(0.9, current.stroke.smoothing ?? 0)
   );
 
-  // 手ブレ補正
   const target = {
-    x:
-      previous.x +
-      (point.x - previous.x) * (1 - smoothing),
-
-    y:
-      previous.y +
-      (point.y - previous.y) * (1 - smoothing)
+    x: previous.x + (point.x - previous.x) * (1 - smoothing),
+    y: previous.y + (point.y - previous.y) * (1 - smoothing)
   };
 
   const dx = target.x - previous.x;
   const dy = target.y - previous.y;
-
   const distance = Math.hypot(dx, dy);
 
-  if (distance < 0.35) {
-    return false;
-  }
+  if (distance < 0.35) return false;
 
-  // ブラシサイズに合わせて補間
-  const brushSize = Math.max(
-    1,
-    current.stroke.size || 1
-  );
+  const brushSize = Math.max(1, current.stroke.size || 1);
 
   const spacing = Math.max(
     0.8,
@@ -234,10 +206,9 @@ export function cancelPaintStroke(state) {
   );
 
   if (part) {
-    part.paintStrokes =
-      part.paintStrokes.filter(
-        stroke => stroke.id !== current.stroke.id
-      );
+    part.paintStrokes = part.paintStrokes.filter(
+      stroke => stroke.id !== current.stroke.id
+    );
   }
 
   manager.currentStroke = null;
