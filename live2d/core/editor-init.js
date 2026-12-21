@@ -30,10 +30,14 @@ import {
   initializeMaskUI
 } from "../painting/mask-ui.js";
 
+import {
+  initializePartExport
+} from "../ui/part-export.js";
+
 export function initializeEditor(state) {
   if (state.initialized) return state;
 
-  console.log("Inochi Live2D Editor: Initializing...");
+  console.log("Inochi Studio Editor: Initializing...");
 
   initializeCanvas(state);
   initializeImageManager(state);
@@ -62,6 +66,9 @@ export function initializeEditor(state) {
   // 色調補正機能
   initializeColorAdjustmentUI(state);
 
+  // パーツ別PNG書き出し
+  initializePartExport(state);
+
   // エディター操作イベント
   initializeEditorEvents(state);
 
@@ -78,7 +85,7 @@ export function initializeEditor(state) {
 
   renderCanvas(state);
 
-  console.log("Inochi Live2D Editor: Ready");
+  console.log("Inochi Studio Editor: Ready");
 
   return state;
 }
