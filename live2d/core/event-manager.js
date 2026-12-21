@@ -848,6 +848,14 @@ export function initializeEditorEvents(state) {
 
   canvas.addEventListener("pointermove", event => {
     const point = getCanvasPoint(event);
+    updateBrushCursor(point);
+
+    if (
+      state.activeTool === "brush" &&
+      !interaction.dragging
+    ) {
+      render();
+    }
 
     // ピンチズーム
     if (interaction.pinching) {
@@ -1145,6 +1153,16 @@ export function initializeEditorEvents(state) {
   canvas.addEventListener("pointerup", stopDragging);
   canvas.addEventListener("pointercancel", stopDragging);
   canvas.addEventListener("lostpointercapture", stopDragging);
+
+  canvas.addEventListener("pointerleave", () => {
+    if (interaction.painting) return;
+
+    if (state.brushCursor) {
+      state.brushCursor.visible = false;
+    }
+
+    render();
+  });
 
   state.requestRender = render;
 
