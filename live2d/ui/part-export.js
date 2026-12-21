@@ -1,24 +1,32 @@
 
+import {
+  renderPartForExport
+} from "./export-renderer.js";
+
 // =========================
-// パーツ別PNG一括書き出し
-// ブラシの塗りも含めてPNGに書き出す
+// パーツ別PNG書き出し
 // =========================
 
 function toast(message) {
   let el = document.getElementById("featureToast");
+
   if (!el) {
     el = document.createElement("div");
     el.id = "featureToast";
     el.className = "feature-toast";
     document.body.appendChild(el);
   }
+
   el.textContent = message;
   el.classList.add("show");
   clearTimeout(el._timer);
-  el._timer = setTimeout(() => el.classList.remove("show"), 3500);
+
+  el._timer = setTimeout(
+    () => el.classList.remove("show"),
+    3500
+  );
 }
 
-// ---------- ファイル名 ----------
 export function sanitizeFileName(name) {
   const cleaned = String(name || "part")
     .normalize("NFKC")
@@ -50,7 +58,10 @@ export function partFileNames(parts, numbered = true) {
   });
 }
 
-// ---------- ZIP作成 ----------
+// =========================
+// ZIP作成
+// =========================
+
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
 
@@ -87,9 +98,9 @@ async function deflateRaw(bytes) {
       .pipeThrough(new DeflateStream("deflate-raw"));
 
     const buffer = await new Response(stream).arrayBuffer();
-    const out = new Uint8Array(buffer);
+    const output = new Uint8Array(buffer);
 
-    return out.length < bytes.length ? out : null;
+    return output.length < bytes.length ? output : null;
   } catch {
     return null;
   }
@@ -178,7 +189,7 @@ export async function createZipBytes(entries, options = {}) {
   }
 
   const centralSize = central.reduce(
-    (sum, c) => sum + c.length,
+    (sum, chunk) => sum + chunk.length,
     0
   );
 
@@ -197,26 +208,92 @@ export async function createZipBytes(entries, options = {}) {
   ];
 
   const total = all.reduce(
-    (sum, c) => sum + c.length,
+    (sum, chunk) => sum + chunk.length,
     0
   );
 
-  const out = new Uint8Array(total);
-  let pos = 0;
+  const output = new Uint8Array(total);
+  let position = 0;
 
   for (const chunk of all) {
-    out.set(chunk, pos);
-    pos += chunk.length;
+    output.set(chunk, position);
+    position += chunk.length;
   }
 
-  return out;
+  return output;
 }
 
-// ---------- パーツ情報 ----------
-export function buildManifest(state, parts, fileNames, mode, bounds) {
+// =========================
+// 書き出し範囲
+// =========================
+
+function partBounds(parts) {
+  if (!parts.length) {
+    return {
+      minX: 0,
+      minY: 0,
+      width: 1,
+      height: 1
+    };
+  }
+
+  const minX = Math.min(...parts.map(part => part.x ?? 0));
+  const minY = Math.min(...parts.map(part => part.y ?? 0));
+
+  const maxX = Math.max(
+    ...parts.map(part =>
+      (part.x ?? 0) + (part.width ?? part.image?.width ?? 0)
+    )
+  );
+
+  const maxY = Math.max(
+    ...parts.map(part =>
+      (part.y ?? 0) + (part.height ?? part.image?.height ?? 0)
+    )
+  );
+
+  return {
+    minX,
+    minY,
+    width: Math.max(1, Math.ceil(maxX - minX)),
+    height: Math.max(1, Math.ceil(maxY - minY))
+  };
+}
+
+// =========================
+// 編集情報
+// =========================
+
+function cloneJSON(value, fallback = null) {
+  try {
+    return JSON.parse(JSON.stringify(value));
+  } catch {
+    return fallback;
+  }
+}
+
+function getPartDeformer(state, part) {
+  return (state.deformers || []).find(item =>
+    item.partId === part.id
+  ) || null;
+}
+
+function getPartMesh(state, part) {
+  return (state.meshes || []).find(item =>
+    item.partId === part.id
+  ) || null;
+}
+
+export function buildManifest(
+  state,
+  parts,
+  fileNames,
+  mode,
+  bounds
+) {
   return {
     format: "inochi-parts-png",
-    version: 1,
+    version: 2,
     project: state.project?.name || "inochi-model",
     exportedAt: new Date().toISOString(),
     mode,
@@ -230,277 +307,111 @@ export function buildManifest(state, parts, fileNames, mode, bounds) {
         }
       : null,
 
-    parts: parts.map((part, index) => ({
-      file: fileNames[index],
-      name: part.name || "",
-      category: part.category || "",
-      order: index,
-      x: part.x ?? 0,
-      y: part.y ?? 0,
-      width: part.width ?? 0,
-      height: part.height ?? 0,
-      rotation: part.rotation || 0,
-      scaleX: part.scaleX ?? 1,
-      scaleY: part.scaleY ?? 1,
-      opacity: part.opacity ?? 1,
-      visible: part.visible !== false
-    }))
+    parts: parts.map((part, index) => {
+      const mesh = getPartMesh(state, part);
+      const deformer = getPartDeformer(state, part);
+
+      return {
+        id: part.id,
+        file: fileNames[index],
+        name: part.name || "",
+        category: part.category || "",
+        order: index,
+
+        x: part.x ?? 0,
+        y: part.y ?? 0,
+        width: part.width ?? part.image?.width ?? 0,
+        height: part.height ?? part.image?.height ?? 0,
+
+        rotation: part.rotation ?? 0,
+        physicsRotation: part.physicsRotation ?? 0,
+        scaleX: part.scaleX ?? 1,
+        scaleY: part.scaleY ?? 1,
+        opacity: part.opacity ?? 1,
+        visible: part.visible !== false,
+
+        colorAdjustment: {
+          brightness: part.brightness ?? 0,
+          contrast: part.contrast ?? 0,
+          saturation: part.saturation ?? 0,
+          hue: part.hue ?? 0
+        },
+
+        maskStrokes: cloneJSON(part.maskStrokes, []),
+        paintStrokes: cloneJSON(part.paintStrokes, []),
+
+        mesh: mesh ? cloneJSON(mesh) : null,
+        deformer: deformer ? cloneJSON(deformer) : null
+      };
+    })
   };
 }
 
-function partBounds(parts) {
-  const minX = Math.min(...parts.map(p => p.x ?? 0));
-  const minY = Math.min(...parts.map(p => p.y ?? 0));
+// =========================
+// PNG描画
+// =========================
 
-  const maxX = Math.max(
-    ...parts.map(p => (p.x ?? 0) + (p.width ?? 0))
-  );
+function drawPartCanvas(state, part, mode, bounds) {
+  const rendered = renderPartForExport(state, part);
 
-  const maxY = Math.max(
-    ...parts.map(p => (p.y ?? 0) + (p.height ?? 0))
-  );
-
-  return {
-    minX,
-    minY,
-    width: Math.max(1, Math.round(maxX - minX)),
-    height: Math.max(1, Math.round(maxY - minY))
-  };
-}
-
-// ---------- 画像とブラシ塗りを合成 ----------
-
-function drawExportTaperedStroke(context, stroke) {
-  const points = stroke.points || [];
-  if (!points.length) return;
-
-  const size = Math.max(1, stroke.size || 1);
-  const taper = Math.max(0, Math.min(1, stroke.taper ?? 0));
-
-  context.strokeStyle = stroke.color || "#ff6699";
-  context.fillStyle = stroke.color || "#ff6699";
-  context.lineCap = "round";
-  context.lineJoin = "round";
-
-  if (points.length === 1) {
-    context.beginPath();
-    context.arc(
-      points[0].x,
-      points[0].y,
-      size / 2,
-      0,
-      Math.PI * 2
-    );
-    context.fill();
-    return;
-  }
-
-  const lengths = [];
-  let totalLength = 0;
-
-  for (let i = 1; i < points.length; i++) {
-    const distance = Math.hypot(
-      points[i].x - points[i - 1].x,
-      points[i].y - points[i - 1].y
-    );
-
-    lengths.push(distance);
-    totalLength += distance;
-  }
-
-  if (totalLength < 0.001 || taper <= 0) {
-    context.lineWidth = size;
-    context.beginPath();
-    context.moveTo(points[0].x, points[0].y);
-
-    for (let i = 1; i < points.length - 1; i++) {
-      const current = points[i];
-      const next = points[i + 1];
-
-      context.quadraticCurveTo(
-        current.x,
-        current.y,
-        (current.x + next.x) / 2,
-        (current.y + next.y) / 2
-      );
-    }
-
-    const last = points[points.length - 1];
-    context.lineTo(last.x, last.y);
-    context.stroke();
-    return;
-  }
-
-  const taperLength = totalLength * taper * 0.35;
-  let traveled = 0;
-
-  for (let i = 0; i < lengths.length; i++) {
-    const start = points[i];
-    const end = points[i + 1];
-    const distance = lengths[i];
-
-    if (distance < 0.001) continue;
-
-    const middle = traveled + distance / 2;
-
-    const startFactor = taperLength > 0
-      ? Math.min(1, middle / taperLength)
-      : 1;
-
-    const endFactor = taperLength > 0
-      ? Math.min(1, (totalLength - middle) / taperLength)
-      : 1;
-
-    const factor = Math.max(
-      0.08,
-      Math.min(startFactor, endFactor)
-    );
-
-    context.lineWidth = size * factor;
-    context.beginPath();
-    context.moveTo(start.x, start.y);
-    context.lineTo(end.x, end.y);
-    context.stroke();
-
-    traveled += distance;
-  }
-}
-
-
-function drawExportFillPaint(context, stroke) {
-  const width = Math.max(1, stroke.width || 1);
-  const runs = stroke.runs || [];
-
-  context.fillStyle = stroke.color || "#ff6699";
-
-  for (let i = 0; i < runs.length; i += 2) {
-    let index = runs[i];
-    let remaining = runs[i + 1];
-
-    while (remaining > 0) {
-      const y = Math.floor(index / width);
-      const x = index % width;
-      const length = Math.min(remaining, width - x);
-
-      context.fillRect(x, y, length, 1);
-
-      index += length;
-      remaining -= length;
-    }
-  }
-}
-
-function drawPartCanvas(part, mode, bounds) {
-  const width = Math.max(1, Math.round(part.width ?? 0));
-  const height = Math.max(1, Math.round(part.height ?? 0));
-
-  const combined = document.createElement("canvas");
-  combined.width = width;
-  combined.height = height;
-
-  const combinedCtx = combined.getContext("2d");
-
-  if (!combinedCtx) {
-    throw new Error("画像を書き出せません");
-  }
-
-  combinedCtx.drawImage(part.image, 0, 0, width, height);
-
-  const paintLayer = document.createElement("canvas");
-  paintLayer.width = width;
-  paintLayer.height = height;
-
-  const paintCtx = paintLayer.getContext("2d");
-
-  if (!paintCtx) {
-    throw new Error("塗りレイヤーを作成できません");
-  }
-
-  for (const stroke of part.paintStrokes || []) {
-    paintCtx.save();
-
-    paintCtx.globalAlpha = Math.max(
-      0,
-      Math.min(1, stroke.opacity ?? 1)
-    );
-
-    paintCtx.globalCompositeOperation =
-      stroke.eraser ? "destination-out" : "source-over";
-
-    if (stroke.type === "fill") {
-      drawExportFillPaint(paintCtx, stroke);
-    } else {
-      drawExportTaperedStroke(paintCtx, stroke);
-    }
-
-    paintCtx.restore();
-  }
-
-  paintCtx.save();
-  paintCtx.globalCompositeOperation = "destination-in";
-  paintCtx.drawImage(part.image, 0, 0, width, height);
-  paintCtx.restore();
-
-  combinedCtx.drawImage(paintLayer, 0, 0);
+  const width = rendered.width;
+  const height = rendered.height;
 
   const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext("2d");
-
-  if (!ctx) {
-    throw new Error("PNGキャンバスを作成できません");
-  }
 
   if (mode === "full") {
     canvas.width = bounds.width;
     canvas.height = bounds.height;
-
-    ctx.globalAlpha = Math.min(1, part.opacity ?? 1);
-
-    ctx.translate(
-      (part.x ?? 0) - bounds.minX + width / 2,
-      (part.y ?? 0) - bounds.minY + height / 2
-    );
-
-    ctx.rotate((part.rotation || 0) * Math.PI / 180);
-
-    ctx.scale(
-      part.scaleX ?? 1,
-      part.scaleY ?? 1
-    );
-
-    ctx.drawImage(
-      combined,
-      -width / 2,
-      -height / 2,
-      width,
-      height
-    );
   } else {
     canvas.width = width;
     canvas.height = height;
-
-    ctx.globalAlpha = Math.min(1, part.opacity ?? 1);
-    ctx.translate(width / 2, height / 2);
-    ctx.rotate((part.rotation || 0) * Math.PI / 180);
-
-    ctx.scale(
-      (part.scaleX ?? 1) < 0 ? -1 : 1,
-      (part.scaleY ?? 1) < 0 ? -1 : 1
-    );
-
-    ctx.drawImage(
-      combined,
-      -width / 2,
-      -height / 2,
-      width,
-      height
-    );
   }
+
+  const context = canvas.getContext("2d");
+
+  if (!context) {
+    throw new Error("PNGキャンバスを作成できません");
+  }
+
+  const centerX = mode === "full"
+    ? (part.x ?? 0) - bounds.minX + width / 2
+    : width / 2;
+
+  const centerY = mode === "full"
+    ? (part.y ?? 0) - bounds.minY + height / 2
+    : height / 2;
+
+  context.save();
+
+  context.globalAlpha = Math.max(
+    0,
+    Math.min(1, part.opacity ?? 1)
+  );
+
+  context.translate(centerX, centerY);
+
+  context.rotate(
+    ((part.rotation ?? 0) + (part.physicsRotation ?? 0)) *
+    Math.PI / 180
+  );
+
+  context.scale(
+    part.scaleX ?? 1,
+    part.scaleY ?? 1
+  );
+
+  context.drawImage(
+    rendered,
+    -width / 2,
+    -height / 2,
+    width,
+    height
+  );
+
+  context.restore();
 
   return canvas;
 }
-
-
 
 function canvasToPngBytes(canvas) {
   return new Promise((resolve, reject) => {
@@ -510,9 +421,13 @@ function canvasToPngBytes(canvas) {
         return;
       }
 
-      resolve(
-        new Uint8Array(await blob.arrayBuffer())
-      );
+      try {
+        resolve(
+          new Uint8Array(await blob.arrayBuffer())
+        );
+      } catch (error) {
+        reject(error);
+      }
     }, "image/png");
   });
 }
@@ -541,7 +456,10 @@ function formatSize(bytes) {
   return `${(bytes / 1024 / 1024).toFixed(1)}MB`;
 }
 
-// ---------- 書き出しパネル ----------
+// =========================
+// 書き出しパネル
+// =========================
+
 function openPartExport(state) {
   document.querySelector(".part-export-modal")?.remove();
 
@@ -563,8 +481,8 @@ function openPartExport(state) {
       <h2>🗂️ パーツ別PNGを書き出し</h2>
 
       <p class="pe-note">
-        選んだパーツを透明PNGにして、ZIPにまとめて出します。
-        ブラシで塗った色も含まれます。
+        変形・マスク・色調補正・ブラシ塗りを反映して
+        透明PNGに書き出します。
       </p>
 
       <div class="pe-options">
@@ -639,7 +557,7 @@ function openPartExport(state) {
         <span class="pe-name"></span>
 
         <span class="pe-meta">
-          ${Math.round(part.width ?? 0)}×${Math.round(part.height ?? 0)}
+          ${Math.round(part.width ?? part.image.width ?? 0)}×${Math.round(part.height ?? part.image.height ?? 0)}
           ${hidden ? "・非表示" : ""}
         </span>
       `;
@@ -683,6 +601,7 @@ function openPartExport(state) {
         `PNG作成中… ${i + 1}/${parts.length}`;
 
       const canvas = drawPartCanvas(
+        state,
         parts[i],
         mode,
         bounds
@@ -737,6 +656,7 @@ function openPartExport(state) {
     try {
       await work();
     } catch (error) {
+      console.error("Part export error:", error);
       status.textContent = "";
       toast(error.message || "書き出しに失敗しました");
     } finally {
@@ -752,7 +672,7 @@ function openPartExport(state) {
       downloadBlob(blob, zipFileName());
 
       status.textContent =
-        `${parts.length}パーツをZIPで書き出しました（${formatSize(blob.size)}）`;
+        `${parts.length}パーツを書き出しました（${formatSize(blob.size)}）`;
 
       toast("ZIPを書き出しました。ファイルアプリで展開してね");
     })
@@ -820,7 +740,10 @@ function openPartExport(state) {
   );
 }
 
-// ---------- ボタン追加 ----------
+// =========================
+// ボタン追加
+// =========================
+
 export function initializePartExport(state) {
   let tries = 0;
 
