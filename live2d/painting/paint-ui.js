@@ -1,4 +1,3 @@
-
 import {
   setPaintSettings,
   clearPartPaint
@@ -103,11 +102,6 @@ export function initializePaintUI(state) {
       <input type="range" id="paintTaper"
         min="0" max="100" step="5" value="35"
         class="paint-range">
-      <div class="paint-help">
-        0%：一定の太さ<br>
-        35%：自然な入り抜き<br>
-        100%：細くなる範囲が広い
-      </div>
     </div>
 
     <div class="paint-control">
@@ -116,12 +110,23 @@ export function initializePaintUI(state) {
         <span id="paintToleranceValue">32</span>
       </div>
       <input type="range" id="paintTolerance"
-        min="0" max="255" step="1" value="32"
+        min="0" max="255" value="32"
+        class="paint-range">
+    </div>
+
+    <div class="paint-control">
+      <div class="paint-label">
+        🎨 塗り足し幅
+        <span id="paintExpandValue">1px</span>
+      </div>
+      <input type="range" id="paintExpand"
+        min="0" max="3" step="1" value="1"
         class="paint-range">
       <div class="paint-help">
-        低い：似た色だけ塗る<br>
-        32：標準<br>
-        高い：少し違う色もまとめて塗る
+        0px：塗り足しなし<br>
+        1px：標準<br>
+        2px：広め<br>
+        3px：最大
       </div>
     </div>
 
@@ -173,7 +178,8 @@ export function initializePaintUI(state) {
         touch-action: manipulation;
       }
 
-      #paintSettings .paint-action-button.active {
+      #paintSettings .paint-action-button.active,
+      #paintSettings .paint-size-button.active {
         background: #7655c9;
         border-color: #b49aff;
       }
@@ -230,11 +236,6 @@ export function initializePaintUI(state) {
         touch-action: manipulation;
       }
 
-      #paintSettings .paint-size-button.active {
-        background: #7655c9;
-        border-color: #b49aff;
-      }
-
       #paintSettings .paint-help {
         margin-top: 6px;
         color: #aaa5bd;
@@ -281,12 +282,14 @@ export function initializePaintUI(state) {
   const smoothingInput = $("#paintSmoothing");
   const taperInput = $("#paintTaper");
   const toleranceInput = $("#paintTolerance");
+  const expandInput = $("#paintExpand");
 
   const sizeValue = $("#paintSizeValue");
   const opacityValue = $("#paintOpacityValue");
   const smoothingValue = $("#paintSmoothingValue");
   const taperValue = $("#paintTaperValue");
   const toleranceValue = $("#paintToleranceValue");
+  const expandValue = $("#paintExpandValue");
 
   const brushButton = $("#paintBrushMode");
   const eraserButton = $("#paintEraserButton");
@@ -298,8 +301,13 @@ export function initializePaintUI(state) {
     Math.min(255, Number(state.fillTolerance ?? 32))
   );
 
+  state.fillExpand = Math.max(
+    0,
+    Math.min(3, Number(state.fillExpand ?? 1))
+  );
+
   toleranceInput.value = state.fillTolerance;
-  toleranceValue.textContent = state.fillTolerance;
+  expandInput.value = state.fillExpand;
 
   function activatePaintTool(eraser) {
     if (!state.paintManager) return;
@@ -314,12 +322,6 @@ export function initializePaintUI(state) {
     });
 
     setPaintSettings(state, { eraser });
-
-    state.brushCursor = state.brushCursor || {
-      x: 0,
-      y: 0,
-      visible: false
-    };
 
     refreshPaintUI();
     state.requestRender?.();
@@ -341,11 +343,15 @@ export function initializePaintUI(state) {
     smoothingInput.value = Math.round(smoothing * 100);
     taperInput.value = Math.round(taper * 100);
 
+    toleranceInput.value = state.fillTolerance;
+    expandInput.value = state.fillExpand;
+
     sizeValue.textContent = `${size} px`;
     opacityValue.textContent = `${Math.round(opacity * 100)}%`;
     smoothingValue.textContent = `${Math.round(smoothing * 100)}%`;
     taperValue.textContent = `${Math.round(taper * 100)}%`;
     toleranceValue.textContent = state.fillTolerance;
+    expandValue.textContent = `${state.fillExpand}px`;
 
     const eraser = !!manager.eraser;
 
@@ -368,7 +374,7 @@ export function initializePaintUI(state) {
 
     if (state.activeTool === "fill") {
       status.textContent =
-        `バケツモード：許容値 ${state.fillTolerance}。塗りたいパーツを選択してね。`;
+        `バケツモード：許容値 ${state.fillTolerance}・塗り足し ${state.fillExpand}px`;
       return;
     }
 
@@ -452,7 +458,11 @@ export function initializePaintUI(state) {
 
   toleranceInput.addEventListener("input", () => {
     state.fillTolerance = Number(toleranceInput.value);
-    toleranceValue.textContent = state.fillTolerance;
+    refreshPaintUI();
+  });
+
+  expandInput.addEventListener("input", () => {
+    state.fillExpand = Number(expandInput.value);
     refreshPaintUI();
   });
 
