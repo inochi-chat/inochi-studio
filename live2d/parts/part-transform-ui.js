@@ -44,6 +44,11 @@ export function initializePartTransformUI(state) {
       <input id="transformScaleY" type="number" min="0.01" max="20" step="0.01">
     </div>
 
+    <label class="aspect-lock">
+      <input id="lockAspectRatio" type="checkbox">
+      🔒 縦横比を固定
+    </label>
+
     <div class="transform-control">
       <label for="transformRotation">回転角度</label>
       <input id="transformRotation" type="number" step="1">
@@ -70,7 +75,7 @@ export function initializePartTransformUI(state) {
         font-size: 13px;
       }
 
-      #partTransformSettings input {
+      #partTransformSettings input[type="number"] {
         box-sizing: border-box;
         width: 100%;
         min-width: 0;
@@ -80,6 +85,21 @@ export function initializePartTransformUI(state) {
         background: #34364b;
         border: 1px solid #777;
         border-radius: 6px;
+      }
+
+      #partTransformSettings .aspect-lock {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 14px;
+        padding: 10px;
+        background: rgba(139,92,246,.12);
+        border-radius: 8px;
+      }
+
+      #partTransformSettings .aspect-lock input {
+        width: 18px;
+        height: 18px;
       }
 
       #resetPartTransform {
@@ -119,6 +139,7 @@ export function initializePartTransformUI(state) {
     rotation: panel.querySelector("#transformRotation")
   };
 
+  const aspectLock = panel.querySelector("#lockAspectRatio");
   const status = panel.querySelector("#transformStatus");
 
   function getSelectedPart() {
@@ -136,6 +157,9 @@ export function initializePartTransformUI(state) {
         field.disabled = true;
       });
 
+      aspectLock.checked = false;
+      aspectLock.disabled = true;
+
       return;
     }
 
@@ -148,6 +172,8 @@ export function initializePartTransformUI(state) {
     Object.values(fields).forEach(field => {
       field.disabled = Boolean(part.locked);
     });
+
+    aspectLock.disabled = Boolean(part.locked);
 
     status.textContent = part.locked
       ? "このパーツはロック中です。"
@@ -164,7 +190,7 @@ export function initializePartTransformUI(state) {
 
     if (
       (key === "scaleX" || key === "scaleY") &&
-      value <= 0
+      (value <= 0 || value > 20)
     ) {
       refreshPartTransformUI();
       return;
@@ -172,7 +198,25 @@ export function initializePartTransformUI(state) {
 
     recordHistory(state);
 
-    part[key] = value;
+    if (aspectLock.checked && key === "scaleX") {
+      const oldX = Number(part.scaleX ?? 1);
+      const oldY = Number(part.scaleY ?? 1);
+      const ratio = oldY / oldX;
+
+      part.scaleX = value;
+      part.scaleY = Math.min(20, Math.max(0.01, value * ratio));
+
+    } else if (aspectLock.checked && key === "scaleY") {
+      const oldX = Number(part.scaleX ?? 1);
+      const oldY = Number(part.scaleY ?? 1);
+      const ratio = oldX / oldY;
+
+      part.scaleY = value;
+      part.scaleX = Math.min(20, Math.max(0.01, value * ratio));
+
+    } else {
+      part[key] = value;
+    }
 
     state.project.modified = true;
     state.requestRender?.();
@@ -199,6 +243,8 @@ export function initializePartTransformUI(state) {
       part.scaleX = 1;
       part.scaleY = 1;
       part.rotation = 0;
+
+      aspectLock.checked = false;
 
       state.project.modified = true;
       state.requestRender?.();
