@@ -370,7 +370,24 @@ function createPartItem(state, part) {
 
   const name = document.createElement("span");
   name.className = "part-name";
-  name.textContent = part.name;
+
+  const stateIcon = [
+    part.visible === false ? "🙈" : "",
+    part.locked ? "🔒" : ""
+  ].filter(Boolean).join(" ");
+
+  name.textContent = stateIcon
+    ? `${stateIcon} ${part.name}`
+    : part.name;
+
+  Object.assign(name.style, {
+    flex: "1",
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    opacity: part.visible === false ? "0.5" : "1"
+  });
 
   // カテゴリ
   const categorySelect = document.createElement("select");
