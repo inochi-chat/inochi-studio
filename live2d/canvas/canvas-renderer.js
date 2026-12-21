@@ -1,13 +1,37 @@
 
-// メッシュ点（白い丸）は、既定ではメッシュ／変形ツールの時だけ表示する。
-// 👁ボタンで 常に表示／非表示 にも切り替えられる（state.meshPointsMode）。
+// ========================================
+// メッシュ点の表示設定
+// ========================================
+
 function shouldShowMeshPoints(state) {
   const mode = state.meshPointsMode || "auto";
+
   if (mode === "always") return true;
   if (mode === "never") return false;
-  return state.activeTool === "mesh" || state.activeTool === "deform";
+
+  return (
+    state.activeTool === "mesh" ||
+    state.activeTool === "deform"
+  );
 }
 
+// ========================================
+// 色調補正
+// ========================================
+
+function getColorAdjustmentFilter(part) {
+  const brightness = Number(part.brightness ?? 0);
+  const contrast = Number(part.contrast ?? 0);
+  const saturation = Number(part.saturation ?? 0);
+  const hue = Number(part.hue ?? 0);
+
+  return [
+    `brightness(${100 + brightness}%)`,
+    `contrast(${100 + contrast}%)`,
+    `saturate(${100 + saturation}%)`,
+    `hue-rotate(${hue}deg)`
+  ].join(" ");
+}
 
 function getAdjustedPartImage(state, part) {
   const image = part.image;
@@ -62,13 +86,7 @@ function getAdjustedPartImage(state, part) {
     return image;
   }
 
-  ctx.filter = [
-    `brightness(${100 + brightness}%)`,
-    `contrast(${100 + contrast}%)`,
-    `saturate(${100 + saturation}%)`,
-    `hue-rotate(${hue}deg)`
-  ].join(" ");
-
+  ctx.filter = getColorAdjustmentFilter(part);
   ctx.drawImage(image, 0, 0, width, height);
   ctx.filter = "none";
 
@@ -80,6 +98,9 @@ function getAdjustedPartImage(state, part) {
   return canvas;
 }
 
+// ========================================
+// メイン描画
+// ========================================
 
 export function renderCanvas(state) {
   const canvas = state.canvas;
@@ -148,6 +169,10 @@ function drawGrid(state, context, width, height) {
   context.restore();
 }
 
+// ========================================
+// パーツサイズ・座標
+// ========================================
+
 function getPartSize(part) {
   return {
     width:
@@ -212,6 +237,10 @@ function getWarpDeformer(state, partId) {
   ) || null;
 }
 
+// ========================================
+// パーツ描画
+// ========================================
+
 function drawParts(state, context) {
   const scale = state.zoom || 1;
 
@@ -223,7 +252,6 @@ function drawParts(state, context) {
 
     const strokes = part.maskStrokes || [];
 
-    // マスクがないパーツは従来どおり描画
     if (!strokes.length) {
       drawSinglePart(state, context, part, width, height, scale);
       continue;
@@ -248,14 +276,22 @@ function drawParts(state, context) {
       scale
     );
 
-    applyMaskStrokes(
-      state,
-      layer,
-      part,
-      strokes
-    );
+    applyMaskStrokes(state, layer, part, strokes);
 
     context.drawImage(layer, 0, 0);
+  }
+
+  // 削除されたパーツの色調補正キャッシュを整理
+  if (state.colorAdjustmentCache) {
+    const activeIds = new Set(
+      (state.parts || []).map(part => part.id)
+    );
+
+    for (const partId of state.colorAdjustmentCache.keys()) {
+      if (!activeIds.has(partId)) {
+        state.colorAdjustmentCache.delete(partId);
+      }
+    }
   }
 }
 
@@ -267,10 +303,18 @@ function drawSinglePart(state, context, part, width, height, scale) {
     Math.min(1, part.opacity ?? 1)
   );
 
+  const sourceImage = getAdjustedPartImage(state, part);
   const deformer = getWarpDeformer(state, part.id);
 
   if (deformer) {
-    drawWarpedImage(state, context, part, deformer);
+    drawWarpedImage(
+      state,
+      context,
+      part,
+      deformer,
+      sourceImage
+    );
+
     context.restore();
     return;
   }
@@ -288,7 +332,17 @@ function drawSinglePart(state, context, part, width, height, scale) {
   );
 
   if (!mesh || !mesh.vertices?.length || !mesh.triangles?.length) {
-    drawNormalPart(state, context, part, x, y, width, height);
+    drawNormalPart(
+      state,
+      context,
+      part,
+      x,
+      y,
+      width,
+      height,
+      sourceImage
+    );
+
     context.restore();
     return;
   }
@@ -299,13 +353,32 @@ function drawSinglePart(state, context, part, width, height, scale) {
   );
 
   if (isUndeformed) {
-    drawNormalPart(state, context, part, x, y, width, height);
+    drawNormalPart(
+      state,
+      context,
+      part,
+      x,
+      y,
+      width,
+      height,
+      sourceImage
+    );
   } else {
-    drawMeshImage(state, context, part, mesh);
+    drawMeshImage(
+      state,
+      context,
+      part,
+      mesh,
+      sourceImage
+    );
   }
 
   context.restore();
 }
+
+// ========================================
+// マスク
+// ========================================
 
 function getMaskCanvas(state, partId, width, height) {
   if (!state.maskCanvasCache) {
@@ -365,7 +438,9 @@ function applyMaskStrokes(state, targetCanvas, part, strokes) {
     maskContext.save();
 
     maskContext.globalCompositeOperation =
-      stroke.mode === "reveal" ? "source-over" : "destination-out";
+      stroke.mode === "reveal"
+        ? "source-over"
+        : "destination-out";
 
     maskContext.strokeStyle = "#ffffff";
     maskContext.fillStyle = "#ffffff";
@@ -420,6 +495,10 @@ function applyMaskStrokes(state, targetCanvas, part, strokes) {
   targetContext.restore();
 }
 
+// ========================================
+// 通常画像
+// ========================================
+
 function drawNormalPart(
   state,
   context,
@@ -427,7 +506,8 @@ function drawNormalPart(
   x,
   y,
   width,
-  height
+  height,
+  sourceImage = part.image
 ) {
   const scale = state.zoom || 1;
 
@@ -435,14 +515,16 @@ function drawNormalPart(
   const centerY = y + height * scale / 2;
 
   context.translate(centerX, centerY);
+
   context.rotate(
-  ((part.rotation || 0) + (part.physicsRotation || 0)) *
+    ((part.rotation || 0) + (part.physicsRotation || 0)) *
     Math.PI / 180
   );
+
   context.scale(part.scaleX ?? 1, part.scaleY ?? 1);
 
   context.drawImage(
-    part.image,
+    sourceImage,
     -width * scale / 2,
     -height * scale / 2,
     width * scale,
@@ -450,7 +532,17 @@ function drawNormalPart(
   );
 }
 
-function drawWarpedImage(state, context, part, deformer) {
+// ========================================
+// ワープ画像
+// ========================================
+
+function drawWarpedImage(
+  state,
+  context,
+  part,
+  deformer,
+  sourceImage = part.image
+) {
   const warp = deformer.warp;
   const columns = warp.columns;
   const rows = warp.rows;
@@ -461,15 +553,15 @@ function drawWarpedImage(state, context, part, deformer) {
     !Array.isArray(warp.vertices) ||
     warp.vertices.length !== (columns + 1) * (rows + 1)
   ) {
-    drawFallbackPart(state, context, part);
+    drawFallbackPart(state, context, part, sourceImage);
     return;
   }
 
   const sourceWidth =
-    part.image.naturalWidth || part.image.width;
+    sourceImage.naturalWidth || sourceImage.width;
 
   const sourceHeight =
-    part.image.naturalHeight || part.image.height;
+    sourceImage.naturalHeight || sourceImage.height;
 
   if (!sourceWidth || !sourceHeight) return;
 
@@ -522,14 +614,14 @@ function drawWarpedImage(state, context, part, deformer) {
 
       drawImageTriangle(
         context,
-        part.image,
+        sourceImage,
         [sourceTL, sourceTR, sourceBL],
         [destTL, destTR, destBL]
       );
 
       drawImageTriangle(
         context,
-        part.image,
+        sourceImage,
         [sourceTR, sourceBR, sourceBL],
         [destTR, destBR, destBL]
       );
@@ -537,7 +629,12 @@ function drawWarpedImage(state, context, part, deformer) {
   }
 }
 
-function drawFallbackPart(state, context, part) {
+function drawFallbackPart(
+  state,
+  context,
+  part,
+  sourceImage = part.image
+) {
   const { width, height } = getPartSize(part);
   const scale = state.zoom || 1;
 
@@ -551,14 +648,16 @@ function drawFallbackPart(state, context, part) {
 
   context.save();
   context.translate(centerX, centerY);
+
   context.rotate(
     ((part.rotation || 0) + (part.physicsRotation || 0)) *
     Math.PI / 180
   );
+
   context.scale(part.scaleX ?? 1, part.scaleY ?? 1);
 
   context.drawImage(
-    part.image,
+    sourceImage,
     -width * scale / 2,
     -height * scale / 2,
     width * scale,
@@ -568,7 +667,23 @@ function drawFallbackPart(state, context, part) {
   context.restore();
 }
 
-function drawMeshImage(state, context, part, mesh) {
+// ========================================
+// メッシュ画像
+// ========================================
+
+function drawMeshImage(
+  state,
+  context,
+  part,
+  mesh,
+  sourceImage = part.image
+) {
+  const sourceWidth =
+    sourceImage.naturalWidth || sourceImage.width;
+
+  const sourceHeight =
+    sourceImage.naturalHeight || sourceImage.height;
+
   for (const triangle of mesh.triangles) {
     const indices = triangle.vertices;
 
@@ -579,12 +694,6 @@ function drawMeshImage(state, context, part, mesh) {
     const c = mesh.vertices[indices[2]];
 
     if (!a || !b || !c) continue;
-
-    const sourceWidth =
-      part.image.naturalWidth || part.image.width;
-
-    const sourceHeight =
-      part.image.naturalHeight || part.image.height;
 
     const source = [
       { x: a.u * sourceWidth, y: a.v * sourceHeight },
@@ -598,9 +707,18 @@ function drawMeshImage(state, context, part, mesh) {
       partPointToScreen(state, part, c.x, c.y)
     ];
 
-    drawImageTriangle(context, part.image, source, destination);
+    drawImageTriangle(
+      context,
+      sourceImage,
+      source,
+      destination
+    );
   }
 }
+
+// ========================================
+// 三角形画像描画
+// ========================================
 
 function drawImageTriangle(context, image, source, destination) {
   const [s0, s1, s2] = source;
@@ -653,7 +771,10 @@ function drawImageTriangle(context, image, source, destination) {
   context.restore();
 }
 
-// 塗りキャンバスをパーツごとに再利用
+// ========================================
+// ペイントレイヤー
+// ========================================
+
 function getPaintLayer(state, part, width, height) {
   if (!state.paintLayerCache) {
     state.paintLayerCache = new Map();
@@ -680,18 +801,12 @@ function getPaintLayer(state, part, width, height) {
   return layer;
 }
 
-// ペイントレイヤー
-
-
 function drawTaperedPaintStroke(context, stroke) {
   const points = stroke.points || [];
   if (!points.length) return;
 
   const size = Math.max(1, stroke.size || 1);
-  const taper = Math.max(
-    0,
-    Math.min(1, stroke.taper ?? 0)
-  );
+  const taper = Math.max(0, Math.min(1, stroke.taper ?? 0));
 
   context.strokeStyle = stroke.color || "#ff6699";
   context.fillStyle = stroke.color || "#ff6699";
@@ -708,8 +823,7 @@ function drawTaperedPaintStroke(context, stroke) {
   }
 
   if (points.length === 1) {
-    const radius =
-      size * pressureFactor(points[0]) / 2;
+    const radius = size * pressureFactor(points[0]) / 2;
 
     context.beginPath();
     context.arc(
@@ -737,8 +851,7 @@ function drawTaperedPaintStroke(context, stroke) {
   }
 
   if (totalLength < 0.001) {
-    const radius =
-      size * pressureFactor(points[0]) / 2;
+    const radius = size * pressureFactor(points[0]) / 2;
 
     context.beginPath();
     context.arc(
@@ -782,8 +895,7 @@ function drawTaperedPaintStroke(context, stroke) {
       pressureFactor(end)
     ) / 2;
 
-    context.lineWidth =
-      size * taperFactor * pressure;
+    context.lineWidth = size * taperFactor * pressure;
 
     context.beginPath();
     context.moveTo(start.x, start.y);
@@ -793,8 +905,6 @@ function drawTaperedPaintStroke(context, stroke) {
     traveled += distance;
   }
 }
-
-
 
 function drawFillPaint(context, stroke) {
   const width = Math.max(1, stroke.width || 1);
@@ -818,6 +928,10 @@ function drawFillPaint(context, stroke) {
     }
   }
 }
+
+// ========================================
+// ペイント描画
+// ========================================
 
 function drawPaintStrokes(state, context) {
   for (const part of state.parts || []) {
@@ -857,6 +971,7 @@ function drawPaintStrokes(state, context) {
       paintContext.restore();
     }
 
+    // 元画像の透明部分には塗らない
     paintContext.save();
     paintContext.globalCompositeOperation = "destination-in";
     paintContext.drawImage(part.image, 0, 0, layer.width, layer.height);
@@ -871,7 +986,7 @@ function drawPaintStrokes(state, context) {
         part.maskStrokes
       );
     }
-    
+
     const scale = state.zoom || 1;
 
     const centerX =
@@ -890,11 +1005,16 @@ function drawPaintStrokes(state, context) {
     );
 
     context.translate(centerX, centerY);
+
     context.rotate(
       ((part.rotation || 0) + (part.physicsRotation || 0)) *
       Math.PI / 180
     );
+
     context.scale(part.scaleX ?? 1, part.scaleY ?? 1);
+
+    // ペイントにも同じ色調補正を適用
+    context.filter = getColorAdjustmentFilter(part);
 
     context.drawImage(
       layer,
@@ -904,17 +1024,26 @@ function drawPaintStrokes(state, context) {
       height * scale
     );
 
+    context.filter = "none";
     context.restore();
   }
 
   if (state.paintLayerCache) {
+    const activeIds = new Set(
+      (state.parts || []).map(part => part.id)
+    );
+
     for (const partId of state.paintLayerCache.keys()) {
-      if (!state.parts.some(part => part.id === partId)) {
+      if (!activeIds.has(partId)) {
         state.paintLayerCache.delete(partId);
       }
     }
   }
 }
+
+// ========================================
+// ペイント用ローカルマスク
+// ========================================
 
 function applyLocalMaskStrokesToPaintLayer(
   state,
@@ -1000,6 +1129,10 @@ function applyLocalMaskStrokesToPaintLayer(
   targetContext.restore();
 }
 
+// ========================================
+// メッシュ点の表示
+// ========================================
+
 function drawMeshes(state, context) {
   if (!state.meshes) return;
   if (!shouldShowMeshPoints(state)) return;
@@ -1014,7 +1147,6 @@ function drawMeshes(state, context) {
     );
 
     if (!part || !part.visible || !part.image) continue;
-    // 選択中パーツの点だけ表示する（全パーツ分出すと白い丸の束になる）
     if (state.selectedPartId && part.id !== state.selectedPartId) continue;
     if (!state.selectedPartId) continue;
     if (getWarpDeformer(state, part.id)) continue;
@@ -1069,6 +1201,10 @@ function drawMeshes(state, context) {
   context.restore();
 }
 
+// ========================================
+// 選択表示
+// ========================================
+
 function drawSelection(state, context) {
   const part = state.parts.find(
     item => item.id === state.selectedPartId
@@ -1099,22 +1235,30 @@ function drawSelection(state, context) {
   context.closePath();
   context.stroke();
 
-  // 選択中パーツ名ラベル（邪魔にならない小さめ表示）
   const label = part.name || "";
+
   if (label) {
     context.font = "12px sans-serif";
+
     const w = context.measureText(label).width + 12;
     const lx = Math.max(2, points[0].x);
     const ly = Math.max(2, points[0].y - 22);
+
     context.fillStyle = "rgba(88, 60, 180, 0.85)";
     context.beginPath();
     context.roundRect(lx, ly, w, 18, 9);
     context.fill();
+
     context.fillStyle = "#ffffff";
     context.fillText(label, lx + 6, ly + 13);
   }
+
   context.restore();
 }
+
+// ========================================
+// リサイズハンドル
+// ========================================
 
 function drawResizeHandles(state, context) {
   const part = state.parts.find(
@@ -1146,6 +1290,7 @@ function drawResizeHandles(state, context) {
       handleSize,
       handleSize
     );
+
     context.fill();
     context.stroke();
   }
@@ -1153,8 +1298,13 @@ function drawResizeHandles(state, context) {
   context.restore();
 }
 
+// ========================================
+// 変形コントローラー表示
+// ========================================
+
 function drawDeformers(state, context) {
   if (!shouldShowMeshPoints(state)) return;
+
   const deformers = state.deformers || [];
   const selectedId =
     state.deformerManager?.selectedDeformerId;
@@ -1255,7 +1405,10 @@ function drawDeformers(state, context) {
   }
 }
 
-// ブラシ位置・サイズのプレビュー
+// ========================================
+// ブラシカーソル
+// ========================================
+
 function drawBrushCursor(state, context) {
   const cursor = state.brushCursor;
 
@@ -1266,6 +1419,7 @@ function drawBrushCursor(state, context) {
   if (!manager) return;
 
   const zoom = state.zoom || 1;
+
   const radius = Math.max(
     2,
     (manager.size || 1) * zoom / 2
@@ -1275,7 +1429,6 @@ function drawBrushCursor(state, context) {
 
   context.save();
 
-  // 外側の輪郭
   context.beginPath();
   context.arc(
     cursor.x,
@@ -1299,15 +1452,8 @@ function drawBrushCursor(state, context) {
   context.setLineDash(eraser ? [4, 3] : []);
   context.stroke();
 
-  // 中心点
   context.beginPath();
-  context.arc(
-    cursor.x,
-    cursor.y,
-    2,
-    0,
-    Math.PI * 2
-  );
+  context.arc(cursor.x, cursor.y, 2, 0, Math.PI * 2);
 
   context.fillStyle = eraser
     ? "#ffb347"
