@@ -416,12 +416,30 @@ export function fillPartArea(state, partId, point, tolerance = 32) {
       const x = index % width;
       const y = Math.floor(index / width);
 
-      const neighbors = [];
+            const neighbors = [];
 
+      // 上下左右
       if (x > 0) neighbors.push(index - 1);
       if (x < width - 1) neighbors.push(index + 1);
       if (y > 0) neighbors.push(index - width);
       if (y < height - 1) neighbors.push(index + width);
+
+      // 斜め方向も調べる
+      if (x > 0 && y > 0) {
+        neighbors.push(index - width - 1);
+      }
+
+      if (x < width - 1 && y > 0) {
+        neighbors.push(index - width + 1);
+      }
+
+      if (x > 0 && y < height - 1) {
+        neighbors.push(index + width - 1);
+      }
+
+      if (x < width - 1 && y < height - 1) {
+        neighbors.push(index + width + 1);
+      }
 
       for (const next of neighbors) {
         if (visited[next]) continue;
