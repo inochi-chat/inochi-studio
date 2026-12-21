@@ -150,37 +150,82 @@ function drawSymmetricStroke(context, stroke, width, height) {
   }
 }
 
+
 function drawPaintLayer(part, width, height) {
   const layer = document.createElement("canvas");
   layer.width = width;
   layer.height = height;
 
   const context = layer.getContext("2d");
-  if (!context) throw new Error("塗りレイヤーを作成できません");
+  if (!context) {
+    throw new Error("塗りレイヤーを作成できません");
+  }
 
+  // まず補正なしで塗装を描画
   for (const stroke of part.paintStrokes || []) {
     context.save();
-    context.filter = getColorFilter(part);
-    context.globalAlpha = Math.max(0, Math.min(1, stroke.opacity ?? 1));
+
+    context.globalAlpha = Math.max(
+      0,
+      Math.min(1, stroke.opacity ?? 1)
+    );
+
     context.globalCompositeOperation =
       stroke.eraser ? "destination-out" : "source-over";
 
     if (stroke.type === "fill") {
       drawFill(context, stroke);
     } else {
-      drawSymmetricStroke(context, stroke, width, height);
+      drawSymmetricStroke(
+        context,
+        stroke,
+        width,
+        height
+      );
     }
 
     context.restore();
   }
 
+  // 元画像の透明部分には塗らない
   context.save();
   context.globalCompositeOperation = "destination-in";
   context.drawImage(part.image, 0, 0, width, height);
   context.restore();
 
-  return layer;
+  // マスクを塗装レイヤーにも適用
+  const maskedLayer = document.createElement("canvas");
+  maskedLayer.width = width;
+  maskedLayer.height = height;
+
+  const maskedContext = maskedLayer.getContext("2d");
+
+  if (!maskedContext) {
+    throw new Error("マスク付き塗りレイヤーを作成できません");
+  }
+
+  maskedContext.drawImage(layer, 0, 0);
+
+  applyMask(maskedLayer, part, width, height);
+
+  // 塗装レイヤー全体に色調補正
+  const adjustedLayer = document.createElement("canvas");
+  adjustedLayer.width = width;
+  adjustedLayer.height = height;
+
+  const adjustedContext = adjustedLayer.getContext("2d");
+
+  if (!adjustedContext) {
+    throw new Error("色調補正レイヤーを作成できません");
+  }
+
+  adjustedContext.filter = getColorFilter(part);
+  adjustedContext.drawImage(maskedLayer, 0, 0);
+  adjustedContext.filter = "none";
+
+  return adjustedLayer;
 }
+
 
 function applyMask(canvas, part, width, height) {
   const strokes = part.maskStrokes || [];
