@@ -4,7 +4,7 @@ import {
 } from "./export-renderer.js";
 
 // =========================
-// パーツ別PNG書き出し
+// 共通
 // =========================
 
 function toast(message) {
@@ -178,6 +178,11 @@ export async function createZipBytes(entries, options = {}) {
     header.setUint32(20, stored.length, true);
     header.setUint32(24, data.length, true);
     header.setUint16(28, nameBytes.length, true);
+    header.setUint16(30, 0, true);
+    header.setUint16(32, 0, true);
+    header.setUint16(34, 0, true);
+    header.setUint16(36, 0, true);
+    header.setUint32(38, 0, true);
     header.setUint32(42, offset, true);
 
     central.push(
@@ -196,10 +201,13 @@ export async function createZipBytes(entries, options = {}) {
   const end = new DataView(new ArrayBuffer(22));
 
   end.setUint32(0, 0x06054b50, true);
+  end.setUint16(4, 0, true);
+  end.setUint16(6, 0, true);
   end.setUint16(8, entries.length, true);
   end.setUint16(10, entries.length, true);
   end.setUint32(12, centralSize, true);
   end.setUint32(16, offset, true);
+  end.setUint16(20, 0, true);
 
   const all = [
     ...chunks,
@@ -224,10 +232,61 @@ export async function createZipBytes(entries, options = {}) {
 }
 
 // =========================
-// 書き出し範囲
+// 変形後の範囲計算
 // =========================
 
-function partBounds(parts) {
+function getTransformedPartBounds(part, rendered) {
+  const width = part.width ||
+    part.image?.naturalWidth ||
+    part.image?.width ||
+    1;
+
+  const height = part.height ||
+    part.image?.naturalHeight ||
+    part.image?.height ||
+    1;
+
+  const minX = rendered.exportOffsetX ?? 0;
+  const minY = rendered.exportOffsetY ?? 0;
+  const maxX = minX + rendered.width;
+  const maxY = minY + rendered.height;
+
+  const centerX = width / 2;
+  const centerY = height / 2;
+
+  const angle =
+    ((part.rotation ?? 0) + (part.physicsRotation ?? 0)) *
+    Math.PI / 180;
+
+  const scaleX = part.scaleX ?? 1;
+  const scaleY = part.scaleY ?? 1;
+
+  const corners = [
+    [minX, minY],
+    [maxX, minY],
+    [minX, maxY],
+    [maxX, maxY]
+  ];
+
+  const points = corners.map(([x, y]) => {
+    const dx = (x - centerX) * scaleX;
+    const dy = (y - centerY) * scaleY;
+
+    return {
+      x: centerX + dx * Math.cos(angle) - dy * Math.sin(angle),
+      y: centerY + dx * Math.sin(angle) + dy * Math.cos(angle)
+    };
+  });
+
+  return {
+    minX: Math.min(...points.map(point => point.x)),
+    minY: Math.min(...points.map(point => point.y)),
+    maxX: Math.max(...points.map(point => point.x)),
+    maxY: Math.max(...points.map(point => point.y))
+  };
+}
+
+function partBounds(state, parts) {
   if (!parts.length) {
     return {
       minX: 0,
@@ -237,26 +296,39 @@ function partBounds(parts) {
     };
   }
 
-  const minX = Math.min(...parts.map(part => part.x ?? 0));
-  const minY = Math.min(...parts.map(part => part.y ?? 0));
+  const rectangles = parts.map(part => {
+    const rendered = renderPartForExport(state, part);
+    const rect = getTransformedPartBounds(part, rendered);
 
-  const maxX = Math.max(
-    ...parts.map(part =>
-      (part.x ?? 0) + (part.width ?? part.image?.width ?? 0)
-    )
+    return {
+      minX: (part.x ?? 0) + rect.minX,
+      minY: (part.y ?? 0) + rect.minY,
+      maxX: (part.x ?? 0) + rect.maxX,
+      maxY: (part.y ?? 0) + rect.maxY
+    };
+  });
+
+  const minX = Math.floor(
+    Math.min(...rectangles.map(rect => rect.minX))
   );
 
-  const maxY = Math.max(
-    ...parts.map(part =>
-      (part.y ?? 0) + (part.height ?? part.image?.height ?? 0)
-    )
+  const minY = Math.floor(
+    Math.min(...rectangles.map(rect => rect.minY))
+  );
+
+  const maxX = Math.ceil(
+    Math.max(...rectangles.map(rect => rect.maxX))
+  );
+
+  const maxY = Math.ceil(
+    Math.max(...rectangles.map(rect => rect.maxY))
   );
 
   return {
     minX,
     minY,
-    width: Math.max(1, Math.ceil(maxX - minX)),
-    height: Math.max(1, Math.ceil(maxY - minY))
+    width: Math.max(1, maxX - minX),
+    height: Math.max(1, maxY - minY)
   };
 }
 
@@ -293,7 +365,7 @@ export function buildManifest(
 ) {
   return {
     format: "inochi-parts-png",
-    version: 2,
+    version: 3,
     project: state.project?.name || "inochi-model",
     exportedAt: new Date().toISOString(),
     mode,
@@ -354,8 +426,17 @@ export function buildManifest(
 function drawPartCanvas(state, part, mode, bounds) {
   const rendered = renderPartForExport(state, part);
 
-  const width = rendered.width;
-  const height = rendered.height;
+  const width = part.width ||
+    part.image?.naturalWidth ||
+    part.image?.width ||
+    1;
+
+  const height = part.height ||
+    part.image?.naturalHeight ||
+    part.image?.height ||
+    1;
+
+  const rect = getTransformedPartBounds(part, rendered);
 
   const canvas = document.createElement("canvas");
 
@@ -363,8 +444,15 @@ function drawPartCanvas(state, part, mode, bounds) {
     canvas.width = bounds.width;
     canvas.height = bounds.height;
   } else {
-    canvas.width = width;
-    canvas.height = height;
+    canvas.width = Math.max(
+      1,
+      Math.ceil(rect.maxX) - Math.floor(rect.minX)
+    );
+
+    canvas.height = Math.max(
+      1,
+      Math.ceil(rect.maxY) - Math.floor(rect.minY)
+    );
   }
 
   const context = canvas.getContext("2d");
@@ -374,12 +462,12 @@ function drawPartCanvas(state, part, mode, bounds) {
   }
 
   const centerX = mode === "full"
-    ? (part.x ?? 0) - bounds.minX + width / 2
-    : width / 2;
+    ? (part.x ?? 0) + width / 2 - bounds.minX
+    : width / 2 - rect.minX;
 
   const centerY = mode === "full"
-    ? (part.y ?? 0) - bounds.minY + height / 2
-    : height / 2;
+    ? (part.y ?? 0) + height / 2 - bounds.minY
+    : height / 2 - rect.minY;
 
   context.save();
 
@@ -402,10 +490,10 @@ function drawPartCanvas(state, part, mode, bounds) {
 
   context.drawImage(
     rendered,
-    -width / 2,
-    -height / 2,
-    width,
-    height
+    (rendered.exportOffsetX ?? 0) - width / 2,
+    (rendered.exportOffsetY ?? 0) - height / 2,
+    rendered.width,
+    rendered.height
   );
 
   context.restore();
@@ -481,8 +569,8 @@ function openPartExport(state) {
       <h2>🗂️ パーツ別PNGを書き出し</h2>
 
       <p class="pe-note">
-        変形・マスク・色調補正・ブラシ塗りを反映して
-        透明PNGに書き出します。
+        メッシュ・ワープ変形、マスク、色調補正、
+        ブラシ塗りを反映して透明PNGに書き出します。
       </p>
 
       <div class="pe-options">
@@ -493,7 +581,7 @@ function openPartExport(state) {
               キャンバス全体サイズ（重ねると位置が合う）
             </option>
             <option value="crop">
-              パーツの大きさで切り抜き
+              変形後の範囲で切り抜き
             </option>
           </select>
         </label>
@@ -591,9 +679,11 @@ function openPartExport(state) {
     const mode = q(".pe-mode").value;
     const numbered = q(".pe-numbered").checked;
 
-    const bounds = partBounds(allParts);
-    const fileNames = partFileNames(parts, numbered);
+    const bounds = mode === "full"
+      ? partBounds(state, parts)
+      : null;
 
+    const fileNames = partFileNames(parts, numbered);
     const entries = [];
 
     for (let i = 0; i < parts.length; i++) {
@@ -664,7 +754,6 @@ function openPartExport(state) {
     }
   };
 
-  // ZIP書き出し
   q(".pe-zip").addEventListener("click", event =>
     busy(event.currentTarget, async () => {
       const { parts, blob } = await makeZip();
@@ -678,7 +767,6 @@ function openPartExport(state) {
     })
   );
 
-  // 共有シート
   q(".pe-share").addEventListener("click", event =>
     busy(event.currentTarget, async () => {
       const { parts, blob } = await makeZip();
@@ -706,7 +794,6 @@ function openPartExport(state) {
     })
   );
 
-  // 1枚ずつ書き出し
   q(".pe-each").addEventListener("click", event =>
     busy(event.currentTarget, async () => {
       const { parts, entries } = await buildEntries();
