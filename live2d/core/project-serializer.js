@@ -90,6 +90,9 @@ export function createProjectData(state) {
     bindings: cloneData(state.bindings || []),
     animations: cloneData(state.animations || []),
 
+    // チャット用設定（全身表示など）を落とさない
+    chat: state.chat ? cloneData(state.chat) : undefined,
+
     view: {
       zoom: state.zoom,
       panX: state.panX,
@@ -224,6 +227,8 @@ export async function restoreProjectData(state, data) {
   state.parameters = cloneData(data.parameters || []);
   state.bindings = cloneData(data.bindings || []);
   state.animations = cloneData(data.animations || []);
+
+  state.chat = data.chat ? cloneData(data.chat) : null;
 
   state.project = cloneData(data.project) || {
     name: "Untitled Model",
