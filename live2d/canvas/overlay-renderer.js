@@ -1,0 +1,408 @@
+
+import {
+  getPartSize,
+  partPointToScreen,
+  getWarpDeformer,
+  shouldShowMeshPoints
+} from "./render-utils.js";
+
+// ========================================
+// メッシュ点の表示
+// ========================================
+
+export function drawMeshes(state, context) {
+  if (!state.meshes) return;
+  if (!shouldShowMeshPoints(state)) return;
+
+  context.save();
+
+  for (const mesh of state.meshes) {
+    if (mesh.visible === false) continue;
+
+    const part = state.parts.find(
+      item => item.id === mesh.partId
+    );
+
+    if (!part || !part.visible || !part.image) continue;
+    if (state.selectedPartId && part.id !== state.selectedPartId) continue;
+    if (!state.selectedPartId) continue;
+    if (getWarpDeformer(state, part.id)) continue;
+
+    const vertices = mesh.vertices || [];
+    const triangles = mesh.triangles || [];
+
+    context.strokeStyle = "rgba(68,229,255,0.35)";
+    context.lineWidth = 1;
+    context.beginPath();
+
+    for (const triangle of triangles) {
+      const indices = triangle.vertices;
+      if (!indices || indices.length !== 3) continue;
+
+      const a = vertices[indices[0]];
+      const b = vertices[indices[1]];
+      const c = vertices[indices[2]];
+
+      if (!a || !b || !c) continue;
+
+      const pa = partPointToScreen(state, part, a.x, a.y);
+      const pb = partPointToScreen(state, part, b.x, b.y);
+      const pc = partPointToScreen(state, part, c.x, c.y);
+
+      context.moveTo(pa.x, pa.y);
+      context.lineTo(pb.x, pb.y);
+      context.lineTo(pc.x, pc.y);
+      context.closePath();
+    }
+
+    context.stroke();
+
+    for (const vertex of vertices) {
+      const point = partPointToScreen(
+        state,
+        part,
+        vertex.x,
+        vertex.y
+      );
+
+      context.beginPath();
+      context.arc(point.x, point.y, 2.2, 0, Math.PI * 2);
+      context.fillStyle = "rgba(255,255,255,0.85)";
+      context.fill();
+      context.strokeStyle = "rgba(139,92,246,0.8)";
+      context.lineWidth = 1;
+      context.stroke();
+    }
+  }
+
+  context.restore();
+}
+
+// ========================================
+// 選択表示
+// ========================================
+
+export function drawSelection(state, context) {
+  const part = state.parts.find(
+    item => item.id === state.selectedPartId
+  );
+
+  if (!part || !part.image) return;
+
+  const { width, height } = getPartSize(part);
+
+  const points = [
+    partPointToScreen(state, part, 0, 0),
+    partPointToScreen(state, part, width, 0),
+    partPointToScreen(state, part, width, height),
+    partPointToScreen(state, part, 0, height)
+  ];
+
+  context.save();
+  context.strokeStyle = "#a78bfa";
+  context.lineWidth = 2;
+  context.setLineDash([6, 4]);
+  context.beginPath();
+  context.moveTo(points[0].x, points[0].y);
+
+  for (let i = 1; i < points.length; i++) {
+    context.lineTo(points[i].x, points[i].y);
+  }
+
+  context.closePath();
+  context.stroke();
+
+  const label = part.name || "";
+
+  if (label) {
+    context.font = "12px sans-serif";
+
+    const w = context.measureText(label).width + 12;
+    const lx = Math.max(2, points[0].x);
+    const ly = Math.max(2, points[0].y - 22);
+
+    context.fillStyle = "rgba(88, 60, 180, 0.85)";
+    context.beginPath();
+    context.roundRect(lx, ly, w, 18, 9);
+    context.fill();
+
+    context.fillStyle = "#ffffff";
+    context.fillText(label, lx + 6, ly + 13);
+  }
+
+  context.restore();
+}
+
+// ========================================
+// リサイズハンドル
+// ========================================
+
+export function drawResizeHandles(state, context) {
+  const part = state.parts.find(
+    item => item.id === state.selectedPartId
+  );
+
+  if (!part || !part.image) return;
+
+  const { width, height } = getPartSize(part);
+  const handleSize = 12;
+
+  const points = [
+    partPointToScreen(state, part, 0, 0),
+    partPointToScreen(state, part, width, 0),
+    partPointToScreen(state, part, 0, height),
+    partPointToScreen(state, part, width, height)
+  ];
+
+  context.save();
+  context.fillStyle = "#ffffff";
+  context.strokeStyle = "#8b5cf6";
+  context.lineWidth = 2;
+
+  for (const point of points) {
+    context.beginPath();
+    context.rect(
+      point.x - handleSize / 2,
+      point.y - handleSize / 2,
+      handleSize,
+      handleSize
+    );
+
+    context.fill();
+    context.stroke();
+  }
+
+  context.restore();
+}
+
+// ========================================
+// 変形コントローラー表示
+// ========================================
+
+export function drawDeformers(state, context) {
+  if (!shouldShowMeshPoints(state)) return;
+
+  const deformers = state.deformers || [];
+  const selectedId =
+    state.deformerManager?.selectedDeformerId;
+
+  for (const deformer of deformers) {
+    if (deformer.visible === false || !deformer.warp) continue;
+    if (deformer.id !== selectedId) continue;
+
+    const part = state.parts.find(
+      item => item.id === deformer.partId
+    );
+
+    if (!part || !part.visible) continue;
+
+    const warp = deformer.warp;
+    const columns = warp.columns;
+    const rows = warp.rows;
+
+    if (!columns || !rows) continue;
+
+    const offsetX =
+      (deformer.x || 0) - (part.x || 0);
+
+    const offsetY =
+      (deformer.y || 0) - (part.y || 0);
+
+    const toScreen = vertex =>
+      partPointToScreen(
+        state,
+        part,
+        offsetX + vertex.x,
+        offsetY + vertex.y
+      );
+
+    context.save();
+    context.strokeStyle = "#ffb347";
+    context.lineWidth = 2;
+
+    for (let row = 0; row <= rows; row++) {
+      context.beginPath();
+
+      for (let column = 0; column <= columns; column++) {
+        const index = row * (columns + 1) + column;
+        const vertex = warp.vertices[index];
+
+        if (!vertex) continue;
+
+        const point = toScreen(vertex);
+
+        if (column === 0) {
+          context.moveTo(point.x, point.y);
+        } else {
+          context.lineTo(point.x, point.y);
+        }
+      }
+
+      context.stroke();
+    }
+
+    for (let column = 0; column <= columns; column++) {
+      context.beginPath();
+
+      for (let row = 0; row <= rows; row++) {
+        const index = row * (columns + 1) + column;
+        const vertex = warp.vertices[index];
+
+        if (!vertex) continue;
+
+        const point = toScreen(vertex);
+
+        if (row === 0) {
+          context.moveTo(point.x, point.y);
+        } else {
+          context.lineTo(point.x, point.y);
+        }
+      }
+
+      context.stroke();
+    }
+
+    for (const vertex of warp.vertices) {
+      const point = toScreen(vertex);
+
+      context.beginPath();
+      context.arc(point.x, point.y, 4, 0, Math.PI * 2);
+
+      context.fillStyle = vertex.locked
+        ? "rgba(136,136,136,0.85)"
+        : "rgba(255,255,255,0.9)";
+
+      context.fill();
+      context.strokeStyle = "#ff8c42";
+      context.lineWidth = 2;
+      context.stroke();
+    }
+
+    context.restore();
+  }
+}
+
+// ========================================
+// 対称ガイド線
+// ========================================
+
+export function drawSymmetryGuides(state, context) {
+  if (state.showSymmetryGuides === false) return;
+
+  const part = state.parts?.find(
+    item => item.id === state.selectedPartId
+  );
+
+  if (!part || !part.visible || !part.image) return;
+
+  const horizontal = !!state.symmetryHorizontal;
+  const vertical = !!state.symmetryVertical;
+
+  if (!horizontal && !vertical) return;
+
+  const { width, height } = getPartSize(part);
+
+  if (!width || !height) return;
+
+  const centerX =
+    state.symmetryCenterX || width / 2;
+
+  const centerY =
+    state.symmetryCenterY || height / 2;
+
+  context.save();
+
+  context.strokeStyle = "rgba(80, 220, 255, 0.85)";
+  context.lineWidth = 1.5;
+  context.setLineDash([7, 5]);
+
+  if (horizontal) {
+    const top = partPointToScreen(
+      state, part, centerX, 0
+    );
+
+    const bottom = partPointToScreen(
+      state, part, centerX, height
+    );
+
+    context.beginPath();
+    context.moveTo(top.x, top.y);
+    context.lineTo(bottom.x, bottom.y);
+    context.stroke();
+  }
+
+  if (vertical) {
+    const left = partPointToScreen(
+      state, part, 0, centerY
+    );
+
+    const right = partPointToScreen(
+      state, part, width, centerY
+    );
+
+    context.beginPath();
+    context.moveTo(left.x, left.y);
+    context.lineTo(right.x, right.y);
+    context.stroke();
+  }
+
+  context.restore();
+}
+
+// ========================================
+// ブラシカーソル
+// ========================================
+
+export function drawBrushCursor(state, context) {
+  const cursor = state.brushCursor;
+
+  if (!cursor || !cursor.visible) return;
+  if (state.activeTool !== "brush") return;
+
+  const manager = state.paintManager;
+  if (!manager) return;
+
+  const zoom = state.zoom || 1;
+
+  const radius = Math.max(
+    2,
+    (manager.size || 1) * zoom / 2
+  );
+
+  const eraser = !!manager.eraser;
+
+  context.save();
+
+  context.beginPath();
+  context.arc(
+    cursor.x,
+    cursor.y,
+    radius,
+    0,
+    Math.PI * 2
+  );
+
+  context.fillStyle = eraser
+    ? "rgba(255, 180, 60, 0.12)"
+    : "rgba(255, 255, 255, 0.10)";
+
+  context.fill();
+
+  context.strokeStyle = eraser
+    ? "#ffb347"
+    : "#ffffff";
+
+  context.lineWidth = 1.5;
+  context.setLineDash(eraser ? [4, 3] : []);
+  context.stroke();
+
+  context.beginPath();
+  context.arc(cursor.x, cursor.y, 2, 0, Math.PI * 2);
+
+  context.fillStyle = eraser
+    ? "#ffb347"
+    : "#ff6699";
+
+  context.fill();
+  context.restore();
+}
