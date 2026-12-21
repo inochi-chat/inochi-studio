@@ -676,6 +676,12 @@ function openLightExport(state) {
     const button = event.currentTarget;
     button.disabled = true;
 
+    // 古い書き出しデータを無効化
+    prepared = null;
+    q(".le-download").disabled = true;
+    q(".le-share").disabled = true;
+    q(".le-status").textContent = "準備しています…";
+
     try {
       const opts = {
         quality: Number(q(".le-quality").value) / 100,
