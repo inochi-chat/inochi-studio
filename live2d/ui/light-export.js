@@ -265,13 +265,31 @@ export async function buildLightData(state, opts, onProgress) {
       data.meshes = (data.meshes || []).map(mesh =>
         mesh.partId === part.id
           ? remapMeshForCrop(mesh, oldW, oldH, frac) : mesh);
+      
+      // 通常の塗り線を補正
       for (const stroke of part.paintStrokes || []) {
         for (const point of stroke.points || []) {
-          if (typeof point.x === "number") point.x -= frac.x * oldW;
-          if (typeof point.y === "number") point.y -= frac.y * oldH;
+          if (typeof point.x === "number") {
+            point.x -= frac.x * oldW;
+          }
+          if (typeof point.y === "number") {
+            point.y -= frac.y * oldH;
+          }
         }
       }
-    }
+
+      // マスク線も補正
+      for (const stroke of part.maskStrokes || []) {
+        for (const point of stroke.points || []) {
+          if (typeof point.x === "number") {
+            point.x -= frac.x * oldW;
+          }
+          if (typeof point.y === "number") {
+            point.y -= frac.y * oldH;
+          }
+        }
+      }
+
     // UIを固めない
     await new Promise(r => setTimeout(r, 0));
   }
