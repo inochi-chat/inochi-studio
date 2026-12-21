@@ -30,10 +30,6 @@ import {
   initializeMaskUI
 } from "../painting/mask-ui.js";
 
-import {
-  initializePartExport
-} from "../ui/part-export.js";
-
 export function initializeEditor(state) {
   if (state.initialized) return state;
 
@@ -65,9 +61,6 @@ export function initializeEditor(state) {
 
   // 色調補正機能
   initializeColorAdjustmentUI(state);
-
-  // パーツ別PNG書き出し
-  initializePartExport(state);
 
   // エディター操作イベント
   initializeEditorEvents(state);
