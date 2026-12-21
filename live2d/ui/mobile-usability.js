@@ -439,6 +439,7 @@ export function initializeMobileUsability(state) {
 
       try {
         await restoreProjectData(state, saved.data);
+        initializeHistory(state);
 
         state.chatRigPreset = saved.data.chatRigPreset || null;
 
