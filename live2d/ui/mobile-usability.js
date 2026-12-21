@@ -4,6 +4,10 @@ import {
   restoreProjectData
 } from "../core/project-serializer.js";
 
+import {
+  initializeHistory
+} from "../core/history-manager.js";
+
 const DB_NAME = "inochi-studio-autosave";
 const STORE = "project";
 const KEY = "latest";
