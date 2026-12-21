@@ -680,14 +680,17 @@ function createPartItem(state, part) {
     deleteButton
   );
 
-  item.addEventListener("click", () => {
-    selectPart(state, part.id);
-    renderPartList(state);
+item.addEventListener("click", () => {
+  selectPart(state, part.id);
+  renderPartList(state);
 
-    if (typeof state.onPartSelected === "function") {
-      state.onPartSelected(part);
-    }
-  });
+  // マスク設定の表示を更新
+  state.refreshMaskUI?.();
+
+  if (typeof state.onPartSelected === "function") {
+    state.onPartSelected(part);
+  }
+});
 
   item.append(
     thumb,
