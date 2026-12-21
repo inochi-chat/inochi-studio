@@ -69,6 +69,14 @@ export function initializeEditorEvents(state) {
     renderCanvas(state);
   }
 
+  function updateBrushCursor(point) {
+    state.brushCursor = {
+      x: point.x,
+      y: point.y,
+      visible: state.activeTool === "brush"
+    };
+  }
+  
   function beginHistoryGesture() {
     if (interaction.historyGesture) return;
 
