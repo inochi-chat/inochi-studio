@@ -34,6 +34,7 @@ export function renderCanvas(state) {
   drawDeformers(state, context);
   drawSelection(state, context);
   drawResizeHandles(state, context);
+  drawBrushCursor(state, context);
 
   context.restore();
 }
@@ -898,4 +899,66 @@ function drawDeformers(state, context) {
 
     context.restore();
   }
+}
+
+// ブラシ位置・サイズのプレビュー
+function drawBrushCursor(state, context) {
+  const cursor = state.brushCursor;
+
+  if (!cursor || !cursor.visible) return;
+  if (state.activeTool !== "brush") return;
+
+  const manager = state.paintManager;
+  if (!manager) return;
+
+  const zoom = state.zoom || 1;
+  const radius = Math.max(
+    2,
+    (manager.size || 1) * zoom / 2
+  );
+
+  const eraser = !!manager.eraser;
+
+  context.save();
+
+  // 外側の輪郭
+  context.beginPath();
+  context.arc(
+    cursor.x,
+    cursor.y,
+    radius,
+    0,
+    Math.PI * 2
+  );
+
+  context.fillStyle = eraser
+    ? "rgba(255, 180, 60, 0.12)"
+    : "rgba(255, 255, 255, 0.10)";
+
+  context.fill();
+
+  context.strokeStyle = eraser
+    ? "#ffb347"
+    : "#ffffff";
+
+  context.lineWidth = 1.5;
+  context.setLineDash(eraser ? [4, 3] : []);
+  context.stroke();
+
+  // 中心点
+  context.beginPath();
+  context.arc(
+    cursor.x,
+    cursor.y,
+    2,
+    0,
+    Math.PI * 2
+  );
+
+  context.fillStyle = eraser
+    ? "#ffb347"
+    : "#ff6699";
+
+  context.fill();
+  context.restore();
 }
