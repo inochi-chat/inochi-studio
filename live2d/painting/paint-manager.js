@@ -14,6 +14,16 @@ function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 
+function getPressure(point) {
+  return clamp(
+    Number.isFinite(point?.pressure) && point.pressure > 0
+      ? point.pressure
+      : 1,
+    0.1,
+    1
+  );
+}
+
 export function initializePaintManager(state) {
   state.paintManager = {
     ...DEFAULT_SETTINGS,
@@ -40,7 +50,6 @@ export function initializePaintManager(state) {
   });
 
   state.refreshPaintUI?.();
-
   console.log("Paint Manager: Ready");
 }
 
@@ -104,7 +113,8 @@ export function beginPaintStroke(state, partId, point) {
 
   const firstPoint = {
     x: point.x,
-    y: point.y
+    y: point.y,
+    pressure: getPressure(point)
   };
 
   const stroke = {
@@ -160,36 +170,39 @@ export function appendPaintPoint(state, point) {
 
   if (rawDistance < 0.15) return false;
 
-  current.rawPoints.push({
+  const rawPoint = {
     x: point.x,
-    y: point.y
-  });
+    y: point.y,
+    pressure: getPressure(point)
+  };
+
+  current.rawPoints.push(rawPoint);
 
   if (current.rawPoints.length > 3) {
     current.rawPoints.shift();
   }
 
-  current.lastRawPoint = {
-    x: point.x,
-    y: point.y
-  };
+  current.lastRawPoint = rawPoint;
 
   const recent = current.rawPoints;
 
   let totalWeight = 0;
   let averageX = 0;
   let averageY = 0;
+  let averagePressure = 0;
 
   recent.forEach((item, index) => {
     const weight = index + 1;
 
     averageX += item.x * weight;
     averageY += item.y * weight;
+    averagePressure += item.pressure * weight;
     totalWeight += weight;
   });
 
   averageX /= totalWeight;
   averageY /= totalWeight;
+  averagePressure /= totalWeight;
 
   const smoothing = clamp(
     current.stroke.smoothing ?? 0.35,
@@ -220,12 +233,14 @@ export function appendPaintPoint(state, point) {
       (averageX - previous.x) * follow,
 
     y: previous.y +
-      (averageY - previous.y) * follow
+      (averageY - previous.y) * follow,
+
+    pressure: previous.pressure +
+      (averagePressure - previous.pressure) * follow
   };
 
   const dx = target.x - previous.x;
   const dy = target.y - previous.y;
-
   const distance = Math.hypot(dx, dy);
 
   if (distance < 0.25) return false;
@@ -246,7 +261,13 @@ export function appendPaintPoint(state, point) {
 
     points.push({
       x: previous.x + dx * ratio,
-      y: previous.y + dy * ratio
+      y: previous.y + dy * ratio,
+      pressure: clamp(
+        previous.pressure +
+        (target.pressure - previous.pressure) * ratio,
+        0.1,
+        1
+      )
     });
   }
 
@@ -288,7 +309,6 @@ export function cancelPaintStroke(state) {
   }
 
   manager.currentStroke = null;
-
   state.requestRender?.();
 
   return true;
@@ -411,12 +431,7 @@ export function fillPartArea(
 
     if (targetA < 16) return false;
 
-    const limit = clamp(
-      Number(tolerance),
-      0,
-      255
-    );
-
+    const limit = clamp(Number(tolerance), 0, 255);
     const limitSquared = limit * limit * 3;
 
     const visited = new Uint8Array(total);
@@ -498,7 +513,6 @@ export function fillPartArea(
         if (y < height - 1) neighbors.push(i + width);
 
         for (const neighbor of neighbors) {
-          // 透明部分には拡張しない
           if (pixels[neighbor * 4 + 3] >= 16) {
             next[neighbor] = 1;
           }
@@ -515,8 +529,7 @@ export function fillPartArea(
     let runStart = -1;
 
     for (let i = 0; i <= total; i++) {
-      const filled =
-        i < total && visited[i] === 1;
+      const filled = i < total && visited[i] === 1;
 
       if (filled && runStart === -1) {
         runStart = i;
