@@ -1,0 +1,497 @@
+
+function getPartSize(part) {
+  return {
+    width: Math.max(
+      1,
+      Math.round(
+        part.width ||
+        part.image?.naturalWidth ||
+        part.image?.width ||
+        1
+      )
+    ),
+    height: Math.max(
+      1,
+      Math.round(
+        part.height ||
+        part.image?.naturalHeight ||
+        part.image?.height ||
+        1
+      )
+    )
+  };
+}
+
+function getColorFilter(part) {
+  return [
+    `brightness(${100 + Number(part.brightness ?? 0)}%)`,
+    `contrast(${100 + Number(part.contrast ?? 0)}%)`,
+    `saturate(${100 + Number(part.saturation ?? 0)}%)`,
+    `hue-rotate(${Number(part.hue ?? 0)}deg)`
+  ].join(" ");
+}
+
+function drawStroke(context, stroke) {
+  const points = stroke.points || [];
+  if (!points.length) return;
+
+  const size = Math.max(1, stroke.size || 1);
+  const taper = Math.max(0, Math.min(1, stroke.taper ?? 0));
+
+  context.strokeStyle = stroke.color || "#ff6699";
+  context.fillStyle = stroke.color || "#ff6699";
+  context.lineCap = "round";
+  context.lineJoin = "round";
+
+  if (points.length === 1) {
+    context.beginPath();
+    context.arc(points[0].x, points[0].y, size / 2, 0, Math.PI * 2);
+    context.fill();
+    return;
+  }
+
+  let totalLength = 0;
+  const lengths = [];
+
+  for (let i = 1; i < points.length; i++) {
+    const length = Math.hypot(
+      points[i].x - points[i - 1].x,
+      points[i].y - points[i - 1].y
+    );
+
+    lengths.push(length);
+    totalLength += length;
+  }
+
+  if (taper <= 0 || totalLength < 0.001) {
+    context.lineWidth = size;
+    context.beginPath();
+    context.moveTo(points[0].x, points[0].y);
+
+    for (let i = 1; i < points.length - 1; i++) {
+      const current = points[i];
+      const next = points[i + 1];
+
+      context.quadraticCurveTo(
+        current.x,
+        current.y,
+        (current.x + next.x) / 2,
+        (current.y + next.y) / 2
+      );
+    }
+
+    const last = points[points.length - 1];
+    context.lineTo(last.x, last.y);
+    context.stroke();
+    return;
+  }
+
+  const taperLength = totalLength * taper * 0.35;
+  let traveled = 0;
+
+  for (let i = 0; i < lengths.length; i++) {
+    const start = points[i];
+    const end = points[i + 1];
+    const middle = traveled + lengths[i] / 2;
+
+    const factor = Math.max(
+      0.08,
+      Math.min(
+        1,
+        middle / taperLength,
+        (totalLength - middle) / taperLength
+      )
+    );
+
+    context.lineWidth = size * factor;
+    context.beginPath();
+    context.moveTo(start.x, start.y);
+    context.lineTo(end.x, end.y);
+    context.stroke();
+
+    traveled += lengths[i];
+  }
+}
+
+function drawFill(context, stroke) {
+  const width = Math.max(1, stroke.width || 1);
+  const runs = stroke.runs || [];
+
+  context.fillStyle = stroke.color || "#ff6699";
+
+  for (let i = 0; i < runs.length; i += 2) {
+    let index = runs[i];
+    let remaining = runs[i + 1];
+
+    while (remaining > 0) {
+      const y = Math.floor(index / width);
+      const x = index % width;
+      const length = Math.min(remaining, width - x);
+
+      context.fillRect(x, y, length, 1);
+
+      index += length;
+      remaining -= length;
+    }
+  }
+}
+
+function drawSymmetricStroke(context, stroke, width, height) {
+  const symmetry = stroke.symmetry;
+
+  if (!symmetry) {
+    drawStroke(context, stroke);
+    return;
+  }
+
+  const centerX = symmetry.centerX ?? width / 2;
+  const centerY = symmetry.centerY ?? height / 2;
+
+  const variants = [{ x: 1, y: 1 }];
+
+  if (symmetry.horizontal) variants.push({ x: -1, y: 1 });
+  if (symmetry.vertical) variants.push({ x: 1, y: -1 });
+
+  if (symmetry.horizontal && symmetry.vertical) {
+    variants.push({ x: -1, y: -1 });
+  }
+
+  for (const variant of variants) {
+    context.save();
+
+    context.translate(
+      variant.x < 0 ? centerX * 2 : 0,
+      variant.y < 0 ? centerY * 2 : 0
+    );
+
+    context.scale(variant.x, variant.y);
+    drawStroke(context, stroke);
+
+    context.restore();
+  }
+}
+
+function drawPaintLayer(part, width, height) {
+  const layer = document.createElement("canvas");
+  layer.width = width;
+  layer.height = height;
+
+  const context = layer.getContext("2d");
+  if (!context) throw new Error("塗りレイヤーを作成できません");
+
+  context.filter = getColorFilter(part);
+
+  for (const stroke of part.paintStrokes || []) {
+    context.save();
+
+    context.globalAlpha = Math.max(
+      0,
+      Math.min(1, stroke.opacity ?? 1)
+    );
+
+    context.globalCompositeOperation =
+      stroke.eraser ? "destination-out" : "source-over";
+
+    if (stroke.type === "fill") {
+      drawFill(context, stroke);
+    } else {
+      drawSymmetricStroke(context, stroke, width, height);
+    }
+
+    context.restore();
+  }
+
+  context.filter = "none";
+
+  // 元画像の透明部分には塗らない
+  context.save();
+  context.globalCompositeOperation = "destination-in";
+  context.drawImage(part.image, 0, 0, width, height);
+  context.restore();
+
+  return layer;
+}
+
+function applyMask(canvas, part, width, height) {
+  const strokes = part.maskStrokes || [];
+  if (!strokes.length) return;
+
+  const mask = document.createElement("canvas");
+  mask.width = width;
+  mask.height = height;
+
+  const context = mask.getContext("2d");
+  if (!context) return;
+
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, width, height);
+
+  for (const stroke of strokes) {
+    const points = stroke.points || [];
+    if (!points.length) continue;
+
+    context.save();
+
+    context.globalCompositeOperation =
+      stroke.mode === "reveal"
+        ? "source-over"
+        : "destination-out";
+
+    context.strokeStyle = "#ffffff";
+    context.fillStyle = "#ffffff";
+    context.lineWidth = Math.max(1, stroke.size || 1);
+    context.lineCap = "round";
+    context.lineJoin = "round";
+
+    if (points.length === 1) {
+      context.beginPath();
+      context.arc(
+        points[0].x,
+        points[0].y,
+        context.lineWidth / 2,
+        0,
+        Math.PI * 2
+      );
+      context.fill();
+    } else {
+      context.beginPath();
+      context.moveTo(points[0].x, points[0].y);
+
+      for (let i = 1; i < points.length; i++) {
+        context.lineTo(points[i].x, points[i].y);
+      }
+
+      context.stroke();
+    }
+
+    context.restore();
+  }
+
+  const target = canvas.getContext("2d");
+  target.save();
+  target.globalCompositeOperation = "destination-in";
+  target.drawImage(mask, 0, 0);
+  target.restore();
+}
+
+function drawTriangle(context, image, source, destination) {
+  const [s0, s1, s2] = source;
+  const [d0, d1, d2] = destination;
+
+  const denominator =
+    s0.x * (s1.y - s2.y) +
+    s1.x * (s2.y - s0.y) +
+    s2.x * (s0.y - s1.y);
+
+  if (Math.abs(denominator) < 0.000001) return;
+
+  const A = (
+    d0.x * (s1.y - s2.y) +
+    d1.x * (s2.y - s0.y) +
+    d2.x * (s0.y - s1.y)
+  ) / denominator;
+
+  const C = (
+    d0.y * (s1.y - s2.y) +
+    d1.y * (s2.y - s0.y) +
+    d2.y * (s0.y - s1.y)
+  ) / denominator;
+
+  const B = (
+    d0.x * (s2.x - s1.x) +
+    d1.x * (s0.x - s2.x) +
+    d2.x * (s1.x - s0.x)
+  ) / denominator;
+
+  const D = (
+    d0.y * (s2.x - s1.x) +
+    d1.y * (s0.x - s2.x) +
+    d2.y * (s1.x - s0.x)
+  ) / denominator;
+
+  const E = d0.x - A * s0.x - B * s0.y;
+  const F = d0.y - C * s0.x - D * s0.y;
+
+  context.save();
+  context.beginPath();
+  context.moveTo(d0.x, d0.y);
+  context.lineTo(d1.x, d1.y);
+  context.lineTo(d2.x, d2.y);
+  context.closePath();
+  context.clip();
+
+  context.transform(A, C, B, D, E, F);
+  context.drawImage(image, 0, 0);
+  context.restore();
+}
+
+function drawMesh(context, image, mesh, width, height) {
+  for (const triangle of mesh.triangles || []) {
+    const indices = triangle.vertices;
+    if (!indices || indices.length !== 3) continue;
+
+    const a = mesh.vertices[indices[0]];
+    const b = mesh.vertices[indices[1]];
+    const c = mesh.vertices[indices[2]];
+
+    if (!a || !b || !c) continue;
+
+    const sourceWidth = image.width;
+    const sourceHeight = image.height;
+
+    drawTriangle(
+      context,
+      image,
+      [
+        { x: a.u * sourceWidth, y: a.v * sourceHeight },
+        { x: b.u * sourceWidth, y: b.v * sourceHeight },
+        { x: c.u * sourceWidth, y: c.v * sourceHeight }
+      ],
+      [
+        { x: a.x, y: a.y },
+        { x: b.x, y: b.y },
+        { x: c.x, y: c.y }
+      ]
+    );
+  }
+}
+
+function drawWarp(context, image, deformer, part) {
+  const warp = deformer.warp;
+  const columns = warp.columns;
+  const rows = warp.rows;
+
+  if (
+    !columns ||
+    !rows ||
+    !Array.isArray(warp.vertices) ||
+    warp.vertices.length !== (columns + 1) * (rows + 1)
+  ) {
+    return false;
+  }
+
+  const sourceWidth = image.width;
+  const sourceHeight = image.height;
+
+  const offsetX = (deformer.x || 0) - (part.x || 0);
+  const offsetY = (deformer.y || 0) - (part.y || 0);
+
+  const getVertex = (column, row) =>
+    warp.vertices[row * (columns + 1) + column];
+
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const tl = getVertex(column, row);
+      const tr = getVertex(column + 1, row);
+      const bl = getVertex(column, row + 1);
+      const br = getVertex(column + 1, row + 1);
+
+      if (!tl || !tr || !bl || !br) continue;
+
+      const sx1 = column / columns * sourceWidth;
+      const sx2 = (column + 1) / columns * sourceWidth;
+      const sy1 = row / rows * sourceHeight;
+      const sy2 = (row + 1) / rows * sourceHeight;
+
+      const destination = [
+        { x: offsetX + tl.x, y: offsetY + tl.y },
+        { x: offsetX + tr.x, y: offsetY + tr.y },
+        { x: offsetX + bl.x, y: offsetY + bl.y },
+        { x: offsetX + br.x, y: offsetY + br.y }
+      ];
+
+      drawTriangle(
+        context,
+        image,
+        [
+          { x: sx1, y: sy1 },
+          { x: sx2, y: sy1 },
+          { x: sx1, y: sy2 }
+        ],
+        [destination[0], destination[1], destination[2]]
+      );
+
+      drawTriangle(
+        context,
+        image,
+        [
+          { x: sx2, y: sy1 },
+          { x: sx2, y: sy2 },
+          { x: sx1, y: sy2 }
+        ],
+        [destination[1], destination[3], destination[2]]
+      );
+    }
+  }
+
+  return true;
+}
+
+export function renderPartForExport(state, part) {
+  if (!part?.image) {
+    throw new Error("画像がないパーツです");
+  }
+
+  const { width, height } = getPartSize(part);
+
+  const source = document.createElement("canvas");
+  source.width = width;
+  source.height = height;
+
+  const sourceContext = source.getContext("2d");
+  if (!sourceContext) throw new Error("画像を作成できません");
+
+  sourceContext.filter = getColorFilter(part);
+  sourceContext.drawImage(part.image, 0, 0, width, height);
+  sourceContext.filter = "none";
+
+  const paint = drawPaintLayer(part, width, height);
+  sourceContext.drawImage(paint, 0, 0);
+
+  applyMask(source, part, width, height);
+
+  const output = document.createElement("canvas");
+  output.width = width;
+  output.height = height;
+
+  const context = output.getContext("2d");
+  if (!context) throw new Error("変形画像を作成できません");
+
+  const deformer = (state.deformers || []).find(item =>
+    item.partId === part.id &&
+    item.visible !== false &&
+    item.warp &&
+    Array.isArray(item.warp.vertices)
+  );
+
+  if (deformer) {
+    const rendered = drawWarp(context, source, deformer, part);
+
+    if (!rendered) {
+      context.drawImage(source, 0, 0, width, height);
+    }
+
+    return output;
+  }
+
+  const mesh = (state.meshes || []).find(item =>
+    item.partId === part.id &&
+    item.vertices?.length &&
+    item.triangles?.length
+  );
+
+  if (mesh) {
+    const undeformed = mesh.vertices.every(vertex =>
+      Math.abs(vertex.x - vertex.originalX) < 0.001 &&
+      Math.abs(vertex.y - vertex.originalY) < 0.001
+    );
+
+    if (!undeformed) {
+      drawMesh(context, source, mesh, width, height);
+      return output;
+    }
+  }
+
+  context.drawImage(source, 0, 0, width, height);
+  return output;
+}
