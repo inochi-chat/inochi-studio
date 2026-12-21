@@ -274,6 +274,26 @@ function remapStrokePoints(strokes, oldW, oldH, frac) {
 export async function buildLightData(state, opts, onProgress) {
   const data = createProjectData(state);
 
+  // 軽量版のプロジェクト情報を整える
+data.project = {
+  ...(data.project || {}),
+  name: data.project?.name || "Untitled Model",
+  version: data.project?.version ?? 1,
+  modified: false
+};
+
+// 軽量書き出し情報
+data.exportInfo = {
+  type: "light",
+  format: "inochi-live2d",
+  exportedAt: new Date().toISOString(),
+  optimization: {
+    imageFormat: "webp",
+    transparentCrop: true,
+    unusedAssetsRemoved: true
+  }
+};
+
   if (state.chat) {
     data.chat = JSON.parse(JSON.stringify(state.chat));
   }
