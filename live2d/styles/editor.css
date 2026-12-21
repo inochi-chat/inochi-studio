@@ -1,7 +1,7 @@
 
 /* =====================================
-   INOCHI STUDIO - LIVE2D EDITOR
-   Responsive UI
+   INOCHI STUDIO - EDITOR DESIGN
+   基本デザイン専用
 ===================================== */
 
 * {
@@ -23,6 +23,7 @@
 .live2d-editor button {
   font-family: inherit;
   touch-action: manipulation;
+  cursor: pointer;
 }
 
 /* =====================================
@@ -30,22 +31,8 @@
 ===================================== */
 
 .editor-header {
-  height: 58px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 16px;
   background: #191a25;
   border-bottom: 1px solid #30313e;
-}
-
-.header-left,
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
 }
 
 .editor-logo {
@@ -88,7 +75,6 @@
   border-radius: 7px;
   background: #252633;
   color: #eeeef7;
-  cursor: pointer;
 }
 
 .editor-header button:hover,
@@ -103,14 +89,6 @@
 ===================================== */
 
 .editor-menu {
-  height: 40px;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 12px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  white-space: nowrap;
   background: #1d1e29;
   border-bottom: 1px solid #30313e;
   scrollbar-width: none;
@@ -121,8 +99,6 @@
 }
 
 .editor-menu button {
-  flex: 0 0 auto;
-  padding: 6px 12px;
   border: none;
   background: transparent;
   font-size: 12px;
@@ -131,20 +107,6 @@
 .menu-dropdown {
   z-index: 100;
   position: relative;
-}
-
-/* =====================================
-   MAIN LAYOUT
-===================================== */
-
-.editor-layout {
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr) 260px;
-  height: calc(100vh - 58px - 40px - 190px);
-  height: calc(100dvh - 58px - 40px - 190px);
-  min-height: 300px;
-  min-width: 0;
-  overflow: hidden;
 }
 
 /* =====================================
@@ -199,7 +161,6 @@
   border-radius: 7px;
   background: #342b4e;
   color: white;
-  cursor: pointer;
 }
 
 /* =====================================
@@ -227,7 +188,6 @@
   background: #242532;
   color: #e5e3ef;
   font-size: 19px;
-  cursor: pointer;
 }
 
 .tool-button span {
@@ -256,7 +216,7 @@
 .parts-list {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 10px;
   min-height: 80px;
   min-width: 0;
 }
@@ -279,7 +239,6 @@
   border-radius: 8px;
   background: #393052;
   color: #eeeaff;
-  cursor: pointer;
 }
 
 .wide-button:hover {
@@ -287,12 +246,10 @@
 }
 
 /* =====================================
-   CANVAS AREA
+   CANVAS DESIGN
 ===================================== */
 
 .canvas-area {
-  display: flex;
-  flex-direction: column;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -302,10 +259,6 @@
 .canvas-toolbar {
   min-height: 46px;
   flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
   padding: 0 12px;
   background: #191a25;
   border-bottom: 1px solid #30313e;
@@ -313,16 +266,7 @@
   font-size: 11px;
 }
 
-.canvas-controls {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  min-width: 0;
-}
-
 .canvas-controls button {
-  flex-shrink: 0;
   min-width: 34px;
   padding: 6px 9px;
   font-size: 11px;
@@ -336,12 +280,8 @@
 
 .canvas-wrapper {
   position: relative;
-  flex: 1 1 0;
   min-width: 0;
   min-height: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   overflow: hidden;
   background-color: #151620;
   background-image:
@@ -391,17 +331,12 @@
   border-radius: 8px;
   background: #514078;
   color: white;
-  cursor: pointer;
   pointer-events: auto;
 }
 
 .canvas-status {
   min-height: 27px;
   flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
   padding: 0 12px;
   background: #191a25;
   border-top: 1px solid #30313e;
@@ -414,9 +349,6 @@
 ===================================== */
 
 .panel-resize-handle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   background: #252633;
   border-top: 1px solid #393a49;
   border-bottom: 1px solid #393a49;
@@ -436,7 +368,6 @@
 ===================================== */
 
 .timeline-panel {
-  height: 190px;
   box-sizing: border-box;
   overflow: hidden;
   background: #191a25;
@@ -446,25 +377,21 @@
 
 .timeline-header {
   min-height: 43px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
   padding: 0 14px;
   border-bottom: 1px solid #30313e;
   font-size: 12px;
   font-weight: bold;
 }
 
+.timeline-header button {
+  padding: 6px 10px;
+  font-size: 11px;
+}
+
 .timeline-controls {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.timeline-header button {
-  padding: 6px 10px;
-  font-size: 11px;
 }
 
 #timelineToggleButton {
@@ -474,7 +401,6 @@
 }
 
 .timeline-content {
-  height: 147px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -498,34 +424,33 @@
 ===================================== */
 
 .expression-presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
   margin: 12px 0 16px;
   padding: 12px;
-  border: 1px solid #39334f;
-  border-radius: 9px;
-  background: #1d1e2b;
+  border: 1px solid #45465e;
+  border-radius: 12px;
+  background: #202130;
 }
 
 .expression-presets-title {
-  width: 100%;
+  grid-column: 1 / -1;
   margin-bottom: 4px;
-  color: #dcd9eb;
-  font-size: 12px;
+  color: #ffffff;
+  font-size: 15px;
   font-weight: bold;
 }
 
 .expression-preset-button {
-  flex: 1 1 42%;
-  min-width: 100px;
+  min-width: 0;
   min-height: 42px;
-  padding: 9px 7px;
-  border: 1px solid #65519b;
-  border-radius: 7px;
-  background: #342b4e;
-  color: #eeeaff;
-  font-size: 12px;
+  padding: 8px;
+  border: 1px solid #62558a;
+  border-radius: 9px;
+  background: #39334f;
+  color: #ffffff;
+  font-size: 14px;
   cursor: pointer;
   touch-action: manipulation;
 }
@@ -540,12 +465,10 @@
   transform: scale(0.97);
 }
 
-
 /* =====================================
    WORKSPACE DISPLAY CONTROLS
 ===================================== */
 
-/* 操作ボタン */
 .workspace-control-button {
   flex: 0 0 auto;
   min-height: 32px;
@@ -555,113 +478,11 @@
   background: #342b4e;
   color: #eeeaff;
   font-size: 11px;
-  cursor: pointer;
   white-space: nowrap;
 }
 
 .workspace-control-button:hover {
   background: #514078;
-}
-
-/* ツール欄を隠す */
-body.hide-tools .left-panel {
-  display: none !important;
-}
-
-body.hide-tools .editor-layout {
-  grid-template-columns: minmax(0, 1fr) !important;
-}
-
-/* 設定欄を隠す */
-body.hide-properties .right-panel,
-body.hide-properties .panel-resize-handle {
-  display: none !important;
-}
-
-/* 集中表示 */
-body.workspace-focus .left-panel,
-body.workspace-focus .right-panel,
-body.workspace-focus .panel-resize-handle,
-body.workspace-focus .timeline-panel {
-  display: none !important;
-}
-
-body.workspace-focus .editor-layout {
-  display: block !important;
-  height: calc(100dvh - 98px) !important;
-}
-
-body.workspace-focus .canvas-area {
-  width: 100% !important;
-  height: 100% !important;
-}
-
-body.workspace-focus .canvas-wrapper {
-  flex: 1 1 0;
-  min-height: 0;
-}
-
-
-/* =====================================
-   iPhone タッチ操作の最適化
-===================================== */
-
-@media (max-width: 600px) {
-
-  /* ボタンを指で押しやすくする */
-  .editor-header button,
-  .editor-menu button,
-  .canvas-controls button,
-  .timeline-header button,
-  .panel-heading button,
-  .wide-button,
-  .tool-button {
-    touch-action: manipulation;
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  /* タイムライン操作ボタン */
-  .timeline-header button {
-    min-height: 40px;
-    padding: 7px 10px;
-  }
-
-  /* パーツ・設定欄の入力 */
-  .right-panel input,
-  .right-panel select,
-  .right-panel button,
-  .left-panel input,
-  .left-panel select,
-  .left-panel button {
-    font-size: 14px;
-  }
-
-  .right-panel input,
-  .right-panel select,
-  .left-panel input,
-  .left-panel select {
-    min-height: 40px;
-    max-width: 100%;
-  }
-
-  /* スライダーを操作しやすくする */
-  input[type="range"] {
-    min-height: 36px;
-    touch-action: pan-y;
-  }
-
-  /* タップ時の文字選択を抑える */
-  .tool-button,
-  .timeline-header button,
-  .canvas-controls button {
-    user-select: none;
-    -webkit-user-select: none;
-  }
-
-  /* iPhoneの下部セーフエリア */
-  .timeline-panel {
-    padding-bottom: env(safe-area-inset-bottom);
-  }
 }
 
 /* =====================================
@@ -725,58 +546,8 @@ body.workspace-focus .canvas-wrapper {
   color: white;
 }
 
-@media (max-width: 600px) {
-  #paintSettings {
-    gap: 10px;
-    padding: 10px;
-  }
-
-  #paintSettings .paint-control {
-    font-size: 12px;
-  }
-
-  #paintSettings .wide-button {
-    min-height: 44px;
-    font-size: 11px;
-  }
-}
-
-
 /* =====================================
-   iPhone：作業画面を広く使う
-===================================== */
-
-@media (max-width: 600px) {
-  /* タイムラインを非表示 */
-  .timeline-panel {
-    display: none !important;
-  }
-
-  /* タイムライン分の空白を作らない */
-  .editor-layout {
-    height: calc(100dvh - 90px) !important;
-    min-height: 0 !important;
-    grid-template-rows:
-      minmax(0, 1fr)
-      12px
-      minmax(105px, 0.38fr) !important;
-  }
-
-  /* 設定欄は必要なときにスクロール */
-  .right-panel {
-    min-height: 0;
-    overflow-y: auto;
-  }
-
-  /* キャンバスを縮ませない */
-  .canvas-area {
-    min-height: 0;
-  }
-}
-
-
-/* =====================================
-   パラメータ画面 見やすさ改善
+   PARAMETER LIST
 ===================================== */
 
 #parameterList {
@@ -786,7 +557,6 @@ body.workspace-focus .canvas-wrapper {
   padding: 8px 2px;
 }
 
-/* パラメータカード */
 .parameter-item {
   display: flex;
   flex-direction: column;
@@ -797,7 +567,6 @@ body.workspace-focus .canvas-wrapper {
   border-radius: 12px;
 }
 
-/* 名前と数値 */
 .parameter-header {
   display: flex;
   align-items: center;
@@ -823,7 +592,6 @@ body.workspace-focus .canvas-wrapper {
   font-variant-numeric: tabular-nums;
 }
 
-/* スライダー */
 .parameter-slider {
   width: 100%;
   min-height: 36px;
@@ -831,7 +599,6 @@ body.workspace-focus .canvas-wrapper {
   cursor: pointer;
 }
 
-/* リセットボタン */
 .parameter-reset {
   align-self: flex-end;
   min-width: 42px;
@@ -843,35 +610,10 @@ body.workspace-focus .canvas-wrapper {
   font-size: 18px;
 }
 
-/* 表情プリセット */
-.expression-presets {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px;
-  padding: 12px;
-  background: #202130;
-  border: 1px solid #45465e;
-  border-radius: 12px;
-}
+/* =====================================
+   PARAMETER BINDING
+===================================== */
 
-.expression-presets-title {
-  grid-column: 1 / -1;
-  color: #ffffff;
-  font-size: 15px;
-  font-weight: bold;
-}
-
-.expression-preset-button {
-  min-height: 42px;
-  padding: 8px;
-  color: #ffffff;
-  background: #39334f;
-  border: 1px solid #62558a;
-  border-radius: 9px;
-  font-size: 14px;
-}
-
-/* パーツ連動設定 */
 .parameter-binding-panel,
 .parameter-binding-list {
   display: flex;
@@ -958,7 +700,10 @@ body.workspace-focus .canvas-wrapper {
   border-radius: 7px;
 }
 
-/* 自動まばたき */
+/* =====================================
+   AUTO BLINK
+===================================== */
+
 .auto-blink-panel {
   display: flex;
   flex-direction: column;
@@ -981,40 +726,9 @@ body.workspace-focus .canvas-wrapper {
   font-size: 13px;
 }
 
-/* iPhone */
-@media (max-width: 600px) {
-  #parameterList {
-    gap: 11px;
-  }
-
-  .parameter-item {
-    padding: 12px;
-    gap: 9px;
-  }
-
-  .parameter-name {
-    font-size: 14px;
-  }
-
-  .parameter-slider {
-    min-height: 42px;
-  }
-
-  .expression-preset-button {
-    min-height: 44px;
-    font-size: 13px;
-  }
-}
-
 /* =====================================
-   パーツ一覧 見やすさ改善
+   PART CARDS
 ===================================== */
-
-.parts-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
 
 .part-category-filter {
   width: 100%;
@@ -1027,11 +741,11 @@ body.workspace-focus .canvas-wrapper {
   font-size: 13px;
 }
 
-/* パーツカード */
 .part-list-item {
   display: flex;
   flex-direction: column;
   gap: 9px;
+  min-width: 0;
   padding: 11px;
   background: #242536;
   border: 1px solid #45465e;
@@ -1045,7 +759,6 @@ body.workspace-focus .canvas-wrapper {
   box-shadow: 0 0 10px rgba(169, 139, 255, 0.18);
 }
 
-/* パーツ名 */
 .part-name {
   display: block;
   padding: 8px;
@@ -1057,7 +770,6 @@ body.workspace-focus .canvas-wrapper {
   overflow-wrap: anywhere;
 }
 
-/* カテゴリ・親パーツ */
 .part-category-select,
 .part-parent-select {
   width: 100%;
@@ -1071,7 +783,6 @@ body.workspace-focus .canvas-wrapper {
   font-size: 12px;
 }
 
-/* 操作ボタン */
 .part-controls {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1089,7 +800,6 @@ body.workspace-focus .canvas-wrapper {
   border: 1px solid #62558a;
   border-radius: 7px;
   font-size: 11px;
-  cursor: pointer;
 }
 
 .part-controls button:active {
@@ -1116,95 +826,13 @@ body.workspace-focus .canvas-wrapper {
   background: #393d50;
 }
 
-/* iPhone */
-@media (max-width: 600px) {
-  .parts-list {
-    gap: 8px;
-  }
-
-  .part-list-item {
-    gap: 7px;
-    padding: 8px;
-  }
-
-  .part-name {
-    font-size: 12px;
-  }
-
-  .part-category-select,
-  .part-parent-select {
-    min-height: 38px;
-    font-size: 11px;
-  }
-
-  .part-controls {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 5px;
-  }
-
-  .part-controls button {
-    min-height: 38px;
-    font-size: 10px;
-  }
-}
-
-
 /* =====================================
-   iPhone：パーツ一覧とグループの重なり防止
+   SAFE AREA
 ===================================== */
 
-@media (max-width: 600px) {
-  /* 左パネルを少し広げる */
-  .editor-layout {
-    grid-template-columns: 190px minmax(0, 1fr) !important;
-  }
-
-  /* グループ作成欄を折り返す */
-  .parts-list > div {
-    min-width: 0;
-    max-width: 100%;
-    flex-wrap: wrap;
-  }
-
-  .parts-list input {
-    min-width: 0;
-    max-width: 100%;
-    box-sizing: border-box;
-  }
-
-  /* グループ見出しのボタンを折り返す */
-  .part-group-section > div:first-child {
-    flex-wrap: wrap;
-    min-width: 0;
-  }
-
-  .part-group-section strong {
-    overflow-wrap: anywhere;
-  }
-
-  .part-group-section button {
-    min-width: 34px;
-    min-height: 38px;
-    flex-shrink: 0;
-  }
-
-  /* パーツカードの横はみ出し防止 */
-  .part-list-item {
-    min-width: 0;
-    max-width: 100%;
-    box-sizing: border-box;
-  }
-
-  .part-list-item select {
-    min-width: 0;
-    max-width: 100%;
-    box-sizing: border-box;
-  }
-}
-
-/* 小さいiPhone */
-@media (max-width: 380px) {
-  .editor-layout {
-    grid-template-columns: 175px minmax(0, 1fr) !important;
+@supports (padding: env(safe-area-inset-top)) {
+  .editor-header {
+    padding-left: max(8px, env(safe-area-inset-left));
+    padding-right: max(8px, env(safe-area-inset-right));
   }
 }
