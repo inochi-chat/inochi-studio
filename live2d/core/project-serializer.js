@@ -200,7 +200,7 @@ export async function restoreProjectData(state, data) {
 
     const settings = data.paintSettings;
 
-    if (settings) {
+        if (settings) {
       state.paintManager.color =
         typeof settings.color === "string"
           ? settings.color
@@ -220,6 +220,16 @@ export async function restoreProjectData(state, data) {
         typeof settings.eraser === "boolean"
           ? settings.eraser
           : false;
+
+      state.paintManager.smoothing =
+        Number.isFinite(settings.smoothing)
+          ? Math.max(0, Math.min(0.9, settings.smoothing))
+          : 0.35;
+
+      state.paintManager.taper =
+        Number.isFinite(settings.taper)
+          ? Math.max(0, Math.min(1, settings.taper))
+          : 0.35;
     }
   }
 
