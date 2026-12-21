@@ -8,8 +8,17 @@ const DB_NAME = "inochi-studio-autosave";
 const STORE = "project";
 const KEY = "latest";
 
+// =====================================
+// IndexedDB
+// =====================================
+
 function openDb() {
   return new Promise((resolve, reject) => {
+    if (!window.indexedDB) {
+      reject(new Error("IndexedDBを利用できません"));
+      return;
+    }
+
     const request = indexedDB.open(DB_NAME, 1);
 
     request.onupgradeneeded = () => {
@@ -28,14 +37,22 @@ async function dbSet(value) {
 
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
+
     tx.objectStore(STORE).put(value, KEY);
+
     tx.oncomplete = () => {
       db.close();
       resolve();
     };
+
     tx.onerror = () => {
       db.close();
       reject(tx.error);
+    };
+
+    tx.onabort = () => {
+      db.close();
+      reject(tx.error || new Error("保存が中断されました"));
     };
   });
 }
@@ -44,17 +61,20 @@ async function dbGet() {
   const db = await openDb();
 
   return new Promise((resolve, reject) => {
-    const request = db.transaction(STORE).objectStore(STORE).get(KEY);
+    const tx = db.transaction(STORE, "readonly");
+    const request = tx.objectStore(STORE).get(KEY);
 
     request.onsuccess = () => {
-      const result = request.result || null;
-      db.close();
-      resolve(result);
+      resolve(request.result || null);
     };
 
-    request.onerror = () => {
+    tx.oncomplete = () => {
       db.close();
-      reject(request.error);
+    };
+
+    tx.onerror = () => {
+      db.close();
+      reject(tx.error);
     };
   });
 }
@@ -64,6 +84,7 @@ async function dbClear() {
 
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
+
     tx.objectStore(STORE).delete(KEY);
 
     tx.oncomplete = () => {
@@ -75,8 +96,17 @@ async function dbClear() {
       db.close();
       reject(tx.error);
     };
+
+    tx.onabort = () => {
+      db.close();
+      reject(tx.error || new Error("削除が中断されました"));
+    };
   });
 }
+
+// =====================================
+// 通知
+// =====================================
 
 export function showToast(message) {
   let toast = document.getElementById("studioToast");
@@ -103,13 +133,21 @@ function clickByText(text) {
     .find(el => el.textContent.trim() === text);
 
   button?.click();
+
   return !!button;
 }
+
+// =====================================
+// モバイル操作
+// =====================================
 
 export function initializeMobileUsability(state) {
   if (document.getElementById("guideBar")) return;
 
-  // ---------- ガイドバー ----------
+  // =====================================
+  // ガイドバー
+  // =====================================
+
   const guide = document.createElement("div");
 
   guide.id = "guideBar";
@@ -150,9 +188,13 @@ export function initializeMobileUsability(state) {
   }
 
   updateGuide();
+
   setInterval(updateGuide, 2000);
 
-  // ---------- パネル切り替え ----------
+  // =====================================
+  // モバイルパネル切り替え
+  // =====================================
+
   let currentTab = "canvas";
 
   const panelClasses = [
@@ -166,9 +208,13 @@ export function initializeMobileUsability(state) {
 
     if (name === "tools") {
       document.body.classList.add("mobile-panel-left");
-    } else if (name === "settings") {
+    }
+
+    if (name === "settings") {
       document.body.classList.add("mobile-panel-right");
-    } else if (name === "timeline") {
+    }
+
+    if (name === "timeline") {
       document.body.classList.add("mobile-panel-timeline");
     }
 
@@ -181,6 +227,10 @@ export function initializeMobileUsability(state) {
     );
   }
 
+  // =====================================
+  // キャンバス再描画
+  // =====================================
+
   let renderFrame = null;
 
   function refreshCanvas() {
@@ -192,10 +242,15 @@ export function initializeMobileUsability(state) {
       renderFrame = null;
 
       window.dispatchEvent(new Event("resize"));
+
       state.requestRender?.();
       state.requestTimelineRender?.();
     });
   }
+
+  // =====================================
+  // タブ操作API
+  // =====================================
 
   function setTab(name) {
     const allowedTabs = [
@@ -214,10 +269,12 @@ export function initializeMobileUsability(state) {
   state.setMobileTab = setTab;
   state.getMobileTab = () => currentTab;
 
-  // 初期状態を上バーにも通知
   applyTab("canvas");
 
-  // 画面サイズ変更後も選択中のタブを維持
+  // =====================================
+  // 画面サイズ変更
+  // =====================================
+
   let resizeFrame = null;
 
   function handleViewportChange() {
@@ -233,19 +290,32 @@ export function initializeMobileUsability(state) {
     });
   }
 
-  window.addEventListener("orientationchange", handleViewportChange);
-  window.addEventListener("resize", handleViewportChange);
+  window.addEventListener(
+    "orientationchange",
+    handleViewportChange
+  );
 
-  // ---------- ガイド操作 ----------
+  window.addEventListener(
+    "resize",
+    handleViewportChange
+  );
+
+  // =====================================
+  // ガイドボタン
+  // =====================================
+
   guide.addEventListener("click", event => {
     const button = event.target.closest("[data-guide]");
+
     if (!button) return;
 
     const action = button.dataset.guide;
 
     if (action === "import") {
       setTab("tools");
+
       document.getElementById("importImageButton")?.click();
+
       showToast("大きなイラストか、パーツ分けPSDを選んでね");
     }
 
@@ -261,31 +331,39 @@ export function initializeMobileUsability(state) {
 
     if (action === "export") {
       setTab("canvas");
+
       document.getElementById("chatExportButton")?.click();
     }
 
     setTimeout(updateGuide, 600);
   });
 
-  // ---------- 機能連動 ----------
+  // =====================================
+  // パーツ一覧との連動
+  // =====================================
+
   document.addEventListener("click", event => {
     const target = event.target;
 
     if (!(target instanceof Element)) return;
 
-    if (target.closest("#partsList .part-item, #partsList li")) {
-      setTab("settings");
-      return;
-    }
+    // ツール箱内の操作はパネル切り替えに影響させない
+    if (target.closest("#toolBox")) return;
 
-    if (target.closest("#importImageButton, .feature-pack button")) {
-      if (currentTab !== "tools") {
-        setTab("tools");
-      }
+    // パーツを選択したら設定を表示
+    if (
+      target.closest(
+        "#partsList .part-item, #partsList li"
+      )
+    ) {
+      setTab("settings");
     }
   });
 
-  // ---------- 自動保存 ----------
+  // =====================================
+  // 自動保存
+  // =====================================
+
   let saving = false;
 
   async function autosave() {
@@ -295,6 +373,7 @@ export function initializeMobileUsability(state) {
 
     try {
       const data = createProjectData(state);
+
       data.chatRigPreset = state.chatRigPreset || null;
 
       await dbSet({
@@ -311,16 +390,22 @@ export function initializeMobileUsability(state) {
   setInterval(autosave, 15000);
 
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) autosave();
+    if (document.hidden) {
+      autosave();
+    }
   });
 
   window.addEventListener("pagehide", autosave);
 
-  // ---------- 復元 ----------
+  // =====================================
+  // 前回の作業を復元
+  // =====================================
+
   dbGet().then(saved => {
     if (!saved?.data || (state.parts || []).length) return;
 
     const banner = document.createElement("div");
+
     banner.className = "restore-banner";
 
     const when = new Date(saved.savedAt).toLocaleString("ja-JP");
@@ -335,9 +420,11 @@ export function initializeMobileUsability(state) {
 
     banner.addEventListener("click", async event => {
       const button = event.target.closest("[data-restore]");
+
       if (!button) return;
 
       const choice = button.dataset.restore;
+
       banner.remove();
 
       if (choice === "no") {
@@ -361,10 +448,14 @@ export function initializeMobileUsability(state) {
         state.requestTimelineRender?.();
 
         updateGuide();
+
         showToast("前回の作業を復元しました");
       } catch (error) {
         console.error(error);
-        showToast("復元に失敗しました: " + error.message);
+
+        showToast(
+          "復元に失敗しました: " + error.message
+        );
       }
     });
   }).catch(error => {
