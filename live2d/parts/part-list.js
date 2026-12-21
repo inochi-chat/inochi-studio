@@ -64,8 +64,12 @@ export function initializePartList(state) {
     });
   }
 
+renderPartList(state);
+
+state.refreshPartList = () => {
   renderPartList(state);
-  state.refreshPartList = () => renderPartList(state);
+  state.refreshMaskUI?.();
+};
 
   console.log("Part List: Ready");
 }
