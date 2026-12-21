@@ -208,52 +208,55 @@ function alphaBoundsFrac(img) {
   canvas.width = w;
   canvas.height = h;
 
-  const ctx = canvas.getContext("2d", {
-    willReadFrequently: true
-  });
-
-  ctx.drawImage(img, 0, 0, w, h);
-
-  let pixels;
-
   try {
-    pixels = ctx.getImageData(0, 0, w, h).data;
-  } catch {
-    return null;
-  }
+    const ctx = canvas.getContext("2d", {
+      willReadFrequently: true
+    });
 
-  let minX = w;
-  let minY = h;
-  let maxX = -1;
-  let maxY = -1;
+    if (!ctx) return null;
 
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      if (pixels[(y * w + x) * 4 + 3] > 8) {
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
+    ctx.drawImage(img, 0, 0, w, h);
+
+    const pixels = ctx.getImageData(0, 0, w, h).data;
+
+    let minX = w;
+    let minY = h;
+    let maxX = -1;
+    let maxY = -1;
+
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (pixels[(y * w + x) * 4 + 3] > 8) {
+          minX = Math.min(minX, x);
+          minY = Math.min(minY, y);
+          maxX = Math.max(maxX, x);
+          maxY = Math.max(maxY, y);
+        }
       }
     }
+
+    if (maxX < 0) return null;
+
+    const padX = Math.max(1, Math.round(w * 0.005));
+    const padY = Math.max(1, Math.round(h * 0.005));
+
+    minX = Math.max(0, minX - padX);
+    minY = Math.max(0, minY - padY);
+    maxX = Math.min(w - 1, maxX + padX);
+    maxY = Math.min(h - 1, maxY + padY);
+
+    return {
+      x: minX / w,
+      y: minY / h,
+      w: (maxX - minX + 1) / w,
+      h: (maxY - minY + 1) / h
+    };
+  } catch {
+    return null;
+  } finally {
+    canvas.width = 1;
+    canvas.height = 1;
   }
-
-  if (maxX < 0) return null;
-
-  const padX = Math.max(1, Math.round(w * 0.005));
-  const padY = Math.max(1, Math.round(h * 0.005));
-
-  minX = Math.max(0, minX - padX);
-  minY = Math.max(0, minY - padY);
-  maxX = Math.min(w - 1, maxX + padX);
-  maxY = Math.min(h - 1, maxY + padY);
-
-  return {
-    x: minX / w,
-    y: minY / h,
-    w: (maxX - minX + 1) / w,
-    h: (maxY - minY + 1) / h
-  };
 }
 
 // 塗り線・マスク線の座標を透明余白カットに合わせる
