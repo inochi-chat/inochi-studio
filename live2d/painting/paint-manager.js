@@ -10,6 +10,10 @@ const DEFAULT_SETTINGS = {
   taper: 0.35
 };
 
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
 export function initializePaintManager(state) {
   state.paintManager = {
     ...DEFAULT_SETTINGS,
@@ -37,11 +41,11 @@ export function setPaintSettings(state, settings = {}) {
   }
 
   if (Number.isFinite(settings.size)) {
-    manager.size = Math.max(1, Math.min(200, settings.size));
+    manager.size = clamp(settings.size, 1, 200);
   }
 
   if (Number.isFinite(settings.opacity)) {
-    manager.opacity = Math.max(0, Math.min(1, settings.opacity));
+    manager.opacity = clamp(settings.opacity, 0, 1);
   }
 
   if (typeof settings.eraser === "boolean") {
@@ -49,20 +53,16 @@ export function setPaintSettings(state, settings = {}) {
   }
 
   if (Number.isFinite(settings.smoothing)) {
-    manager.smoothing = Math.max(
-      0,
-      Math.min(0.9, settings.smoothing)
-    );
+    manager.smoothing = clamp(settings.smoothing, 0, 0.9);
   }
 
   if (Number.isFinite(settings.taper)) {
-    manager.taper = Math.max(
-      0,
-      Math.min(1, settings.taper)
-    );
+    manager.taper = clamp(settings.taper, 0, 1);
   }
 
   state.refreshPaintUI?.();
+  state.requestRender?.();
+
   return true;
 }
 
@@ -90,6 +90,11 @@ export function beginPaintStroke(state, partId, point) {
 
   recordHistory(state);
 
+  const firstPoint = {
+    x: point.x,
+    y: point.y
+  };
+
   const stroke = {
     id: `paint_${manager.nextId++}`,
     color: manager.color,
@@ -98,17 +103,16 @@ export function beginPaintStroke(state, partId, point) {
     eraser: manager.eraser,
     smoothing: manager.smoothing ?? 0.35,
     taper: manager.taper ?? 0.35,
-    points: [{
-      x: point.x,
-      y: point.y
-    }]
+    points: [firstPoint]
   };
 
   part.paintStrokes.push(stroke);
 
   manager.currentStroke = {
     partId,
-    stroke
+    stroke,
+    rawPoints: [firstPoint],
+    lastRawPoint: firstPoint
   };
 
   state.project.modified = true;
@@ -135,38 +139,101 @@ export function appendPaintPoint(state, point) {
 
   if (!previous) return false;
 
-  const smoothing = Math.max(
+  const lastRaw = current.lastRawPoint || previous;
+
+  const rawDistance = Math.hypot(
+    point.x - lastRaw.x,
+    point.y - lastRaw.y
+  );
+
+  if (rawDistance < 0.15) return false;
+
+  // 直近3点を使って細かな揺れを平均化
+  current.rawPoints.push({
+    x: point.x,
+    y: point.y
+  });
+
+  if (current.rawPoints.length > 3) {
+    current.rawPoints.shift();
+  }
+
+  current.lastRawPoint = {
+    x: point.x,
+    y: point.y
+  };
+
+  const recent = current.rawPoints;
+
+  let totalWeight = 0;
+  let averageX = 0;
+  let averageY = 0;
+
+  recent.forEach((item, index) => {
+    const weight = index + 1;
+
+    averageX += item.x * weight;
+    averageY += item.y * weight;
+    totalWeight += weight;
+  });
+
+  averageX /= totalWeight;
+  averageY /= totalWeight;
+
+  const smoothing = clamp(
+    current.stroke.smoothing ?? 0.35,
     0,
-    Math.min(0.9, current.stroke.smoothing ?? 0)
+    0.9
+  );
+
+  const brushSize = Math.max(
+    1,
+    current.stroke.size || 1
+  );
+
+  // 動きが速いときは追従を速くする
+  const speedFactor = clamp(
+    rawDistance / Math.max(brushSize * 1.5, 8),
+    0,
+    1
+  );
+
+  const follow = clamp(
+    (1 - smoothing) * 0.75 +
+    speedFactor * 0.25,
+    0.12,
+    0.9
   );
 
   const target = {
-    x: previous.x + (point.x - previous.x) * (1 - smoothing),
-    y: previous.y + (point.y - previous.y) * (1 - smoothing)
+    x: previous.x +
+      (averageX - previous.x) * follow,
+
+    y: previous.y +
+      (averageY - previous.y) * follow
   };
 
   const dx = target.x - previous.x;
   const dy = target.y - previous.y;
+
   const distance = Math.hypot(dx, dy);
 
-  if (distance < 0.35) return false;
+  if (distance < 0.25) return false;
 
-  const brushSize = Math.max(1, current.stroke.size || 1);
-
-  const spacing = Math.max(
-    0.8,
-    Math.min(4, brushSize * 0.2)
+  // ブラシサイズに合わせて点を補間
+  const spacing = clamp(
+    brushSize * 0.18,
+    0.7,
+    3.5
   );
 
-  const steps = Math.max(
-    1,
-    Math.ceil(distance / spacing)
+  const steps = Math.min(
+    1000,
+    Math.max(1, Math.ceil(distance / spacing))
   );
 
-  const safeSteps = Math.min(steps, 1000);
-
-  for (let i = 1; i <= safeSteps; i++) {
-    const ratio = i / safeSteps;
+  for (let i = 1; i <= steps; i++) {
+    const ratio = i / steps;
 
     points.push({
       x: previous.x + dx * ratio,
