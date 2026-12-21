@@ -773,3 +773,52 @@
   }
 }
 
+
+/* =========================================
+   MOBILE PANEL / TOOLBOX LAYER FIX 3.3
+   パネルとツール箱の重なり防止
+========================================= */
+
+@media (max-width: 820px) {
+
+  /* パネルをツール箱より下に配置 */
+  .left-panel,
+  .right-panel {
+    z-index: 8000;
+  }
+
+  .timeline-panel {
+    z-index: 7900;
+  }
+
+  /* ツール箱はパネルより上 */
+  .tool-box {
+    z-index: 8300;
+  }
+
+  .mobile-top-bar {
+    position: relative;
+    z-index: 8400;
+  }
+
+  /* パネル表示中はツール箱を隠す */
+  body.mobile-panel-left .tool-box,
+  body.mobile-panel-right .tool-box,
+  body.mobile-panel-timeline .tool-box {
+    display: none !important;
+  }
+
+  /* キャンバス表示中はパネルを操作対象外に */
+  body:not(.mobile-panel-left):not(.mobile-panel-right):not(.mobile-panel-timeline) .left-panel,
+  body:not(.mobile-panel-left):not(.mobile-panel-right):not(.mobile-panel-timeline) .right-panel,
+  body:not(.mobile-panel-timeline) .timeline-panel {
+    pointer-events: none;
+  }
+
+  /* 表示中のパネルは操作可能 */
+  body.mobile-panel-left .left-panel,
+  body.mobile-panel-right .right-panel,
+  body.mobile-panel-timeline .timeline-panel {
+    pointer-events: auto;
+  }
+}
