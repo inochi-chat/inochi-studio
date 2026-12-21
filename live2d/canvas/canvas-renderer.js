@@ -142,85 +142,209 @@ function getWarpDeformer(state, partId) {
 function drawParts(state, context) {
   const scale = state.zoom || 1;
 
-  context.save();
-
   for (const part of state.parts || []) {
     if (!part.visible || !part.image) continue;
 
     const { width, height } = getPartSize(part);
     if (!width || !height) continue;
 
-    context.save();
+    const strokes = part.maskStrokes || [];
 
-    context.globalAlpha = Math.max(
-      0,
-      Math.min(1, part.opacity ?? 1)
-    );
-
-    const deformer = getWarpDeformer(state, part.id);
-
-    if (deformer) {
-      drawWarpedImage(state, context, part, deformer);
-      context.restore();
+    // マスクがないパーツは従来どおり描画
+    if (!strokes.length) {
+      drawSinglePart(state, context, part, width, height, scale);
       continue;
     }
 
-    const x =
-      (part.x || 0) * scale +
-      (state.panX || 0);
-
-    const y =
-      (part.y || 0) * scale +
-      (state.panY || 0);
-
-    const mesh = state.meshes?.find(
-      item => item.partId === part.id
+    const layer = getMaskCanvas(
+      state,
+      part.id,
+      context.canvas.width,
+      context.canvas.height
     );
 
-    if (
-      !mesh ||
-      !mesh.vertices?.length ||
-      !mesh.triangles?.length
-    ) {
-      drawNormalPart(
-        state,
-        context,
-        part,
-        x,
-        y,
-        width,
-        height
-      );
+    const layerContext = layer.getContext("2d");
+    layerContext.clearRect(0, 0, layer.width, layer.height);
 
-      context.restore();
-      continue;
-    }
-
-    const isUndeformed = mesh.vertices.every(vertex =>
-      Math.abs(vertex.x - vertex.originalX) < 0.001 &&
-      Math.abs(vertex.y - vertex.originalY) < 0.001
+    drawSinglePart(
+      state,
+      layerContext,
+      part,
+      width,
+      height,
+      scale
     );
 
-    if (isUndeformed) {
-      drawNormalPart(
-        state,
-        context,
-        part,
-        x,
-        y,
-        width,
-        height
-      );
+    applyMaskStrokes(
+      state,
+      layer,
+      part,
+      strokes
+    );
 
-      context.restore();
-      continue;
-    }
+    context.drawImage(layer, 0, 0);
+  }
+}
 
-    drawMeshImage(state, context, part, mesh);
+function drawSinglePart(state, context, part, width, height, scale) {
+  context.save();
+
+  context.globalAlpha = Math.max(
+    0,
+    Math.min(1, part.opacity ?? 1)
+  );
+
+  const deformer = getWarpDeformer(state, part.id);
+
+  if (deformer) {
+    drawWarpedImage(state, context, part, deformer);
     context.restore();
+    return;
+  }
+
+  const x =
+    (part.x || 0) * scale +
+    (state.panX || 0);
+
+  const y =
+    (part.y || 0) * scale +
+    (state.panY || 0);
+
+  const mesh = state.meshes?.find(
+    item => item.partId === part.id
+  );
+
+  if (!mesh || !mesh.vertices?.length || !mesh.triangles?.length) {
+    drawNormalPart(state, context, part, x, y, width, height);
+    context.restore();
+    return;
+  }
+
+  const isUndeformed = mesh.vertices.every(vertex =>
+    Math.abs(vertex.x - vertex.originalX) < 0.001 &&
+    Math.abs(vertex.y - vertex.originalY) < 0.001
+  );
+
+  if (isUndeformed) {
+    drawNormalPart(state, context, part, x, y, width, height);
+  } else {
+    drawMeshImage(state, context, part, mesh);
   }
 
   context.restore();
+}
+
+function getMaskCanvas(state, partId, width, height) {
+  if (!state.maskCanvasCache) {
+    state.maskCanvasCache = new Map();
+  }
+
+  let canvas = state.maskCanvasCache.get(partId);
+
+  if (!canvas) {
+    canvas = document.createElement("canvas");
+    state.maskCanvasCache.set(partId, canvas);
+  }
+
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+
+  return canvas;
+}
+
+function applyMaskStrokes(state, targetCanvas, part, strokes) {
+  const maskCanvas = getMaskCanvas(
+    state,
+    `mask_${part.id}`,
+    targetCanvas.width,
+    targetCanvas.height
+  );
+
+  const maskContext = maskCanvas.getContext("2d");
+  if (!maskContext) return;
+
+  maskContext.clearRect(
+    0,
+    0,
+    maskCanvas.width,
+    maskCanvas.height
+  );
+
+  maskContext.fillStyle = "#ffffff";
+  maskContext.fillRect(
+    0,
+    0,
+    maskCanvas.width,
+    maskCanvas.height
+  );
+
+  const zoom = state.zoom || 1;
+  const partScale = Math.sqrt(
+    Math.abs((part.scaleX ?? 1) * (part.scaleY ?? 1))
+  );
+
+  for (const stroke of strokes) {
+    const points = stroke.points || [];
+    if (!points.length) continue;
+
+    maskContext.save();
+
+    maskContext.globalCompositeOperation =
+      stroke.mode === "reveal" ? "source-over" : "destination-out";
+
+    maskContext.strokeStyle = "#ffffff";
+    maskContext.fillStyle = "#ffffff";
+    maskContext.lineWidth =
+      Math.max(1, (stroke.size || 1) * zoom * partScale);
+
+    maskContext.lineCap = "round";
+    maskContext.lineJoin = "round";
+
+    const first = partPointToScreen(
+      state,
+      part,
+      points[0].x,
+      points[0].y
+    );
+
+    if (points.length === 1) {
+      maskContext.beginPath();
+      maskContext.arc(
+        first.x,
+        first.y,
+        maskContext.lineWidth / 2,
+        0,
+        Math.PI * 2
+      );
+      maskContext.fill();
+    } else {
+      maskContext.beginPath();
+      maskContext.moveTo(first.x, first.y);
+
+      for (let i = 1; i < points.length; i++) {
+        const point = partPointToScreen(
+          state,
+          part,
+          points[i].x,
+          points[i].y
+        );
+
+        maskContext.lineTo(point.x, point.y);
+      }
+
+      maskContext.stroke();
+    }
+
+    maskContext.restore();
+  }
+
+  const targetContext = targetCanvas.getContext("2d");
+  targetContext.save();
+  targetContext.globalCompositeOperation = "destination-in";
+  targetContext.drawImage(maskCanvas, 0, 0);
+  targetContext.restore();
 }
 
 function drawNormalPart(
