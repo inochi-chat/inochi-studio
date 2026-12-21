@@ -20,6 +20,10 @@ import {
   initializePaintUI
 } from "../painting/paint-ui.js";
 
+import {
+  initializeMaskManager
+} from "../painting/mask-manager.js";
+
 export function initializeEditor(state) {
   if (state.initialized) return state;
 
@@ -37,9 +41,14 @@ export function initializeEditor(state) {
 
   initializeImageImportUI(state);
   initializeEditorToolbar(state);
-  
+
   initializePaintUI(state);
   initializePaintManager(state);
+
+  // マスク管理機能
+  initializeMaskManager(state);
+
+  // エディター操作イベント
   initializeEditorEvents(state);
 
   // AIパーツ切り抜き
