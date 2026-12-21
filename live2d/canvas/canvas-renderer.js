@@ -485,24 +485,40 @@ function getPaintLayer(state, part, width, height) {
 
 // ペイントレイヤー
 
+
 function drawTaperedPaintStroke(context, stroke) {
   const points = stroke.points || [];
   if (!points.length) return;
 
   const size = Math.max(1, stroke.size || 1);
-  const taper = Math.max(0, Math.min(1, stroke.taper ?? 0));
+  const taper = Math.max(
+    0,
+    Math.min(1, stroke.taper ?? 0)
+  );
 
   context.strokeStyle = stroke.color || "#ff6699";
   context.fillStyle = stroke.color || "#ff6699";
   context.lineCap = "round";
   context.lineJoin = "round";
 
+  function pressureFactor(point) {
+    const pressure = Math.max(
+      0.1,
+      Math.min(1, point.pressure ?? 1)
+    );
+
+    return 0.15 + pressure * 0.85;
+  }
+
   if (points.length === 1) {
+    const radius =
+      size * pressureFactor(points[0]) / 2;
+
     context.beginPath();
     context.arc(
       points[0].x,
       points[0].y,
-      size / 2,
+      radius,
       0,
       Math.PI * 2
     );
@@ -523,26 +539,19 @@ function drawTaperedPaintStroke(context, stroke) {
     totalLength += distance;
   }
 
-  if (totalLength < 0.001 || taper <= 0) {
-    context.lineWidth = size;
+  if (totalLength < 0.001) {
+    const radius =
+      size * pressureFactor(points[0]) / 2;
+
     context.beginPath();
-    context.moveTo(points[0].x, points[0].y);
-
-    for (let i = 1; i < points.length - 1; i++) {
-      const current = points[i];
-      const next = points[i + 1];
-
-      context.quadraticCurveTo(
-        current.x,
-        current.y,
-        (current.x + next.x) / 2,
-        (current.y + next.y) / 2
-      );
-    }
-
-    const last = points[points.length - 1];
-    context.lineTo(last.x, last.y);
-    context.stroke();
+    context.arc(
+      points[0].x,
+      points[0].y,
+      radius,
+      0,
+      Math.PI * 2
+    );
+    context.fill();
     return;
   }
 
@@ -566,12 +575,19 @@ function drawTaperedPaintStroke(context, stroke) {
       ? Math.min(1, (totalLength - middle) / taperLength)
       : 1;
 
-    const factor = Math.max(
+    const taperFactor = Math.max(
       0.08,
       Math.min(startFactor, endFactor)
     );
 
-    context.lineWidth = size * factor;
+    const pressure = (
+      pressureFactor(start) +
+      pressureFactor(end)
+    ) / 2;
+
+    context.lineWidth =
+      size * taperFactor * pressure;
+
     context.beginPath();
     context.moveTo(start.x, start.y);
     context.lineTo(end.x, end.y);
@@ -580,6 +596,7 @@ function drawTaperedPaintStroke(context, stroke) {
     traveled += distance;
   }
 }
+
 
 
 function drawFillPaint(context, stroke) {
