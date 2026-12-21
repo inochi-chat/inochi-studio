@@ -789,6 +789,16 @@ function drawPaintStrokes(state, context) {
     paintContext.drawImage(part.image, 0, 0, layer.width, layer.height);
     paintContext.restore();
 
+    // マスクを塗装レイヤーにも適用
+    if (part.maskStrokes?.length) {
+      applyLocalMaskStrokesToPaintLayer(
+        state,
+        layer,
+        part,
+        part.maskStrokes
+      );
+    }
+    
     const scale = state.zoom || 1;
 
     const centerX =
