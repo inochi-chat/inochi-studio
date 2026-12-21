@@ -659,6 +659,7 @@ function createPartItem(state, part) {
     categorySelect,
     groupSelect,
     parentSelect,
+    opacityArea,
     controls
   );
 
