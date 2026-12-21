@@ -843,7 +843,89 @@ function drawPaintStrokes(state, context) {
   }
 }
 
+function applyLocalMaskStrokesToPaintLayer(
+  state,
+  targetCanvas,
+  part,
+  strokes
+) {
+  if (!strokes?.length) return;
 
+  if (!state.localMaskCanvasCache) {
+    state.localMaskCanvasCache = new Map();
+  }
+
+  let maskCanvas = state.localMaskCanvasCache.get(part.id);
+
+  if (!maskCanvas) {
+    maskCanvas = document.createElement("canvas");
+    state.localMaskCanvasCache.set(part.id, maskCanvas);
+  }
+
+  if (
+    maskCanvas.width !== targetCanvas.width ||
+    maskCanvas.height !== targetCanvas.height
+  ) {
+    maskCanvas.width = targetCanvas.width;
+    maskCanvas.height = targetCanvas.height;
+  }
+
+  const ctx = maskCanvas.getContext("2d");
+  if (!ctx) return;
+
+  ctx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, maskCanvas.width, maskCanvas.height);
+
+  for (const stroke of strokes) {
+    const points = stroke.points || [];
+    if (!points.length) continue;
+
+    ctx.save();
+
+    ctx.globalCompositeOperation =
+      stroke.mode === "reveal"
+        ? "source-over"
+        : "destination-out";
+
+    ctx.strokeStyle = "#ffffff";
+    ctx.fillStyle = "#ffffff";
+    ctx.lineWidth = Math.max(1, stroke.size || 1);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    if (points.length === 1) {
+      ctx.beginPath();
+      ctx.arc(
+        points[0].x,
+        points[0].y,
+        ctx.lineWidth / 2,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+
+      for (let i = 1; i < points.length; i++) {
+        ctx.lineTo(points[i].x, points[i].y);
+      }
+
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  const targetContext = targetCanvas.getContext("2d");
+
+  targetContext.save();
+  targetContext.globalCompositeOperation = "destination-in";
+  targetContext.drawImage(maskCanvas, 0, 0);
+  targetContext.restore();
+}
 
 function drawMeshes(state, context) {
   if (!state.meshes) return;
