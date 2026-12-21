@@ -542,7 +542,12 @@ export function initializeEditorEvents(state) {
         return;
       }
 
-      fillPartArea(state, part.id, local, 32);
+      fillPartArea(
+        state,
+        part.id,
+        local,
+        state.fillTolerance ?? 32
+      );
 
       interaction.pointerId = null;
       interaction.dragging = false;
