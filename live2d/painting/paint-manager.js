@@ -313,3 +313,170 @@ export function getPartPaintStrokes(state, partId) {
 
   return [...(part?.paintStrokes || [])];
 }
+
+
+// 塗りつぶし（バケツ）
+export function fillPartArea(state, partId, point, tolerance = 32) {
+  const manager = state.paintManager;
+  const part = state.parts.find(item => item.id === partId);
+
+  if (
+    !manager ||
+    !part ||
+    !part.image ||
+    part.locked ||
+    !part.visible
+  ) {
+    return false;
+  }
+
+  const width = Math.floor(
+    part.width || part.image.naturalWidth || part.image.width
+  );
+
+  const height = Math.floor(
+    part.height || part.image.naturalHeight || part.image.height
+  );
+
+  if (!width || !height || width * height > 8000000) {
+    return false;
+  }
+
+  const startX = Math.floor(point?.x);
+  const startY = Math.floor(point?.y);
+
+  if (
+    !Number.isFinite(startX) ||
+    !Number.isFinite(startY) ||
+    startX < 0 ||
+    startY < 0 ||
+    startX >= width ||
+    startY >= height
+  ) {
+    return false;
+  }
+
+  try {
+    const sourceCanvas = document.createElement("canvas");
+    sourceCanvas.width = width;
+    sourceCanvas.height = height;
+
+    const sourceContext = sourceCanvas.getContext("2d", {
+      willReadFrequently: true
+    });
+
+    if (!sourceContext) return false;
+
+    sourceContext.drawImage(part.image, 0, 0, width, height);
+
+    const imageData = sourceContext.getImageData(
+      0, 0, width, height
+    );
+
+    const pixels = imageData.data;
+    const total = width * height;
+    const startIndex = startY * width + startX;
+    const startOffset = startIndex * 4;
+
+    const targetR = pixels[startOffset];
+    const targetG = pixels[startOffset + 1];
+    const targetB = pixels[startOffset + 2];
+    const targetA = pixels[startOffset + 3];
+
+    if (targetA < 16) return false;
+
+    const limit = Math.max(0, Math.min(255, tolerance));
+    const limitSquared = limit * limit * 3;
+
+    const visited = new Uint8Array(total);
+    const queue = new Int32Array(total);
+
+    let head = 0;
+    let tail = 0;
+
+    function matches(index) {
+      const offset = index * 4;
+
+      if (pixels[offset + 3] < 16) return false;
+
+      const dr = pixels[offset] - targetR;
+      const dg = pixels[offset + 1] - targetG;
+      const db = pixels[offset + 2] - targetB;
+
+      return (
+        dr * dr + dg * dg + db * db <= limitSquared
+      );
+    }
+
+    visited[startIndex] = 1;
+    queue[tail++] = startIndex;
+
+    while (head < tail) {
+      const index = queue[head++];
+      const x = index % width;
+      const y = Math.floor(index / width);
+
+      const neighbors = [];
+
+      if (x > 0) neighbors.push(index - 1);
+      if (x < width - 1) neighbors.push(index + 1);
+      if (y > 0) neighbors.push(index - width);
+      if (y < height - 1) neighbors.push(index + width);
+
+      for (const next of neighbors) {
+        if (visited[next]) continue;
+
+        visited[next] = 1;
+
+        if (matches(next)) {
+          queue[tail++] = next;
+        }
+      }
+    }
+
+    if (!tail) return false;
+
+    // 塗る領域を連続したピクセル範囲に圧縮
+    const runs = [];
+    let runStart = -1;
+
+    for (let i = 0; i <= total; i++) {
+      const filled = i < total && visited[i] === 1;
+
+      if (filled && runStart === -1) {
+        runStart = i;
+      }
+
+      if (!filled && runStart !== -1) {
+        runs.push(runStart, i - runStart);
+        runStart = -1;
+      }
+    }
+
+    if (!Array.isArray(part.paintStrokes)) {
+      part.paintStrokes = [];
+    }
+
+    recordHistory(state);
+
+    part.paintStrokes.push({
+      id: `paint_${manager.nextId++}`,
+      type: "fill",
+      color: manager.color,
+      opacity: manager.opacity,
+      width,
+      height,
+      runs
+    });
+
+    state.project.modified = true;
+    state.requestRender?.();
+
+    recordHistory(state);
+
+    return true;
+  } catch (error) {
+    console.error("塗りつぶしに失敗しました:", error);
+    return false;
+  }
+}
