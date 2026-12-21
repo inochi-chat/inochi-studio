@@ -581,6 +581,30 @@ function drawTaperedPaintStroke(context, stroke) {
   }
 }
 
+
+function drawFillPaint(context, stroke) {
+  const width = Math.max(1, stroke.width || 1);
+  const runs = stroke.runs || [];
+
+  context.fillStyle = stroke.color || "#ff6699";
+
+  for (let i = 0; i < runs.length; i += 2) {
+    let index = runs[i];
+    let remaining = runs[i + 1];
+
+    while (remaining > 0) {
+      const y = Math.floor(index / width);
+      const x = index % width;
+      const length = Math.min(remaining, width - x);
+
+      context.fillRect(x, y, length, 1);
+
+      index += length;
+      remaining -= length;
+    }
+  }
+}
+
 function drawPaintStrokes(state, context) {
   for (const part of state.parts || []) {
     if (!part.visible || !part.image) continue;
@@ -591,13 +615,7 @@ function drawPaintStrokes(state, context) {
     const { width, height } = getPartSize(part);
     if (!width || !height) continue;
 
-    const layer = getPaintLayer(
-      state,
-      part,
-      width,
-      height
-    );
-
+    const layer = getPaintLayer(state, part, width, height);
     const paintContext = layer.getContext("2d");
     if (!paintContext) continue;
 
@@ -616,20 +634,18 @@ function drawPaintStrokes(state, context) {
       paintContext.globalCompositeOperation =
         stroke.eraser ? "destination-out" : "source-over";
 
-      drawTaperedPaintStroke(paintContext, stroke);
+      if (stroke.type === "fill") {
+        drawFillPaint(paintContext, stroke);
+      } else {
+        drawTaperedPaintStroke(paintContext, stroke);
+      }
 
       paintContext.restore();
     }
 
     paintContext.save();
     paintContext.globalCompositeOperation = "destination-in";
-    paintContext.drawImage(
-      part.image,
-      0,
-      0,
-      layer.width,
-      layer.height
-    );
+    paintContext.drawImage(part.image, 0, 0, layer.width, layer.height);
     paintContext.restore();
 
     const scale = state.zoom || 1;
@@ -675,6 +691,7 @@ function drawPaintStrokes(state, context) {
     }
   }
 }
+
 
 
 function drawMeshes(state, context) {
