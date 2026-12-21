@@ -3,6 +3,13 @@ import { renderCanvas } from "../canvas/canvas-renderer.js";
 import { selectPart } from "../parts/part-manager.js";
 
 import {
+  beginPaintStroke,
+  appendPaintPoint,
+  endPaintStroke,
+  fillPartArea
+} from "../painting/paint-manager.js";
+
+import {
   findVertexAt,
   selectVertex,
   moveSelectedVertex,
