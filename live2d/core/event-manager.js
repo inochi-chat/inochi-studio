@@ -463,7 +463,9 @@ export function initializeEditorEvents(state) {
     if (interaction.pointers.size > 1) return;
 
     const zoom = state.zoom || 1;
-    const tool = state.activeTool || "select";
+    const activeButton = document.querySelector(".tool-button.active");
+    const tool = activeButton?.dataset.tool || state.activeTool || "select";
+    state.activeTool = tool;
 
     interaction.pointerId = event.pointerId;
     interaction.lastX = event.clientX;
