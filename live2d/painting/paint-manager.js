@@ -5,7 +5,8 @@ const DEFAULT_SETTINGS = {
   color: "#ff6699",
   size: 12,
   opacity: 1,
-  eraser: false
+  eraser: false,
+  smoothing: 0.35
 };
 
 export function initializePaintManager(state) {
@@ -52,6 +53,13 @@ export function setPaintSettings(state, settings = {}) {
     manager.eraser = settings.eraser;
   }
 
+  if (Number.isFinite(settings.smoothing)) {
+    manager.smoothing = Math.max(
+      0,
+      Math.min(0.9, settings.smoothing)
+    );
+  }
+
   state.refreshPaintUI?.();
 
   return true;
@@ -66,7 +74,7 @@ export function beginPaintStroke(state, partId, point) {
     item => item.id === partId
   );
 
-  if (!part || part.locked || !part.visible) {
+  if (!part || part.locked || !part.visible || !part.image) {
     return false;
   }
 
@@ -89,6 +97,7 @@ export function beginPaintStroke(state, partId, point) {
     size: manager.size,
     opacity: manager.opacity,
     eraser: manager.eraser,
+    smoothing: manager.smoothing ?? 0.35,
     points: [{
       x: point.x,
       y: point.y
@@ -126,33 +135,50 @@ export function appendPaintPoint(state, point) {
 
   if (!previous) return false;
 
-  const dx = point.x - previous.x;
-  const dy = point.y - previous.y;
+  const smoothing = Math.max(
+    0,
+    Math.min(
+      0.9,
+      current.stroke.smoothing ?? 0
+    )
+  );
+
+  // 手ブレ補正
+  const target = {
+    x:
+      previous.x +
+      (point.x - previous.x) * (1 - smoothing),
+
+    y:
+      previous.y +
+      (point.y - previous.y) * (1 - smoothing)
+  };
+
+  const dx = target.x - previous.x;
+  const dy = target.y - previous.y;
 
   const distance = Math.hypot(dx, dy);
 
-  if (distance < 0.5) {
+  if (distance < 0.35) {
     return false;
   }
 
-  // ブラシサイズに合わせて点の間隔を調整
+  // ブラシサイズに合わせて補間
   const brushSize = Math.max(
     1,
     current.stroke.size || 1
   );
 
   const spacing = Math.max(
-    1,
+    0.8,
     Math.min(4, brushSize * 0.2)
   );
 
-  // 必要な補間点数を計算
   const steps = Math.max(
     1,
     Math.ceil(distance / spacing)
   );
 
-  // 極端に長い移動による負荷を抑える
   const safeSteps = Math.min(steps, 1000);
 
   for (let i = 1; i <= safeSteps; i++) {
