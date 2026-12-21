@@ -597,3 +597,179 @@
     }
   }
 }
+
+
+/* =========================================
+   IPHONE PORTRAIT IMPROVEMENTS 3.2
+   縦画面の操作性改善
+========================================= */
+
+@media (max-width: 820px) and (orientation: portrait) {
+
+  /* ヘッダー */
+  .editor-header {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    min-height: 48px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
+  .header-left {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 5px;
+  }
+
+  .header-center {
+    display: none;
+  }
+
+  .header-right {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .header-right button {
+    min-width: 38px;
+    min-height: 42px;
+    padding: 4px 7px;
+    white-space: nowrap;
+  }
+
+  /* メインメニュー */
+  .editor-menu {
+    flex: 0 0 auto;
+    min-height: 42px;
+    gap: 3px;
+    padding: 2px 5px;
+  }
+
+  .editor-menu button {
+    flex: 0 0 auto;
+    min-height: 40px;
+    padding: 5px 10px;
+    font-size: 13px;
+  }
+
+  /* キャンバス操作 */
+  .canvas-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    padding: 5px 8px;
+  }
+
+  .canvas-controls {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+  }
+
+  .canvas-controls button {
+    min-width: 40px;
+    min-height: 42px;
+    padding: 4px 8px;
+  }
+
+  #zoomValue {
+    min-width: 44px;
+    text-align: center;
+    font-size: 12px;
+  }
+
+  .canvas-status {
+    min-height: 28px;
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+
+  /* 左右パネルを使いやすく */
+  .left-panel,
+  .right-panel {
+    max-height: 68dvh;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+    overscroll-behavior: contain;
+  }
+
+  .panel-section {
+    padding: 12px;
+  }
+
+  .panel-heading {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+
+  /* タイムライン */
+  .timeline-panel {
+    max-height: 52dvh;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+    overscroll-behavior: contain;
+  }
+
+  .timeline-header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .timeline-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .timeline-controls button {
+    min-height: 42px;
+    padding: 5px 9px;
+  }
+
+  /* フローティングツール */
+  .tool-box {
+    max-width: calc(100vw - 16px);
+    max-height: 55dvh;
+  }
+
+  .tool-box .tool-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  .tool-box .tool-button {
+    min-height: 54px;
+    padding: 6px 3px;
+    font-size: 13px;
+  }
+
+  /* タッチ操作 */
+  .left-panel button,
+  .right-panel button,
+  .timeline-panel button {
+    min-height: 44px;
+  }
+
+  .left-panel,
+  .right-panel,
+  .timeline-panel,
+  .tool-box-body {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+  }
+}
+
