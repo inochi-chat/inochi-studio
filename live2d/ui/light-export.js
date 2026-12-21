@@ -398,7 +398,11 @@ data.exportInfo = {
     if (!ctx) {
       canvas.width = 1;
       canvas.height = 1;
-      throw new Error("画像変換用Canvasを作成できませんでした");
+      img.src = "";
+
+      throw new Error(
+        "画像変換用Canvasを作成できませんでした"
+      );
     }
 
 let out;
