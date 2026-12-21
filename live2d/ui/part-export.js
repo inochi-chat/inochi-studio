@@ -356,6 +356,7 @@ function getPartMesh(state, part) {
   ) || null;
 }
 
+
 export function buildManifest(
   state,
   parts,
@@ -365,7 +366,7 @@ export function buildManifest(
 ) {
   return {
     format: "inochi-parts-png",
-    version: 3,
+    version: 4,
     project: state.project?.name || "inochi-model",
     exportedAt: new Date().toISOString(),
     mode,
@@ -383,6 +384,20 @@ export function buildManifest(
       const mesh = getPartMesh(state, part);
       const deformer = getPartDeformer(state, part);
 
+      const rendered = renderPartForExport(state, part);
+      const rect = getTransformedPartBounds(part, rendered);
+
+      const cropX = Math.floor(rect.minX);
+      const cropY = Math.floor(rect.minY);
+      const cropWidth = Math.max(
+        1,
+        Math.ceil(rect.maxX) - cropX
+      );
+      const cropHeight = Math.max(
+        1,
+        Math.ceil(rect.maxY) - cropY
+      );
+
       return {
         id: part.id,
         file: fileNames[index],
@@ -394,6 +409,24 @@ export function buildManifest(
         y: part.y ?? 0,
         width: part.width ?? part.image?.width ?? 0,
         height: part.height ?? part.image?.height ?? 0,
+
+        exportFrame: mode === "crop"
+          ? {
+              offsetX: cropX,
+              offsetY: cropY,
+              width: cropWidth,
+              height: cropHeight,
+              projectX: (part.x ?? 0) + cropX,
+              projectY: (part.y ?? 0) + cropY
+            }
+          : {
+              offsetX: 0,
+              offsetY: 0,
+              width: bounds?.width ?? 0,
+              height: bounds?.height ?? 0,
+              projectX: bounds?.minX ?? 0,
+              projectY: bounds?.minY ?? 0
+            },
 
         rotation: part.rotation ?? 0,
         physicsRotation: part.physicsRotation ?? 0,
@@ -418,6 +451,7 @@ export function buildManifest(
     })
   };
 }
+
 
 // =========================
 // PNG描画
