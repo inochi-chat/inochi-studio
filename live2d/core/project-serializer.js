@@ -28,7 +28,6 @@ function getImageData(image) {
   return canvas.toDataURL("image/png");
 }
 
-
 export function createProjectData(state) {
   const assets = [];
   const imageIndexes = new Map();
@@ -77,22 +76,21 @@ export function createProjectData(state) {
     images,
     parts,
 
-  paintSettings: state.paintManager ? {
-    color: state.paintManager.color,
-    size: state.paintManager.size,
-    opacity: state.paintManager.opacity,
-    eraser: state.paintManager.eraser,
-    smoothing: state.paintManager.smoothing,
-    taper: state.paintManager.taper
-  } : null,
-    
+    paintSettings: state.paintManager ? {
+      color: state.paintManager.color,
+      size: state.paintManager.size,
+      opacity: state.paintManager.opacity,
+      eraser: state.paintManager.eraser,
+      smoothing: state.paintManager.smoothing,
+      taper: state.paintManager.taper
+    } : null,
+
     meshes: cloneData(state.meshes || []),
     deformers: cloneData(state.deformers || []),
     parameters: cloneData(state.parameters || []),
     bindings: cloneData(state.bindings || []),
     animations: cloneData(state.animations || []),
 
-    // チャット用設定（全身表示など）を落とさない
     chat: state.chat ? cloneData(state.chat) : undefined,
 
     view: {
@@ -102,7 +100,6 @@ export function createProjectData(state) {
     }
   };
 }
-
 
 function loadImage(dataUrl) {
   return new Promise((resolve, reject) => {
@@ -118,7 +115,6 @@ function loadImage(dataUrl) {
   });
 }
 
-
 function restoreAsset(assetIndex, loadedAssets) {
   if (
     assetIndex === null ||
@@ -129,7 +125,6 @@ function restoreAsset(assetIndex, loadedAssets) {
 
   return loadedAssets[assetIndex] || null;
 }
-
 
 export async function restoreProjectData(state, data) {
   if (
@@ -177,8 +172,7 @@ export async function restoreProjectData(state, data) {
   state.images = images;
   state.parts = parts;
 
-  
-  // ペイント管理のIDを復元
+  // ペイント管理のIDと設定を復元
   if (state.paintManager) {
     let maxPaintId = 0;
 
@@ -198,42 +192,39 @@ export async function restoreProjectData(state, data) {
     state.paintManager.nextId = maxPaintId + 1;
     state.paintManager.currentStroke = null;
 
-    const settings = data.paintSettings;
+    const settings = data.paintSettings || {};
 
-        if (settings) {
-      state.paintManager.color =
-        typeof settings.color === "string"
-          ? settings.color
-          : "#ff6699";
+    state.paintManager.color =
+      typeof settings.color === "string"
+        ? settings.color
+        : "#ff6699";
 
-      state.paintManager.size =
-        Number.isFinite(settings.size)
-          ? Math.max(1, Math.min(200, settings.size))
-          : 12;
+    state.paintManager.size =
+      Number.isFinite(settings.size)
+        ? Math.max(1, Math.min(200, settings.size))
+        : 12;
 
-      state.paintManager.opacity =
-        Number.isFinite(settings.opacity)
-          ? Math.max(0, Math.min(1, settings.opacity))
-          : 1;
+    state.paintManager.opacity =
+      Number.isFinite(settings.opacity)
+        ? Math.max(0, Math.min(1, settings.opacity))
+        : 1;
 
-      state.paintManager.eraser =
-        typeof settings.eraser === "boolean"
-          ? settings.eraser
-          : false;
+    state.paintManager.eraser =
+      typeof settings.eraser === "boolean"
+        ? settings.eraser
+        : false;
 
-      state.paintManager.smoothing =
-        Number.isFinite(settings.smoothing)
-          ? Math.max(0, Math.min(0.9, settings.smoothing))
-          : 0.35;
+    state.paintManager.smoothing =
+      Number.isFinite(settings.smoothing)
+        ? Math.max(0, Math.min(0.9, settings.smoothing))
+        : 0.35;
 
-      state.paintManager.taper =
-        Number.isFinite(settings.taper)
-          ? Math.max(0, Math.min(1, settings.taper))
-          : 0.35;
-    }
+    state.paintManager.taper =
+      Number.isFinite(settings.taper)
+        ? Math.max(0, Math.min(1, settings.taper))
+        : 0.35;
   }
 
-  
   state.meshes = cloneData(data.meshes || []);
   state.deformers = cloneData(data.deformers || []);
   state.parameters = cloneData(data.parameters || []);
@@ -322,12 +313,12 @@ export async function restoreProjectData(state, data) {
   state.project.modified = false;
 
   state.refreshPartList?.();
+  state.refreshPaintUI?.();
   state.requestRender?.();
   state.requestTimelineRender?.();
 
   return true;
 }
-
 
 function getNextId(items, prefix) {
   let maxId = 0;
@@ -347,7 +338,6 @@ function getNextId(items, prefix) {
 
   return maxId + 1;
 }
-
 
 export function downloadProjectFile(state) {
   const data = createProjectData(state);
@@ -377,7 +367,6 @@ export function downloadProjectFile(state) {
     state.project.modified = false;
   }
 }
-
 
 export async function readProjectFile(state, file) {
   if (!file) {
