@@ -191,6 +191,15 @@ export function duplicatePart(state, partId) {
         : undefined
     })),
 
+    maskStrokes: (
+      original.maskStrokes || []
+    ).map(stroke => ({
+      ...stroke,
+      points: (stroke.points || []).map(point => ({
+        ...point
+      }))
+    })),
+
     createdAt: Date.now()
   };
 
@@ -205,6 +214,7 @@ export function duplicatePart(state, partId) {
 
   return duplicate;
 }
+
 
 // 重なり順を変更する共通処理
 function changePartOrder(state, partId, action) {
