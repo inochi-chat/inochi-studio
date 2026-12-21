@@ -168,15 +168,34 @@ export function duplicatePart(state, partId) {
 
   const duplicate = {
     ...original,
+
     id: `part_${state.partManager.nextId++}`,
     name: `${original.name} コピー`,
-    x: original.x + 20,
-    y: original.y + 20,
-    deformerIds: [...original.deformerIds],
+
+    x: (original.x || 0) + 20,
+    y: (original.y || 0) + 20,
+
+    deformerIds: [
+      ...(original.deformerIds || [])
+    ],
+
+    paintStrokes: (
+      original.paintStrokes || []
+    ).map(stroke => ({
+      ...stroke,
+      points: (stroke.points || []).map(point => ({
+        ...point
+      })),
+      runs: stroke.runs
+        ? stroke.runs.map(run => ({ ...run }))
+        : undefined
+    })),
+
     createdAt: Date.now()
   };
 
   state.parts.push(duplicate);
+
   selectPart(state, duplicate.id);
 
   recordHistory(state);
