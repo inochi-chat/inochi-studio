@@ -352,8 +352,16 @@ export function downloadProjectFile(state) {
 
   link.href = url;
 
-  link.download =
-    `${state.project?.name || "inochi-model"}.inochi.json`;
+const safeName = String(
+  state.project?.name || "inochi-model"
+)
+  .replace(/[\\/:*?"<>|]/g, "_")
+  .replace(/^\.+|\.+$/g, "")
+  .trim()
+  .slice(0, 80);
+
+link.download =
+  `${safeName || "inochi-model"}.inochi.json`;
 
   document.body.appendChild(link);
   link.click();
