@@ -7,6 +7,8 @@ const DEFAULT_SETTINGS = {
   opacity: 1,
   eraser: false,
   smoothing: 0.35
+  smoothing: 0.35,
+  taper: 0.35
 };
 
 export function initializePaintManager(state) {
@@ -14,6 +16,8 @@ export function initializePaintManager(state) {
     ...DEFAULT_SETTINGS,
     nextId: 1,
     currentStroke: null
+    smoothing: 0.35,
+    taper: 0.35
   };
 
   state.parts.forEach(part => {
@@ -60,6 +64,13 @@ export function setPaintSettings(state, settings = {}) {
     );
   }
 
+  if (Number.isFinite(settings.taper)) {
+    manager.taper = Math.max(
+      0,
+      Math.min(1, settings.taper)
+    );
+  }
+  
   state.refreshPaintUI?.();
 
   return true;
@@ -98,6 +109,7 @@ export function beginPaintStroke(state, partId, point) {
     opacity: manager.opacity,
     eraser: manager.eraser,
     smoothing: manager.smoothing ?? 0.35,
+    taper: manager.taper ?? 0.35,
     points: [{
       x: point.x,
       y: point.y
