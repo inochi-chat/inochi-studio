@@ -269,6 +269,103 @@ function partBounds(parts) {
 }
 
 // ---------- 画像とブラシ塗りを合成 ----------
+
+function drawExportTaperedStroke(context, stroke) {
+  const points = stroke.points || [];
+  if (!points.length) return;
+
+  const size = Math.max(1, stroke.size || 1);
+  const taper = Math.max(0, Math.min(1, stroke.taper ?? 0));
+
+  context.strokeStyle = stroke.color || "#ff6699";
+  context.fillStyle = stroke.color || "#ff6699";
+  context.lineCap = "round";
+  context.lineJoin = "round";
+
+  if (points.length === 1) {
+    context.beginPath();
+    context.arc(
+      points[0].x,
+      points[0].y,
+      size / 2,
+      0,
+      Math.PI * 2
+    );
+    context.fill();
+    return;
+  }
+
+  const lengths = [];
+  let totalLength = 0;
+
+  for (let i = 1; i < points.length; i++) {
+    const distance = Math.hypot(
+      points[i].x - points[i - 1].x,
+      points[i].y - points[i - 1].y
+    );
+
+    lengths.push(distance);
+    totalLength += distance;
+  }
+
+  if (totalLength < 0.001 || taper <= 0) {
+    context.lineWidth = size;
+    context.beginPath();
+    context.moveTo(points[0].x, points[0].y);
+
+    for (let i = 1; i < points.length - 1; i++) {
+      const current = points[i];
+      const next = points[i + 1];
+
+      context.quadraticCurveTo(
+        current.x,
+        current.y,
+        (current.x + next.x) / 2,
+        (current.y + next.y) / 2
+      );
+    }
+
+    const last = points[points.length - 1];
+    context.lineTo(last.x, last.y);
+    context.stroke();
+    return;
+  }
+
+  const taperLength = totalLength * taper * 0.35;
+  let traveled = 0;
+
+  for (let i = 0; i < lengths.length; i++) {
+    const start = points[i];
+    const end = points[i + 1];
+    const distance = lengths[i];
+
+    if (distance < 0.001) continue;
+
+    const middle = traveled + distance / 2;
+
+    const startFactor = taperLength > 0
+      ? Math.min(1, middle / taperLength)
+      : 1;
+
+    const endFactor = taperLength > 0
+      ? Math.min(1, (totalLength - middle) / taperLength)
+      : 1;
+
+    const factor = Math.max(
+      0.08,
+      Math.min(startFactor, endFactor)
+    );
+
+    context.lineWidth = size * factor;
+    context.beginPath();
+    context.moveTo(start.x, start.y);
+    context.lineTo(end.x, end.y);
+    context.stroke();
+
+    traveled += distance;
+  }
+}
+
 function drawPartCanvas(part, mode, bounds) {
   const width = Math.max(1, Math.round(part.width ?? 0));
   const height = Math.max(1, Math.round(part.height ?? 0));
@@ -283,7 +380,6 @@ function drawPartCanvas(part, mode, bounds) {
     throw new Error("画像を書き出せません");
   }
 
-  // 元画像
   combinedCtx.drawImage(
     part.image,
     0,
@@ -292,7 +388,6 @@ function drawPartCanvas(part, mode, bounds) {
     height
   );
 
-  // ブラシ用レイヤー
   const paintLayer = document.createElement("canvas");
   paintLayer.width = width;
   paintLayer.height = height;
@@ -303,12 +398,7 @@ function drawPartCanvas(part, mode, bounds) {
     throw new Error("塗りレイヤーを作成できません");
   }
 
-  // ブラシの線を描画
   for (const stroke of part.paintStrokes || []) {
-    const points = stroke.points || [];
-
-    if (!points.length) continue;
-
     paintCtx.save();
 
     paintCtx.globalAlpha = Math.max(
@@ -317,68 +407,20 @@ function drawPartCanvas(part, mode, bounds) {
     );
 
     paintCtx.globalCompositeOperation =
-      stroke.eraser
-        ? "destination-out"
-        : "source-over";
+      stroke.eraser ? "destination-out" : "source-over";
 
-    paintCtx.strokeStyle = stroke.color || "#ff6699";
-    paintCtx.fillStyle = stroke.color || "#ff6699";
-    paintCtx.lineWidth = Math.max(1, stroke.size || 1);
-    paintCtx.lineCap = "round";
-    paintCtx.lineJoin = "round";
-
-    if (points.length === 1) {
-      paintCtx.beginPath();
-
-      paintCtx.arc(
-        points[0].x,
-        points[0].y,
-        Math.max(1, (stroke.size || 1) / 2),
-        0,
-        Math.PI * 2
-      );
-
-      paintCtx.fill();
-    } else {
-      paintCtx.beginPath();
-      paintCtx.moveTo(points[0].x, points[0].y);
-
-      if (points.length === 2) {
-        paintCtx.lineTo(points[1].x, points[1].y);
-      } else {
-        for (let i = 1; i < points.length - 1; i++) {
-          const current = points[i];
-          const next = points[i + 1];
-
-          paintCtx.quadraticCurveTo(
-            current.x,
-            current.y,
-            (current.x + next.x) / 2,
-            (current.y + next.y) / 2
-          );
-        }
-
-        const last = points[points.length - 1];
-
-        paintCtx.lineTo(last.x, last.y);
-      }
-
-      paintCtx.stroke();
-    }
+    drawExportTaperedStroke(paintCtx, stroke);
 
     paintCtx.restore();
   }
 
-  // 元画像の透明部分から塗りがはみ出さないようにする
   paintCtx.save();
   paintCtx.globalCompositeOperation = "destination-in";
   paintCtx.drawImage(part.image, 0, 0, width, height);
   paintCtx.restore();
 
-  // 元画像と塗りを合成
   combinedCtx.drawImage(paintLayer, 0, 0);
 
-  // 書き出し用キャンバス
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
 
@@ -437,6 +479,7 @@ function drawPartCanvas(part, mode, bounds) {
 
   return canvas;
 }
+
 
 function canvasToPngBytes(canvas) {
   return new Promise((resolve, reject) => {
