@@ -46,6 +46,7 @@ import { initializeFeaturesAll } from "./ui/features-all.js?v=2500";
 
 import { initializeAiCutout } from "./ai/ai-cutout.js?v=2500";
 import { initializeSheetSlicer } from "./ui/sheet-slicer.js?v=2500";
+import { initializeSheetPartsImport } from "./ui/sheet-parts-import.js";
 import { initializeInpaint } from "./ui/inpaint.js?v=2500";
 
 import { initializeSelectTools } from "./ui/select-tools.js?v=2500";
@@ -218,6 +219,7 @@ function startEditor() {
 
   initializeAiCutout(state);
   initializeSheetSlicer(state);
+  initializeSheetPartsImport(state);
   initializeInpaint(state);
 
   // -------------------------------------
