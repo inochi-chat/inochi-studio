@@ -21,7 +21,6 @@ import {
 } from "./core/panel-controls.js";
 
 import { initializeProjectControls } from "./core/project-controls.js";
-import { initializeWorkspaceControls } from "./core/workspace-controls.js";
 
 import { initializeParameterControls } from "./parameters/parameter-controls.js";
 import { renderParameterUI } from "./parameters/parameter-ui.js";
@@ -145,9 +144,7 @@ function startEditor() {
   initializeHistory(state);
   initializeHistoryControls(state);
 
-  // ワークスペース表示切替
-  initializeWorkspaceControls();
-
+ 
   // メニュー
   initializeEditorMenu();
 
