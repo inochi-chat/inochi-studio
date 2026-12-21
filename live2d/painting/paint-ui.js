@@ -5,6 +5,13 @@ import {
   setSymmetrySettings
 } from "./paint-manager.js";
 
+import {
+  initializePalette,
+  getPaletteColors,
+  addPaletteColor,
+  removePaletteColor
+} from "./palette-manager.js";
+
 const COLOR_PRESETS = [
   "#ff6699", "#ff3366", "#ff9900",
   "#ffcc33", "#ffff66", "#66cc66",
@@ -45,6 +52,7 @@ export function initializePaintUI(state) {
       <div class="paint-label">カラー</div>
       <input type="color" id="paintColor"
         value="#ff6699" class="paint-color-input">
+
       <div class="paint-color-grid">
         ${COLOR_PRESETS.map(color => `
           <button type="button"
@@ -53,6 +61,18 @@ export function initializePaintUI(state) {
             style="background:${color}"
             aria-label="${color}"></button>
         `).join("")}
+      </div>
+    </div>
+
+    <div class="paint-control">
+      <div class="paint-label">📚 マイパレット</div>
+      <button type="button" id="addPaletteColor"
+        class="paint-action-button">
+        ＋ 現在の色を登録
+      </button>
+      <div id="customPalette" class="custom-palette"></div>
+      <div class="paint-help">
+        登録した色は次回も保存されます。最大48色。
       </div>
     </div>
 
@@ -124,65 +144,42 @@ export function initializePaintUI(state) {
       <input type="range" id="paintExpand"
         min="0" max="3" step="1" value="1"
         class="paint-range">
-      <div class="paint-help">
-        0px：塗り足しなし<br>
-        1px：標準<br>
-        2px：広め<br>
-        3px：最大
-      </div>
     </div>
 
-    <div class="paint-symmetry-section">
-      <div class="paint-symmetry-title">🪞 対称編集</div>
+    <div class="paint-control">
+      <div class="paint-label">🪞 対称編集</div>
 
-      <div class="paint-control">
-        <div class="paint-label">対称方向</div>
-        <div class="paint-mode-buttons">
-          <button type="button" id="symmetryHorizontal"
-            class="paint-action-button">
-            ↔ 左右対称 OFF
-          </button>
-          <button type="button" id="symmetryVertical"
-            class="paint-action-button">
-            ↕ 上下対称 OFF
-          </button>
-        </div>
-      </div>
+      <label class="paint-check">
+        <input type="checkbox" id="symmetryHorizontal">
+        左右対称
+      </label>
 
-      <div class="paint-control">
-        <label class="paint-check-label">
-          <input type="checkbox" id="symmetryGuides">
-          <span>対称ガイドを表示</span>
-        </label>
-      </div>
+      <label class="paint-check">
+        <input type="checkbox" id="symmetryVertical">
+        上下対称
+      </label>
 
-      <div class="paint-control">
-        <div class="paint-label">
-          中心 X
-          <span id="symmetryCenterXValue">0</span>
-        </div>
+      <label class="paint-check">
+        <input type="checkbox" id="symmetryGuides" checked>
+        中心ガイドを表示
+      </label>
+
+      <div class="paint-label">
+        中心 X
         <input type="number" id="symmetryCenterX"
-          value="0" step="1" class="paint-number-input">
+          class="paint-number" step="1">
       </div>
 
-      <div class="paint-control">
-        <div class="paint-label">
-          中心 Y
-          <span id="symmetryCenterYValue">0</span>
-        </div>
+      <div class="paint-label">
+        中心 Y
         <input type="number" id="symmetryCenterY"
-          value="0" step="1" class="paint-number-input">
+          class="paint-number" step="1">
       </div>
 
-      <button type="button" id="symmetryCenterReset"
-        class="paint-action-button paint-full-button">
-        🎯 中心を初期位置に戻す
+      <button type="button" id="resetSymmetryCenter"
+        class="paint-action-button">
+        中心位置をリセット
       </button>
-
-      <div class="paint-help">
-        左右対称は縦の中心線、上下対称は横の中心線を基準に描画します。
-        中心位置はパーツ内の座標です。
-      </div>
     </div>
 
     <div class="paint-control">
@@ -224,12 +221,12 @@ export function initializePaintUI(state) {
       }
 
       #paintSettings .paint-action-button {
-        min-height: 46px;
+        min-height: 42px;
         border: 1px solid #55536e;
         border-radius: 9px;
         background: #29283b;
         color: white;
-        font-size: 14px;
+        font-size: 13px;
         touch-action: manipulation;
       }
 
@@ -267,6 +264,41 @@ export function initializePaintUI(state) {
         outline-offset: 2px;
       }
 
+      #paintSettings .custom-palette {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 8px;
+        margin-top: 10px;
+      }
+
+      #paintSettings .palette-item {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+      }
+
+      #paintSettings .palette-color-button {
+        width: 100%;
+        height: 38px;
+        border: 2px solid rgba(255,255,255,.4);
+        border-radius: 7px;
+      }
+
+      #paintSettings .palette-color-button.active {
+        outline: 3px solid #a78bfa;
+        outline-offset: 2px;
+      }
+
+      #paintSettings .palette-delete-button {
+        min-height: 28px;
+        border: 1px solid #79505c;
+        border-radius: 6px;
+        background: #492d3a;
+        color: white;
+        font-size: 11px;
+      }
+
       #paintSettings .paint-range {
         width: 100%;
         min-height: 36px;
@@ -298,6 +330,30 @@ export function initializePaintUI(state) {
         line-height: 1.8;
       }
 
+      #paintSettings .paint-check {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        min-height: 38px;
+        font-size: 13px;
+      }
+
+      #paintSettings .paint-check input {
+        width: 20px;
+        height: 20px;
+        accent-color: #a78bfa;
+      }
+
+      #paintSettings .paint-number {
+        width: 110px;
+        min-height: 34px;
+        border: 1px solid #55536e;
+        border-radius: 7px;
+        background: #29283b;
+        color: white;
+        padding: 4px 8px;
+      }
+
       #paintSettings .paint-danger-button {
         width: 100%;
         min-height: 44px;
@@ -317,51 +373,6 @@ export function initializePaintUI(state) {
         color: #d6c9ff;
         font-size: 12px;
         line-height: 1.6;
-      }
-
-      #paintSettings .paint-symmetry-section {
-        margin-top: 20px;
-        padding: 12px;
-        border: 1px solid #55536e;
-        border-radius: 12px;
-        background: rgba(139,92,246,.07);
-      }
-
-      #paintSettings .paint-symmetry-title {
-        font-size: 15px;
-        font-weight: 700;
-        color: #d6c9ff;
-      }
-
-      #paintSettings .paint-check-label {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        min-height: 40px;
-        font-size: 13px;
-      }
-
-      #paintSettings .paint-check-label input {
-        width: 20px;
-        height: 20px;
-        accent-color: #a78bfa;
-      }
-
-      #paintSettings .paint-number-input {
-        width: 100%;
-        min-height: 42px;
-        box-sizing: border-box;
-        padding: 8px;
-        border: 1px solid #55536e;
-        border-radius: 8px;
-        background: #29283b;
-        color: white;
-        font-size: 15px;
-      }
-
-      #paintSettings .paint-full-button {
-        width: 100%;
-        margin-top: 12px;
       }
     </style>
   `;
@@ -396,14 +407,14 @@ export function initializePaintUI(state) {
   const clearButton = $("#clearPaintButton");
   const status = $("#paintModeStatus");
 
-  const horizontalButton = $("#symmetryHorizontal");
-  const verticalButton = $("#symmetryVertical");
-  const guidesInput = $("#symmetryGuides");
-  const centerXInput = $("#symmetryCenterX");
-  const centerYInput = $("#symmetryCenterY");
-  const centerXValue = $("#symmetryCenterXValue");
-  const centerYValue = $("#symmetryCenterYValue");
-  const centerResetButton = $("#symmetryCenterReset");
+  const paletteContainer = $("#customPalette");
+  const addPaletteButton = $("#addPaletteColor");
+
+  const symmetryHorizontal = $("#symmetryHorizontal");
+  const symmetryVertical = $("#symmetryVertical");
+  const symmetryGuides = $("#symmetryGuides");
+  const symmetryCenterX = $("#symmetryCenterX");
+  const symmetryCenterY = $("#symmetryCenterY");
 
   state.fillTolerance = Math.max(
     0,
@@ -415,57 +426,76 @@ export function initializePaintUI(state) {
     Math.min(3, Number(state.fillExpand ?? 1))
   );
 
-  state.symmetryHorizontal = !!state.symmetryHorizontal;
-  state.symmetryVertical = !!state.symmetryVertical;
-  state.symmetryCenterX = Number(state.symmetryCenterX ?? 0);
-  state.symmetryCenterY = Number(state.symmetryCenterY ?? 0);
-
-  if (state.showSymmetryGuides === undefined) {
-    state.showSymmetryGuides = true;
-  }
-
   toleranceInput.value = state.fillTolerance;
   expandInput.value = state.fillExpand;
 
-  function applySymmetrySettings() {
-    setSymmetrySettings(state, {
-      horizontal: state.symmetryHorizontal,
-      vertical: state.symmetryVertical,
-      centerX: state.symmetryCenterX,
-      centerY: state.symmetryCenterY,
-      showGuides: state.showSymmetryGuides
+  function refreshPaletteUI() {
+    const colors = getPaletteColors(state);
+    const currentColor = state.paintManager?.color || "#ff6699";
+
+    paletteContainer.innerHTML = colors.map(color => `
+      <div class="palette-item">
+        <button type="button"
+          class="palette-color-button"
+          data-color="${color}"
+          style="background:${color}"
+          aria-label="${color}を選択"></button>
+        <button type="button"
+          class="palette-delete-button"
+          data-delete-color="${color}">
+          削除
+        </button>
+      </div>
+    `).join("");
+
+    paletteContainer.querySelectorAll(
+      ".palette-color-button"
+    ).forEach(button => {
+      button.classList.toggle(
+        "active",
+        button.dataset.color.toLowerCase() === currentColor.toLowerCase()
+      );
+
+      button.addEventListener("click", () => {
+        setPaintSettings(state, {
+          color: button.dataset.color
+        });
+        refreshPaintUI();
+      });
     });
 
-    refreshSymmetryUI();
-    state.requestRender?.();
+    paletteContainer.querySelectorAll(
+      ".palette-delete-button"
+    ).forEach(button => {
+      button.addEventListener("click", () => {
+        removePaletteColor(state, button.dataset.deleteColor);
+        refreshPaletteUI();
+        refreshPaintUI();
+      });
+    });
   }
 
   function refreshSymmetryUI() {
-    horizontalButton.classList.toggle(
-      "active",
-      state.symmetryHorizontal
-    );
+    symmetryHorizontal.checked = !!state.symmetryHorizontal;
+    symmetryVertical.checked = !!state.symmetryVertical;
+    symmetryGuides.checked = state.showSymmetryGuides !== false;
 
-    verticalButton.classList.toggle(
-      "active",
-      state.symmetryVertical
-    );
+    symmetryCenterX.value = state.symmetryCenterX ?? "";
+    symmetryCenterY.value = state.symmetryCenterY ?? "";
+  }
 
-    horizontalButton.textContent = state.symmetryHorizontal
-      ? "↔ 左右対称 ON"
-      : "↔ 左右対称 OFF";
-
-    verticalButton.textContent = state.symmetryVertical
-      ? "↕ 上下対称 ON"
-      : "↕ 上下対称 OFF";
-
-    guidesInput.checked = !!state.showSymmetryGuides;
-
-    centerXInput.value = state.symmetryCenterX;
-    centerYInput.value = state.symmetryCenterY;
-
-    centerXValue.textContent = state.symmetryCenterX;
-    centerYValue.textContent = state.symmetryCenterY;
+  function updateSymmetrySettings() {
+    setSymmetrySettings(state, {
+      horizontal: symmetryHorizontal.checked,
+      vertical: symmetryVertical.checked,
+      showGuides: symmetryGuides.checked,
+      centerX: symmetryCenterX.value === ""
+        ? null
+        : Number(symmetryCenterX.value),
+      centerY: symmetryCenterY.value === ""
+        ? null
+        : Number(symmetryCenterY.value)
+    });
   }
 
   function activatePaintTool(eraser) {
@@ -524,6 +554,8 @@ export function initializePaintUI(state) {
       );
     });
 
+    refreshPaletteUI();
+
     panel.querySelectorAll(".paint-size-button").forEach(button => {
       button.classList.toggle(
         "active",
@@ -578,6 +610,17 @@ export function initializePaintUI(state) {
     });
   });
 
+  addPaletteButton.addEventListener("click", () => {
+    const color = state.paintManager?.color || colorInput.value;
+
+    if (!addPaletteColor(state, color)) {
+      alert("この色は登録済みか、パレットがいっぱいです。");
+      return;
+    }
+
+    refreshPaletteUI();
+  });
+
   sizeInput.addEventListener("input", () => {
     setPaintSettings(state, {
       size: Number(sizeInput.value)
@@ -625,60 +668,35 @@ export function initializePaintUI(state) {
     refreshPaintUI();
   });
 
+  symmetryHorizontal.addEventListener("change", updateSymmetrySettings);
+  symmetryVertical.addEventListener("change", updateSymmetrySettings);
+  symmetryGuides.addEventListener("change", updateSymmetrySettings);
+
+  symmetryCenterX.addEventListener("change", updateSymmetrySettings);
+  symmetryCenterY.addEventListener("change", updateSymmetrySettings);
+
+  $("#resetSymmetryCenter").addEventListener("click", () => {
+    const part = state.parts.find(
+      item => item.id === state.selectedPartId
+    );
+
+    const image = part?.image;
+
+    const width = image?.naturalWidth || image?.width || 0;
+    const height = image?.naturalHeight || image?.height || 0;
+
+    symmetryCenterX.value = width / 2;
+    symmetryCenterY.value = height / 2;
+
+    updateSymmetrySettings();
+  });
+
   brushButton.addEventListener("click", () => {
     activatePaintTool(false);
   });
 
   eraserButton.addEventListener("click", () => {
     activatePaintTool(true);
-  });
-
-  horizontalButton.addEventListener("click", () => {
-    state.symmetryHorizontal = !state.symmetryHorizontal;
-    applySymmetrySettings();
-  });
-
-  verticalButton.addEventListener("click", () => {
-    state.symmetryVertical = !state.symmetryVertical;
-    applySymmetrySettings();
-  });
-
-  guidesInput.addEventListener("change", () => {
-    state.showSymmetryGuides = guidesInput.checked;
-    applySymmetrySettings();
-  });
-
-  centerXInput.addEventListener("change", () => {
-    state.symmetryCenterX = Number(centerXInput.value) || 0;
-    applySymmetrySettings();
-  });
-
-  centerYInput.addEventListener("change", () => {
-    state.symmetryCenterY = Number(centerYInput.value) || 0;
-    applySymmetrySettings();
-  });
-
-  centerResetButton.addEventListener("click", () => {
-    const part = state.parts?.find(
-      item => item.id === state.selectedPartId
-    );
-
-    const width =
-      part?.width ||
-      part?.image?.naturalWidth ||
-      part?.image?.width ||
-      0;
-
-    const height =
-      part?.height ||
-      part?.image?.naturalHeight ||
-      part?.image?.height ||
-      0;
-
-    state.symmetryCenterX = width / 2;
-    state.symmetryCenterY = height / 2;
-
-    applySymmetrySettings();
   });
 
   clearButton.addEventListener("click", () => {
@@ -707,19 +725,13 @@ export function initializePaintUI(state) {
   });
 
   state.refreshPaintUI = refreshPaintUI;
+  state.refreshPaletteUI = refreshPaletteUI;
   state.refreshSymmetryUI = refreshSymmetryUI;
 
+  initializePalette(state);
+  refreshPaletteUI();
   refreshSymmetryUI();
   refreshPaintUI();
-
-  // 初期設定をペイントマネージャーへ反映
-  setSymmetrySettings(state, {
-    horizontal: state.symmetryHorizontal,
-    vertical: state.symmetryVertical,
-    centerX: state.symmetryCenterX,
-    centerY: state.symmetryCenterY,
-    showGuides: state.showSymmetryGuides
-  });
 
   console.log("Paint UI: Ready");
 
