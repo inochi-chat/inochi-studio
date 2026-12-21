@@ -2,8 +2,8 @@
 import { createPart } from "../parts/part-manager.js";
 
 // =====================================
-// パーツZIP読み込み
-// シートZIP / 通常パーツZIP対応
+// パーツZIP読み込み 3.0
+// CRC検証・ファイル照合・メモリ管理
 // =====================================
 
 const MAX_ZIP_SIZE = 100 * 1024 * 1024;
@@ -33,7 +33,41 @@ const CATEGORY_OF = {
 };
 
 // =====================================
-// ZIP読み込み
+// CRC32
+// =====================================
+
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+
+    for (let k = 0; k < 8; k++) {
+      c = c & 1
+        ? 0xedb88320 ^ (c >>> 1)
+        : c >>> 1;
+    }
+
+    table[n] = c >>> 0;
+  }
+
+  return table;
+})();
+
+function crc32(bytes) {
+  let crc = 0xffffffff;
+
+  for (let i = 0; i < bytes.length; i++) {
+    crc =
+      CRC_TABLE[(crc ^ bytes[i]) & 0xff] ^
+      (crc >>> 8);
+  }
+
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+// =====================================
+// ZIP展開
 // =====================================
 
 async function decompressRaw(bytes) {
@@ -56,6 +90,10 @@ async function decompressRaw(bytes) {
   }
 }
 
+// =====================================
+// ZIP読み込み
+// =====================================
+
 async function readZip(buffer) {
   const view = new DataView(buffer);
   const bytes = new Uint8Array(buffer);
@@ -68,8 +106,12 @@ async function readZip(buffer) {
       i + 22 <= bytes.length &&
       view.getUint32(i, true) === 0x06054b50
     ) {
-      eocd = i;
-      break;
+      const commentLength = view.getUint16(i + 20, true);
+
+      if (i + 22 + commentLength === bytes.length) {
+        eocd = i;
+        break;
+      }
     }
   }
 
@@ -95,13 +137,16 @@ async function readZip(buffer) {
   }
 
   if (
-    centralOffset + centralSize > eocd ||
+    centralOffset + centralSize !== eocd ||
     centralOffset >= bytes.length
   ) {
     throw new Error("ZIPの情報が不正です");
   }
 
-  const decoder = new TextDecoder("utf-8");
+  const decoder = new TextDecoder("utf-8", {
+    fatal: true
+  });
+
   const files = new Map();
 
   let offset = centralOffset;
@@ -109,7 +154,7 @@ async function readZip(buffer) {
 
   for (let i = 0; i < count; i++) {
     if (
-      offset + 46 > bytes.length ||
+      offset + 46 > eocd ||
       view.getUint32(offset, true) !== 0x02014b50
     ) {
       throw new Error("ZIPのファイル情報を読み取れません");
@@ -117,7 +162,7 @@ async function readZip(buffer) {
 
     const flags = view.getUint16(offset + 8, true);
     const method = view.getUint16(offset + 10, true);
-    const crc = view.getUint32(offset + 16, true);
+    const expectedCrc = view.getUint32(offset + 16, true);
     const compressedSize = view.getUint32(offset + 20, true);
     const uncompressedSize = view.getUint32(offset + 24, true);
     const nameLength = view.getUint16(offset + 28, true);
@@ -128,19 +173,34 @@ async function readZip(buffer) {
     const recordEnd =
       offset + 46 + nameLength + extraLength + commentLength;
 
-    if (recordEnd > bytes.length) {
+    if (recordEnd > eocd) {
       throw new Error("ZIPのファイル情報が不正です");
     }
 
-    const name = decoder.decode(
-      bytes.subarray(offset + 46, offset + 46 + nameLength)
-    );
+    if (
+      compressedSize === 0xffffffff ||
+      uncompressedSize === 0xffffffff ||
+      localOffset === 0xffffffff
+    ) {
+      throw new Error("大容量ZIP形式には対応していません");
+    }
+
+    let name;
+
+    try {
+      name = decoder.decode(
+        bytes.subarray(offset + 46, offset + 46 + nameLength)
+      );
+    } catch {
+      throw new Error("ZIP内のファイル名を読み取れません");
+    }
 
     if (
       !name ||
       name.includes("..") ||
       name.startsWith("/") ||
-      name.includes("\\")
+      name.includes("\\") ||
+      name.includes("\0")
     ) {
       throw new Error("ZIP内のファイル名が不正です");
     }
@@ -167,7 +227,7 @@ async function readZip(buffer) {
     }
 
     if (
-      localOffset + 30 > bytes.length ||
+      localOffset + 30 > centralOffset ||
       view.getUint32(localOffset, true) !== 0x04034b50
     ) {
       throw new Error("ZIPの画像データを読み取れません");
@@ -178,16 +238,32 @@ async function readZip(buffer) {
     const localNameLength = view.getUint16(localOffset + 26, true);
     const localExtraLength = view.getUint16(localOffset + 28, true);
 
+    const localNameStart = localOffset + 30;
+    const localNameEnd = localNameStart + localNameLength;
+
     if (
       localFlags !== flags ||
-      localMethod !== method
+      localMethod !== method ||
+      localNameEnd + localExtraLength > centralOffset
     ) {
       throw new Error("ZIPのデータ情報が一致しません");
     }
 
-    const dataStart =
-      localOffset + 30 + localNameLength + localExtraLength;
+    let localName;
 
+    try {
+      localName = decoder.decode(
+        bytes.subarray(localNameStart, localNameEnd)
+      );
+    } catch {
+      throw new Error("ZIP内のファイル名が不正です");
+    }
+
+    if (localName !== name) {
+      throw new Error("ZIPのファイル名が一致しません");
+    }
+
+    const dataStart = localNameEnd + localExtraLength;
     const dataEnd = dataStart + compressedSize;
 
     if (
@@ -207,9 +283,19 @@ async function readZip(buffer) {
       throw new Error("ZIPの展開サイズが一致しません");
     }
 
+    if (crc32(data) !== expectedCrc) {
+      throw new Error(
+        `${name} のデータが破損しています`
+      );
+    }
+
     files.set(name, data);
 
     offset = recordEnd;
+  }
+
+  if (offset !== centralOffset + centralSize) {
+    throw new Error("ZIPのファイル情報の長さが一致しません");
   }
 
   return files;
@@ -228,9 +314,19 @@ function loadPng(bytes) {
     const url = URL.createObjectURL(blob);
     const image = new Image();
 
-    image.onload = () => {
-      URL.revokeObjectURL(url);
+    let finished = false;
 
+    const cleanup = () => {
+      if (finished) return;
+
+      finished = true;
+      URL.revokeObjectURL(url);
+      image.onload = null;
+      image.onerror = null;
+      image.src = "";
+    };
+
+    image.onload = () => {
       const width = image.naturalWidth;
       const height = image.naturalHeight;
 
@@ -239,7 +335,10 @@ function loadPng(bytes) {
         !height ||
         width * height > MAX_IMAGE_PIXELS
       ) {
-        reject(new Error("パーツ画像のサイズが大きすぎます"));
+        cleanup();
+        reject(
+          new Error("パーツ画像のサイズが大きすぎます")
+        );
         return;
       }
 
@@ -250,16 +349,33 @@ function loadPng(bytes) {
       const ctx = canvas.getContext("2d");
 
       if (!ctx) {
-        reject(new Error("画像キャンバスを作成できません"));
+        canvas.width = 1;
+        canvas.height = 1;
+        cleanup();
+
+        reject(
+          new Error("画像キャンバスを作成できません")
+        );
         return;
       }
 
-      ctx.drawImage(image, 0, 0);
-      resolve(canvas);
+      try {
+        ctx.drawImage(image, 0, 0);
+        cleanup();
+        resolve(canvas);
+      } catch {
+        canvas.width = 1;
+        canvas.height = 1;
+        cleanup();
+
+        reject(
+          new Error("PNG画像を読み込めません")
+        );
+      }
     };
 
     image.onerror = () => {
-      URL.revokeObjectURL(url);
+      cleanup();
       reject(new Error("PNG画像を読み込めません"));
     };
 
@@ -268,7 +384,7 @@ function loadPng(bytes) {
 }
 
 // =====================================
-// マニフェスト検証
+// 共通処理
 // =====================================
 
 function readNumber(value, fallback = 0) {
@@ -277,6 +393,15 @@ function readNumber(value, fallback = 0) {
   return Number.isFinite(number)
     ? number
     : fallback;
+}
+
+function releaseCanvases(items) {
+  for (const item of items) {
+    if (item.canvas) {
+      item.canvas.width = 1;
+      item.canvas.height = 1;
+    }
+  }
 }
 
 // =====================================
@@ -352,111 +477,124 @@ async function importSheetZip(state, file) {
     ? Math.min(1, 1200 / processedWidth)
     : 1;
 
-  // 全PNGを先に読み込む
   const prepared = [];
 
-  for (const meta of manifest.parts) {
-    if (
-      !meta ||
-      typeof meta.file !== "string" ||
-      !meta.file.endsWith(".png")
-    ) {
-      continue;
-    }
+  try {
+    for (const meta of manifest.parts) {
+      if (
+        !meta ||
+        typeof meta.file !== "string" ||
+        !meta.file.endsWith(".png") ||
+        meta.file.includes("/") ||
+        meta.file.includes("\\") ||
+        meta.file.includes("..")
+      ) {
+        throw new Error("パーツのファイル名が不正です");
+      }
 
-    const png = files.get(meta.file);
+      const png = files.get(meta.file);
 
-    if (!png) {
-      throw new Error(
-        `${meta.file} がZIP内に見つかりません`
-      );
-    }
-
-    const canvas = await loadPng(png);
-
-    let x;
-    let y;
-    let width;
-    let height;
-
-    if (isSheet) {
-      x = Number.isFinite(meta.x)
-        ? meta.x
-        : readNumber(meta.xRatio) * processedWidth;
-
-      y = Number.isFinite(meta.y)
-        ? meta.y
-        : readNumber(meta.yRatio) * processedHeight;
-
-      width = canvas.width;
-      height = canvas.height;
-    } else {
-      const frame = meta.exportFrame;
-
-      if (!frame) {
+      if (!png) {
         throw new Error(
-          `${meta.file} の配置情報がありません`
+          `${meta.file} がZIP内に見つかりません`
         );
       }
 
-      x = readNumber(frame.projectX);
-      y = readNumber(frame.projectY);
+      const canvas = await loadPng(png);
 
-      width = canvas.width;
-      height = canvas.height;
+      let x;
+      let y;
+      let width;
+      let height;
+
+      if (isSheet) {
+        x = Number.isFinite(meta.x)
+          ? meta.x
+          : readNumber(meta.xRatio) * processedWidth;
+
+        y = Number.isFinite(meta.y)
+          ? meta.y
+          : readNumber(meta.yRatio) * processedHeight;
+
+        width = canvas.width;
+        height = canvas.height;
+      } else {
+        const frame = meta.exportFrame;
+
+        if (!frame) {
+          canvas.width = 1;
+          canvas.height = 1;
+
+          throw new Error(
+            `${meta.file} の配置情報がありません`
+          );
+        }
+
+        x = readNumber(frame.projectX);
+        y = readNumber(frame.projectY);
+
+        width = canvas.width;
+        height = canvas.height;
+      }
+
+      if (
+        !Number.isFinite(x) ||
+        !Number.isFinite(y) ||
+        !Number.isFinite(width) ||
+        !Number.isFinite(height) ||
+        width <= 0 ||
+        height <= 0
+      ) {
+        canvas.width = 1;
+        canvas.height = 1;
+
+        throw new Error("パーツの配置情報が不正です");
+      }
+
+      prepared.push({
+        name: String(meta.name || "sheet part"),
+        category:
+          meta.category ||
+          CATEGORY_OF[String(meta.name || "")] ||
+          "未分類",
+        canvas,
+        x: x * scale,
+        y: y * scale,
+        width: width * scale,
+        height: height * scale,
+        order: readNumber(meta.order, prepared.length)
+      });
     }
 
-    if (
-      !Number.isFinite(x) ||
-      !Number.isFinite(y) ||
-      !Number.isFinite(width) ||
-      !Number.isFinite(height) ||
-      width <= 0 ||
-      height <= 0
-    ) {
-      throw new Error("パーツの配置情報が不正です");
+    if (!prepared.length) {
+      throw new Error("読み込めるPNGパーツがありません");
     }
 
-    prepared.push({
-      name: String(meta.name || "sheet part"),
-      category: meta.category ||
-        CATEGORY_OF[String(meta.name || "")] ||
-        "未分類",
-      canvas,
-      x: x * scale,
-      y: y * scale,
-      width: width * scale,
-      height: height * scale,
-      order: readNumber(meta.order, prepared.length)
-    });
+    prepared.sort((a, b) => a.order - b.order);
+
+    // 全画像の読み込みが完了してから追加
+    for (const item of prepared) {
+      const created = createPart(state, {
+        name: item.name,
+        image: item.canvas,
+        x: item.x,
+        y: item.y,
+        width: item.width,
+        height: item.height
+      });
+
+      created.category = item.category;
+    }
+
+    state.refreshPartList?.();
+    state.requestRender?.();
+    state.syncCanvasEmpty?.();
+
+    return prepared.length;
+  } catch (error) {
+    releaseCanvases(prepared);
+    throw error;
   }
-
-  if (!prepared.length) {
-    throw new Error("読み込めるPNGパーツがありません");
-  }
-
-  // 元の重なり順に並べる
-  prepared.sort((a, b) => a.order - b.order);
-
-  // 全画像の確認後に追加
-  for (const item of prepared) {
-    const created = createPart(state, {
-      name: item.name,
-      image: item.canvas,
-      x: item.x,
-      y: item.y,
-      width: item.width,
-      height: item.height
-    });
-
-    created.category = item.category;
-  }
-
-  state.refreshPartList?.();
-  state.requestRender?.();
-  state.syncCanvasEmpty?.();
-
-  return prepared.length;
 }
 
 // =====================================
