@@ -395,7 +395,52 @@ export async function buildLightData(state, opts, onProgress) {
       const oldW = part.width || iw;
       const oldH = part.height || ih;
 
+      // パーツの移動量を保存
+      const oldX = part.x || 0;
+      const oldY = part.y || 0;
+
+      // パーツ本体の位置とサイズを補正
       Object.assign(part, adjustPartForCrop(part, frac));
+
+      const moveX = part.x - oldX;
+      const moveY = part.y - oldY;
+
+      // パーツに紐づくデフォーマーも補正
+      for (const deformer of data.deformers || []) {
+        if (deformer.partId !== part.id) continue;
+
+        deformer.x = (deformer.x || 0) + moveX;
+        deformer.y = (deformer.y || 0) + moveY;
+
+        deformer.width = (deformer.width || oldW) * frac.w;
+        deformer.height = (deformer.height || oldH) * frac.h;
+
+        if (deformer.warp) {
+          deformer.warp.width =
+            (deformer.warp.width || oldW) * frac.w;
+
+          deformer.warp.height =
+            (deformer.warp.height || oldH) * frac.h;
+
+          for (const vertex of deformer.warp.vertices || []) {
+            if (typeof vertex.x === "number") {
+              vertex.x -= frac.x * oldW;
+            }
+
+            if (typeof vertex.y === "number") {
+              vertex.y -= frac.y * oldH;
+            }
+
+            if (typeof vertex.originalX === "number") {
+              vertex.originalX -= frac.x * oldW;
+            }
+
+            if (typeof vertex.originalY === "number") {
+              vertex.originalY -= frac.y * oldH;
+            }
+          }
+        }
+      }
 
       data.meshes = (data.meshes || []).map(mesh =>
         mesh.partId === part.id
