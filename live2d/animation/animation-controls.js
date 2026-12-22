@@ -29,6 +29,18 @@ import {
 } from "./keyframe-editor.js";
 
 import {
+  getTrackById
+} from "./animation-track.js";
+
+import {
+  updateKeyframe
+} from "./keyframe-manager.js";
+
+import {
+  getInterpolationTypes
+} from "./animation-interpolation.js";
+
+import {
   initializeTrackUI
 } from "./track-ui.js";
 
@@ -48,6 +60,92 @@ function createControlButton(parent, id, label, action) {
   parent.appendChild(button);
 
   return button;
+}
+
+function initializeInterpolationUI(state, controls) {
+  const wrapper = document.createElement("label");
+
+  wrapper.textContent = "補間方式 ";
+
+  const select = document.createElement("select");
+
+  select.id = "keyframeInterpolationSelect";
+  select.setAttribute("aria-label", "キーフレーム補間方式");
+
+  for (const type of getInterpolationTypes()) {
+    const option = document.createElement("option");
+
+    option.value = type.id;
+    option.textContent = type.name;
+
+    select.appendChild(option);
+  }
+
+  wrapper.appendChild(select);
+  controls.appendChild(wrapper);
+
+  function refreshInterpolationUI() {
+    const selected = getSelectedKeyframes(state);
+
+    if (selected.length === 0) {
+      select.value = "linear";
+      select.disabled = true;
+      return;
+    }
+
+    select.disabled = false;
+
+    const first = selected[0];
+
+    const track = getTrackById(
+      state,
+      first.animationId,
+      first.trackId
+    );
+
+    const frame = track?.keyframes.find(
+      item => item.id === first.keyframeId
+    );
+
+    select.value = frame?.interpolation || "linear";
+  }
+
+  select.addEventListener("change", () => {
+    const selected = getSelectedKeyframes(state);
+
+    if (selected.length === 0) {
+      refreshInterpolationUI();
+      return;
+    }
+
+    recordHistory(state);
+
+    let changed = 0;
+
+    for (const item of selected) {
+      const success = updateKeyframe(
+        state,
+        item.animationId,
+        item.trackId,
+        item.keyframeId,
+        { interpolation: select.value }
+      );
+
+      if (success) changed++;
+    }
+
+    if (changed > 0) {
+      recordHistory(state);
+      state.project.modified = true;
+      state.requestTimelineRender?.();
+    }
+
+    refreshInterpolationUI();
+  });
+
+  state.refreshInterpolationUI = refreshInterpolationUI;
+
+  refreshInterpolationUI();
 }
 
 function initializeAnimationManagement(state, controls) {
@@ -84,6 +182,7 @@ function initializeAnimationManagement(state, controls) {
     state.requestTimelineRender?.();
     state.requestRender?.();
     state.refreshTrackUI?.();
+    state.refreshInterpolationUI?.();
   });
 
   createControlButton(
@@ -113,6 +212,7 @@ function initializeAnimationManagement(state, controls) {
       refreshAnimationSelect();
       state.requestTimelineRender?.();
       state.refreshTrackUI?.();
+      state.refreshInterpolationUI?.();
     }
   );
 
@@ -275,6 +375,7 @@ function initializeAnimationManagement(state, controls) {
       state.requestTimelineRender?.();
       state.requestRender?.();
       state.refreshTrackUI?.();
+      state.refreshInterpolationUI?.();
     }
   );
 
@@ -285,11 +386,13 @@ function initializeAnimationManagement(state, controls) {
 export function initializeAnimationControls(state) {
   initializeAnimationManager(state);
 
-  createAnimation(state, {
-    name: "新しいアニメーション",
-    duration: 5,
-    frameRate: 30
-  });
+  if (!Array.isArray(state.animations) || state.animations.length === 0) {
+    createAnimation(state, {
+      name: "新しいアニメーション",
+      duration: 5,
+      frameRate: 30
+    });
+  }
 
   initializePlayback(state);
 
@@ -405,9 +508,11 @@ export function initializeAnimationControls(state) {
 
       state.requestTimelineRender?.();
       state.refreshTrackUI?.();
+      state.refreshInterpolationUI?.();
     }
   );
 
+  initializeInterpolationUI(state, controls);
   initializeAnimationManagement(state, controls);
   initializeTrackUI(state, controls);
 }
