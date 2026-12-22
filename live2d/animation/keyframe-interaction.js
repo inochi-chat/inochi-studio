@@ -2,7 +2,9 @@
 import {
   selectKeyframe,
   moveKeyframe,
-  clearKeyframeSelection
+  moveSelectedKeyframes,
+  clearKeyframeSelection,
+  getSelectedKeyframes
 } from "./keyframe-editor.js";
 
 import {
@@ -33,15 +35,19 @@ export function initializeKeyframeInteraction(state, canvas) {
     selected: null,
     pointerId: null,
     historyStarted: false,
-    moved: false
+    moved: false,
+    multiDragging: false,
+    startX: 0,
+    lastX: 0,
+    deselectOnTap: false
   };
 
   state.keyframeInteraction = interaction;
-
   canvas.style.touchAction = "none";
 
   canvas.addEventListener("pointerdown", event => {
     if (interaction.dragging) return;
+    if (event.button !== 0) return;
 
     const rect = canvas.getBoundingClientRect();
     const x = event.clientX - rect.left;
@@ -60,26 +66,51 @@ export function initializeKeyframeInteraction(state, canvas) {
     const multiSelect =
       state.keyframeEditor?.multiSelectMode === true;
 
-    if (!selectKeyframe(
-      state,
-      hit.animationId,
-      hit.trackId,
-      hit.keyframeId,
-      multiSelect
-    )) {
-      return;
+    if (multiSelect) {
+      const selected = getSelectedKeyframes(state);
+
+      const alreadySelected = selected.some(
+        item =>
+          item.animationId === hit.animationId &&
+          item.trackId === hit.trackId &&
+          item.keyframeId === hit.keyframeId
+      );
+
+      if (!alreadySelected) {
+        selectKeyframe(
+          state,
+          hit.animationId,
+          hit.trackId,
+          hit.keyframeId,
+          true
+        );
+      }
+
+      interaction.deselectOnTap = alreadySelected;
+      interaction.multiDragging = true;
+    } else {
+      if (!selectKeyframe(
+        state,
+        hit.animationId,
+        hit.trackId,
+        hit.keyframeId
+      )) {
+        return;
+      }
+
+      interaction.deselectOnTap = false;
+      interaction.multiDragging = false;
     }
 
     refreshSelectionUI(state);
-
-    // 複数選択モードでは移動せず、選択だけ行う
-    if (multiSelect) return;
 
     interaction.dragging = true;
     interaction.selected = hit;
     interaction.pointerId = event.pointerId;
     interaction.historyStarted = false;
     interaction.moved = false;
+    interaction.startX = x;
+    interaction.lastX = x;
 
     try {
       canvas.setPointerCapture(event.pointerId);
@@ -99,6 +130,57 @@ export function initializeKeyframeInteraction(state, canvas) {
 
     const rect = canvas.getBoundingClientRect();
     const x = event.clientX - rect.left;
+
+    if (interaction.multiDragging) {
+      const totalDistance = Math.abs(
+        x - interaction.startX
+      );
+
+      if (totalDistance < 3) return;
+
+      const scale =
+        state.timeline.pixelsPerSecond *
+        state.timeline.zoom;
+
+      if (!Number.isFinite(scale) || scale <= 0) {
+        return;
+      }
+
+      let deltaTime =
+        (x - interaction.lastX) / scale;
+
+      interaction.lastX = x;
+
+      if (state.timeline.snapEnabled) {
+        const interval = state.timeline.snapInterval;
+
+        if (Number.isFinite(interval) && interval > 0) {
+          deltaTime =
+            Math.round(deltaTime / interval) * interval;
+        }
+      }
+
+      if (Math.abs(deltaTime) < 0.000001) {
+        return;
+      }
+
+      if (!interaction.historyStarted) {
+        recordHistory(state);
+        interaction.historyStarted = true;
+      }
+
+      const moved = moveSelectedKeyframes(
+        state,
+        deltaTime
+      );
+
+      if (moved) {
+        interaction.moved = true;
+        state.requestTimelineRender?.();
+      }
+
+      return;
+    }
 
     let time = positionToTime(state, x);
 
@@ -148,10 +230,38 @@ export function initializeKeyframeInteraction(state, canvas) {
     }
   });
 
-  function finishDrag() {
+  function finishDrag(event) {
+    if (!interaction.dragging) return;
+
+    if (
+      event?.pointerId !== undefined &&
+      interaction.pointerId !== event.pointerId
+    ) {
+      return;
+    }
+
+    if (
+      interaction.multiDragging &&
+      !interaction.moved &&
+      interaction.deselectOnTap
+    ) {
+      const hit = interaction.selected;
+
+      selectKeyframe(
+        state,
+        hit.animationId,
+        hit.trackId,
+        hit.keyframeId,
+        true
+      );
+    }
+
     if (interaction.historyStarted && interaction.moved) {
       recordHistory(state);
-      state.project.modified = true;
+
+      if (state.project) {
+        state.project.modified = true;
+      }
     }
 
     interaction.dragging = false;
@@ -159,21 +269,13 @@ export function initializeKeyframeInteraction(state, canvas) {
     interaction.pointerId = null;
     interaction.historyStarted = false;
     interaction.moved = false;
+    interaction.multiDragging = false;
+    interaction.deselectOnTap = false;
 
     refreshSelectionUI(state);
   }
 
-  canvas.addEventListener("pointerup", event => {
-    if (
-      interaction.pointerId !== null &&
-      interaction.pointerId !== event.pointerId
-    ) {
-      return;
-    }
-
-    finishDrag();
-  });
-
+  canvas.addEventListener("pointerup", finishDrag);
   canvas.addEventListener("pointercancel", finishDrag);
   canvas.addEventListener("lostpointercapture", finishDrag);
 
@@ -212,7 +314,6 @@ export function findKeyframeAtPosition(state, x, y) {
     return null;
   }
 
-  const time = positionToTime(state, x);
   const hitRadius = 20;
 
   let closest = null;
@@ -242,6 +343,6 @@ export function findKeyframeAtPosition(state, x, y) {
     animationId: animation.id,
     trackId: track.id,
     keyframeId: closest.id,
-    time
+    time: positionToTime(state, x)
   };
 }
