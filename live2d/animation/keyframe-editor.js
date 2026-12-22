@@ -1,6 +1,4 @@
 
-// live2d/animation/keyframe-editor.js
-
 import {
   getTrackById
 } from "./animation-track.js";
@@ -15,7 +13,6 @@ import {
   removeKeyframe
 } from "./keyframe-manager.js";
 
-// エディター初期化
 export function initializeKeyframeEditor(state) {
   state.keyframeEditor = {
     selectedKeyframes: [],
@@ -24,13 +21,13 @@ export function initializeKeyframeEditor(state) {
     dragOriginalTimes: [],
     copiedKeyframes: [],
     clipboard: null,
-    snapEnabled: true
+    snapEnabled: true,
+    multiSelectMode: false
   };
 
   console.log("Keyframe Editor: Ready");
 }
 
-// キーフレーム選択
 export function selectKeyframe(
   state,
   animationId,
@@ -80,14 +77,12 @@ export function selectKeyframe(
   return true;
 }
 
-// 選択解除
 export function clearKeyframeSelection(state) {
   if (!state.keyframeEditor) return;
 
   state.keyframeEditor.selectedKeyframes = [];
 }
 
-// キーフレーム移動
 export function moveKeyframe(
   state,
   animationId,
@@ -139,7 +134,116 @@ export function moveKeyframe(
   );
 }
 
-// キーフレーム複製
+// 選択中のキーフレームをまとめて移動
+export function moveSelectedKeyframes(
+  state,
+  deltaTime
+) {
+  const editor = state.keyframeEditor;
+
+  if (
+    !editor ||
+    !Array.isArray(editor.selectedKeyframes) ||
+    editor.selectedKeyframes.length === 0 ||
+    !Number.isFinite(deltaTime)
+  ) {
+    return false;
+  }
+
+  const selected = editor.selectedKeyframes;
+  const groups = new Map();
+
+  for (const selection of selected) {
+    const animation = state.animations?.find(
+      item => item.id === selection.animationId
+    );
+
+    const track = getTrackById(
+      state,
+      selection.animationId,
+      selection.trackId
+    );
+
+    const frame = track?.keyframes.find(
+      item => item.id === selection.keyframeId
+    );
+
+    if (!animation || !track || !frame) {
+      return false;
+    }
+
+    const key = `${selection.animationId}:${selection.trackId}`;
+
+    if (!groups.has(key)) {
+      groups.set(key, {
+        animation,
+        track,
+        frames: []
+      });
+    }
+
+    groups.get(key).frames.push(frame);
+  }
+
+  // 全選択キーフレームに共通の移動量を適用
+  let actualDelta = deltaTime;
+
+  for (const group of groups.values()) {
+    for (const frame of group.frames) {
+      actualDelta = Math.max(
+        actualDelta,
+        -frame.time
+      );
+
+      actualDelta = Math.min(
+        actualDelta,
+        group.animation.duration - frame.time
+      );
+    }
+  }
+
+  if (Math.abs(actualDelta) < 0.000001) {
+    return false;
+  }
+
+  // 移動先の衝突を事前確認
+  for (const group of groups.values()) {
+    const selectedIds = new Set(
+      group.frames.map(frame => frame.id)
+    );
+
+    for (const frame of group.frames) {
+      const targetTime = frame.time + actualDelta;
+
+      const collision = group.track.keyframes.find(
+        other =>
+          !selectedIds.has(other.id) &&
+          Math.abs(other.time - targetTime) < 0.0001
+      );
+
+      if (collision) {
+        return false;
+      }
+    }
+  }
+
+  // 全件の確認が終わってから一括移動
+  for (const group of groups.values()) {
+    for (const frame of group.frames) {
+      frame.time += actualDelta;
+    }
+
+    group.track.keyframes.sort(
+      (a, b) => a.time - b.time
+    );
+  }
+
+  state.project.modified = true;
+  state.requestTimelineRender?.();
+
+  return true;
+}
+
 export function duplicateKeyframe(
   state,
   animationId,
@@ -201,7 +305,6 @@ export function duplicateKeyframe(
   return duplicated;
 }
 
-// 選択中のキーフレームをコピー
 export function copySelectedKeyframes(state) {
   const editor = state.keyframeEditor;
 
@@ -237,7 +340,6 @@ export function copySelectedKeyframes(state) {
   return true;
 }
 
-// キーフレーム貼り付け
 export function pasteKeyframes(
   state,
   animationId,
@@ -262,7 +364,6 @@ export function pasteKeyframes(
     ...editor.clipboard.map(frame => frame.time)
   );
 
-  // 貼り付け可能なデータだけ先に確認
   const candidates = editor.clipboard.filter(frame => {
     const track = getTrackById(
       state,
@@ -325,13 +426,11 @@ export function pasteKeyframes(
   return pasted;
 }
 
-// 選択中のキーフレームを削除
 export function deleteSelectedKeyframes(state) {
   const editor = state.keyframeEditor;
 
   if (!editor) return 0;
 
-  // 実在するキーフレームだけ対象にする
   const targets = editor.selectedKeyframes.filter(
     selection => {
       const track = getTrackById(
@@ -376,7 +475,6 @@ export function deleteSelectedKeyframes(state) {
   return deleted;
 }
 
-// 選択中のキーフレーム一覧
 export function getSelectedKeyframes(state) {
   return state.keyframeEditor
     ? [...state.keyframeEditor.selectedKeyframes]
