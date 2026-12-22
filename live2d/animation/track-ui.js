@@ -6,13 +6,16 @@ import {
   renameTrack,
   removeTrack,
   setTrackEnabled,
-  clearTrackKeyframes
+  clearTrackKeyframes,
+  reorderTrack
 } from "./animation-track.js";
 
 import { recordHistory } from "../core/history-manager.js";
 
 export function initializeTrackUI(state, parent) {
   if (!parent) return null;
+
+  document.getElementById("trackManagementPanel")?.remove();
 
   const panel = document.createElement("div");
   panel.id = "trackManagementPanel";
@@ -29,12 +32,20 @@ export function initializeTrackUI(state, parent) {
 
   const heading = document.createElement("h3");
   heading.textContent = "トラック管理";
-  heading.style.margin = "0 0 10px";
+  heading.style.margin = "0 0 5px";
+
+  const hint = document.createElement("div");
+  hint.textContent = "≡ のつまみを上下にドラッグして順番を変更";
+  Object.assign(hint.style, {
+    fontSize: "12px",
+    color: "#aeb6ca",
+    marginBottom: "10px"
+  });
 
   const list = document.createElement("div");
   list.id = "trackManagementList";
 
-  panel.append(heading, list);
+  panel.append(heading, hint, list);
   parent.appendChild(panel);
 
   function makeButton(label, action) {
@@ -50,10 +61,55 @@ export function initializeTrackUI(state, parent) {
       borderRadius: "5px",
       border: "1px solid #666",
       color: "#fff",
-      background: "#34384b"
+      background: "#34384b",
+      touchAction: "manipulation"
     });
 
     return button;
+  }
+
+  let dragState = null;
+
+  function finishReorder() {
+    if (!dragState) return;
+
+    const { trackId, targetIndex, row, handle } = dragState;
+
+    handle.releasePointerCapture?.(dragState.pointerId);
+
+    row.style.opacity = "1";
+    row.style.outline = "none";
+
+    dragState = null;
+
+    if (targetIndex === null) return;
+
+    const animation = getSelectedAnimation(state);
+    if (!animation) return;
+
+    const tracks = getAllTracks(state, animation.id);
+    const oldIndex = tracks.findIndex(
+      track => track.id === trackId
+    );
+
+    if (oldIndex === -1 || oldIndex === targetIndex) return;
+
+    recordHistory(state);
+
+    const success = reorderTrack(
+      state,
+      animation.id,
+      trackId,
+      targetIndex
+    );
+
+    if (!success) return;
+
+    recordHistory(state);
+
+    state.project.modified = true;
+    state.requestTimelineRender?.();
+    refresh();
   }
 
   function refresh() {
@@ -73,21 +129,122 @@ export function initializeTrackUI(state, parent) {
       return;
     }
 
-    tracks.forEach(track => {
+    tracks.forEach((track, index) => {
       const row = document.createElement("div");
+
+      row.dataset.trackId = track.id;
 
       Object.assign(row.style, {
         padding: "9px",
         marginBottom: "7px",
         borderRadius: "6px",
         background: "#2b3040",
-        opacity: track.enabled === false ? "0.55" : "1"
+        opacity: track.enabled === false ? "0.55" : "1",
+        border: "1px solid transparent",
+        boxSizing: "border-box"
+      });
+
+      const top = document.createElement("div");
+
+      Object.assign(top.style, {
+        display: "flex",
+        alignItems: "center",
+        gap: "8px",
+        marginBottom: "6px"
+      });
+
+      const handle = document.createElement("button");
+      handle.type = "button";
+      handle.textContent = "≡";
+
+      Object.assign(handle.style, {
+        minWidth: "38px",
+        minHeight: "38px",
+        border: "1px solid #68718c",
+        borderRadius: "6px",
+        background: "#34394e",
+        color: "#fff",
+        fontSize: "21px",
+        cursor: "grab",
+        touchAction: "none"
       });
 
       const title = document.createElement("div");
-      title.textContent = track.name || "名称未設定";
+      title.textContent = `${index + 1}. ${track.name || "名称未設定"}`;
       title.style.fontWeight = "bold";
-      title.style.marginBottom = "6px";
+      title.style.flex = "1";
+
+      top.append(handle, title);
+
+      handle.addEventListener("pointerdown", event => {
+        if (dragState) return;
+
+        event.preventDefault();
+        event.stopPropagation();
+
+        dragState = {
+          trackId: track.id,
+          startIndex: index,
+          targetIndex: index,
+          pointerId: event.pointerId,
+          row,
+          handle
+        };
+
+        row.style.opacity = "0.65";
+        row.style.outline = "2px solid #a78bfa";
+
+        try {
+          handle.setPointerCapture(event.pointerId);
+        } catch {}
+      });
+
+      handle.addEventListener("pointermove", event => {
+        if (
+          !dragState ||
+          dragState.pointerId !== event.pointerId
+        ) {
+          return;
+        }
+
+        const element = document.elementFromPoint(
+          event.clientX,
+          event.clientY
+        );
+
+        const targetRow = element?.closest?.("[data-track-id]");
+
+        if (!targetRow || !list.contains(targetRow)) return;
+
+        const targetId = targetRow.dataset.trackId;
+        const targetIndex = tracks.findIndex(
+          item => item.id === targetId
+        );
+
+        if (targetIndex < 0) return;
+
+        const rect = targetRow.getBoundingClientRect();
+        const after = event.clientY > rect.top + rect.height / 2;
+
+        dragState.targetIndex = Math.max(
+          0,
+          Math.min(
+            tracks.length - 1,
+            targetIndex + (after ? 1 : 0)
+          )
+        );
+      });
+
+      handle.addEventListener("pointerup", event => {
+        if (
+          dragState &&
+          dragState.pointerId === event.pointerId
+        ) {
+          finishReorder();
+        }
+      });
+
+      handle.addEventListener("pointercancel", finishReorder);
 
       const info = document.createElement("div");
 
@@ -98,15 +255,20 @@ export function initializeTrackUI(state, parent) {
       info.textContent =
         `${target} ・ ${track.keyframes?.length || 0} キーフレーム`;
 
-      info.style.fontSize = "12px";
-      info.style.color = "#b9bfd0";
-      info.style.marginBottom = "6px";
+      Object.assign(info.style, {
+        fontSize: "12px",
+        color: "#b9bfd0",
+        marginBottom: "6px"
+      });
 
       const enabledLabel = document.createElement("label");
-      enabledLabel.style.display = "inline-flex";
-      enabledLabel.style.alignItems = "center";
-      enabledLabel.style.gap = "5px";
-      enabledLabel.style.marginRight = "5px";
+
+      Object.assign(enabledLabel.style, {
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "5px",
+        marginRight: "5px"
+      });
 
       const enabled = document.createElement("input");
       enabled.type = "checkbox";
@@ -153,6 +315,7 @@ export function initializeTrackUI(state, parent) {
         recordHistory(state);
 
         state.project.modified = true;
+        state.requestTimelineRender?.();
         refresh();
       });
 
@@ -201,7 +364,7 @@ export function initializeTrackUI(state, parent) {
       });
 
       row.append(
-        title,
+        top,
         info,
         enabledLabel,
         document.createElement("br"),
