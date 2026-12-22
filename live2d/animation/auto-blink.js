@@ -58,11 +58,11 @@ export function initializeAutoBlink(state) {
 
   container.prepend(panel);
 
-  const leftEye = state.parameters.find(
+  const leftEye = state.parameters?.find(
     p => p.name === "左目の開閉"
   );
 
-  const rightEye = state.parameters.find(
+  const rightEye = state.parameters?.find(
     p => p.name === "右目の開閉"
   );
 
@@ -77,6 +77,32 @@ export function initializeAutoBlink(state) {
   let blinkStart = 0;
   let blinking = false;
   let animationFrame = null;
+
+  function hasEyeAnimationTrack() {
+    const animation = state.animations?.find(
+      item =>
+        item.id === state.animationManager?.selectedAnimationId
+    );
+
+    if (!animation) return false;
+
+    return animation.tracks?.some(track =>
+      track.enabled !== false &&
+      track.targetType !== "part" &&
+      (
+        track.parameterId === leftEye.id ||
+        track.parameterId === rightEye.id
+      ) &&
+      track.keyframes?.length > 0
+    ) || false;
+  }
+
+  function isAnimationControllingEyes() {
+    return Boolean(
+      state.playbackController?.playing &&
+      hasEyeAnimationTrack()
+    );
+  }
 
   function setEyes(value) {
     setParameterValue(state, leftEye.id, value);
@@ -100,6 +126,18 @@ export function initializeAutoBlink(state) {
 
   function update(now) {
     if (!enabled) return;
+
+    // アニメーションが目を制御している間は休止
+    if (isAnimationControllingEyes()) {
+      blinking = false;
+      scheduleBlink(now);
+      status.textContent = "アニメーション優先で一時停止中";
+
+      animationFrame = requestAnimationFrame(update);
+      return;
+    }
+
+    status.textContent = "自動まばたき中";
 
     if (!blinking && now >= nextBlink) {
       blinking = true;
@@ -129,8 +167,13 @@ export function initializeAutoBlink(state) {
     enabled = toggle.checked;
 
     if (enabled) {
-      setEyes(1);
       blinking = false;
+
+      // 目のアニメーションがある場合は値を上書きしない
+      if (!hasEyeAnimationTrack()) {
+        setEyes(1);
+      }
+
       scheduleBlink(performance.now());
 
       status.textContent = "自動まばたき中";
@@ -140,7 +183,11 @@ export function initializeAutoBlink(state) {
       animationFrame = null;
       blinking = false;
 
-      setEyes(1);
+      // アニメーションの目の値を勝手にリセットしない
+      if (!hasEyeAnimationTrack()) {
+        setEyes(1);
+      }
+
       status.textContent = "停止中";
     }
   });
