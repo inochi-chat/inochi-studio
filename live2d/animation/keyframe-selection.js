@@ -8,6 +8,10 @@ import {
   timeToPosition
 } from "./timeline-manager.js";
 
+import {
+  findKeyframeAtPosition
+} from "./keyframe-interaction.js";
+
 export function initializeKeyframeSelection(state, canvas) {
   if (!canvas) {
     throw new Error("Timeline canvas was not found.");
@@ -30,6 +34,11 @@ export function initializeKeyframeSelection(state, canvas) {
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
 
+    if (y < state.timeline.rulerHeight) return;
+
+    // キーフレーム上では通常の移動操作を優先する
+    if (findKeyframeAtPosition(state, x, y)) return;
+
     const selection = state.keyframeSelection;
 
     selection.active = true;
@@ -39,6 +48,12 @@ export function initializeKeyframeSelection(state, canvas) {
     selection.currentX = x;
     selection.currentY = y;
     selection.moved = false;
+
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // 非対応環境では通常操作を続ける
+    }
   });
 
   canvas.addEventListener("pointermove", event => {
@@ -70,48 +85,45 @@ export function initializeKeyframeSelection(state, canvas) {
     }
   });
 
-  canvas.addEventListener("pointerup", event => {
+  function finishSelection(event) {
     const selection = state.keyframeSelection;
 
     if (
       !selection?.active ||
-      selection.pointerId !== event.pointerId
+      (
+        event?.pointerId !== undefined &&
+        selection.pointerId !== event.pointerId
+      )
     ) {
       return;
     }
 
     if (selection.moved) {
       selectKeyframesInRectangle(state);
-    } else {
-      selectSingleKeyframeAtPosition(
-        state,
-        selection.currentX,
-        selection.currentY
-      );
     }
 
     selection.active = false;
     selection.pointerId = null;
+    selection.moved = false;
 
+    state.refreshInterpolationUI?.();
     state.requestTimelineRender?.();
-  });
+  }
 
-  canvas.addEventListener("pointercancel", () => {
-    state.keyframeSelection.active = false;
-    state.keyframeSelection.pointerId = null;
-    state.requestTimelineRender?.();
-  });
+  canvas.addEventListener("pointerup", finishSelection);
+  canvas.addEventListener("pointercancel", finishSelection);
+  canvas.addEventListener("lostpointercapture", finishSelection);
 
   console.log("Keyframe Selection: Ready");
 }
 
-export function selectSingleKeyframeAtPosition(state, x, y) {
-  const animation = state.animations.find(
+export function selectKeyframeAtPosition(state, x, y) {
+  const animation = state.animations?.find(
     item =>
-      item.id === state.animationManager.selectedAnimationId
+      item.id === state.animationManager?.selectedAnimationId
   );
 
-  if (!animation) return false;
+  if (!animation || !state.timeline) return false;
 
   const timeline = state.timeline;
 
@@ -119,20 +131,32 @@ export function selectSingleKeyframeAtPosition(state, x, y) {
     (y - timeline.rulerHeight) / timeline.trackHeight
   );
 
-  const track = animation.tracks[trackIndex];
+  const track = animation.tracks?.[trackIndex];
 
-  if (!track || !track.enabled) return false;
+  if (!track || track.enabled === false) return false;
 
   const hitRadius = 14;
 
   let closest = null;
   let closestDistance = Infinity;
 
-  for (const frame of track.keyframes) {
+  for (const frame of track.keyframes || []) {
     const frameX = timeToPosition(state, frame.time);
-    const distance = Math.hypot(frameX - x, distanceY(y, trackIndex, timeline));
 
-    if (distance <= hitRadius && distance < closestDistance) {
+    const centerY =
+      timeline.rulerHeight +
+      trackIndex * timeline.trackHeight +
+      timeline.trackHeight / 2;
+
+    const distance = Math.hypot(
+      frameX - x,
+      centerY - y
+    );
+
+    if (
+      distance <= hitRadius &&
+      distance < closestDistance
+    ) {
       closest = frame;
       closestDistance = distance;
     }
@@ -143,23 +167,12 @@ export function selectSingleKeyframeAtPosition(state, x, y) {
     return false;
   }
 
-  selectKeyframe(
+  return selectKeyframe(
     state,
     animation.id,
     track.id,
     closest.id
   );
-
-  return true;
-}
-
-function distanceY(y, trackIndex, timeline) {
-  const centerY =
-    timeline.rulerHeight +
-    trackIndex * timeline.trackHeight +
-    timeline.trackHeight / 2;
-
-  return y - centerY;
 }
 
 export function selectKeyframesInRectangle(state) {
@@ -172,12 +185,12 @@ export function selectKeyframesInRectangle(state) {
   const top = Math.min(selection.startY, selection.currentY);
   const bottom = Math.max(selection.startY, selection.currentY);
 
-  const animation = state.animations.find(
+  const animation = state.animations?.find(
     item =>
-      item.id === state.animationManager.selectedAnimationId
+      item.id === state.animationManager?.selectedAnimationId
   );
 
-  if (!animation) return [];
+  if (!animation || !state.timeline) return [];
 
   clearKeyframeSelection(state);
 
@@ -185,7 +198,7 @@ export function selectKeyframesInRectangle(state) {
   const timeline = state.timeline;
 
   animation.tracks.forEach((track, index) => {
-    if (!track.enabled) return;
+    if (track.enabled === false) return;
 
     const trackTop =
       timeline.rulerHeight +
@@ -195,7 +208,7 @@ export function selectKeyframesInRectangle(state) {
 
     if (trackBottom < top || trackTop > bottom) return;
 
-    for (const frame of track.keyframes) {
+    for (const frame of track.keyframes || []) {
       const x = timeToPosition(state, frame.time);
 
       if (x >= left && x <= right) {
