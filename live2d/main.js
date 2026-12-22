@@ -168,8 +168,8 @@ function startEditor() {
   // アニメーション
   // -------------------------------------
 
-  initializeAnimationControls(state);
   initializeKeyframeEditor(state);
+  initializeAnimationControls(state);
 
   // -------------------------------------
   // タイムライン
