@@ -1427,3 +1427,28 @@ button:focus-visible {
     padding-bottom: env(safe-area-inset-bottom);
   }
 }
+
+/* TIMELINE EDIT PANEL LAYOUT FIX */
+.timeline-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 260px;
+  min-height: 0;
+}
+
+#timelineEditTools {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.timeline-content {
+  flex: 1 1 auto;
+  min-height: 100px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+#timelineCanvas {
+  max-width: 100%;
+  min-width: 0;
+}
