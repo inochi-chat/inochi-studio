@@ -107,6 +107,7 @@ export function initializeKeyframeSelection(state, canvas) {
     selection.moved = false;
 
     state.refreshInterpolationUI?.();
+    state.refreshKeyframeControlsUI?.();
     state.requestTimelineRender?.();
   }
 
