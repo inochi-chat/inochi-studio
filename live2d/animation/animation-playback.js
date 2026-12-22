@@ -2,6 +2,7 @@
 import { getSelectedAnimation } from "./animation-manager.js";
 import { calculateTrackValue } from "./animation-interpolation.js";
 import { setParameterValue } from "../parameters/parameter-manager.js";
+import { applyParameterBindings } from "../parameters/parameter-binding.js";
 
 const PART_PROPERTIES = [
   "x",
@@ -15,6 +16,10 @@ const PART_PROPERTIES = [
 ];
 
 export function initializePlayback(state) {
+  if (state.playbackController?.animationFrameId != null) {
+    cancelAnimationFrame(state.playbackController.animationFrameId);
+  }
+
   state.playbackController = {
     playing: false,
     currentTime: 0,
@@ -27,7 +32,10 @@ export function initializePlayback(state) {
 
   if (state.animationManager) {
     state.animationManager.playing = false;
+    state.animationManager.currentTime = 0;
   }
+
+  state.currentFrame = 0;
 
   console.log("Animation Playback: Ready");
 }
@@ -46,7 +54,6 @@ export function playAnimation(state) {
     return false;
   }
 
-  // 終了位置から再生しようとした場合は先頭に戻す
   if (controller.currentTime >= animation.duration) {
     controller.currentTime = 0;
     applyAnimationAtTime(state, animation, 0);
@@ -77,6 +84,10 @@ function updatePlaybackPosition(state, animation, time) {
     state.animationManager.currentTime = time;
   }
 
+  if (state.timeline) {
+    state.timeline.currentTime = time;
+  }
+
   state.currentFrame = Math.round(
     time * animation.frameRate
   );
@@ -84,11 +95,12 @@ function updatePlaybackPosition(state, animation, time) {
 
 function playbackLoop(state, timestamp) {
   const controller = state.playbackController;
-  const animation = getSelectedAnimation(state);
 
   if (!controller || !controller.playing) {
     return;
   }
+
+  const animation = getSelectedAnimation(state);
 
   if (!animation) {
     pauseAnimation(state);
@@ -99,18 +111,20 @@ function playbackLoop(state, timestamp) {
     controller.lastTimestamp = timestamp;
   }
 
-  const deltaTime =
-    (timestamp - controller.lastTimestamp) / 1000;
+  const deltaTime = Math.max(
+    0,
+    (timestamp - controller.lastTimestamp) / 1000
+  );
 
   controller.lastTimestamp = timestamp;
 
-  controller.currentTime += deltaTime * controller.speed;
+  controller.currentTime +=
+    deltaTime * controller.speed;
 
   if (controller.currentTime >= animation.duration) {
     if (animation.loop) {
       controller.currentTime %= animation.duration;
     } else {
-      // 最後のフレームを適用して、その位置で停止する
       controller.currentTime = animation.duration;
 
       applyAnimationAtTime(
@@ -184,6 +198,10 @@ export function stopAnimation(state) {
     state.animationManager.currentTime = 0;
   }
 
+  if (state.timeline) {
+    state.timeline.currentTime = 0;
+  }
+
   state.currentFrame = 0;
 
   const animation = getSelectedAnimation(state);
@@ -214,13 +232,10 @@ export function seekAnimation(state, time) {
 
   controller.lastTimestamp = null;
 
-  if (state.animationManager) {
-    state.animationManager.currentTime =
-      controller.currentTime;
-  }
-
-  state.currentFrame = Math.round(
-    controller.currentTime * animation.frameRate
+  updatePlaybackPosition(
+    state,
+    animation,
+    controller.currentTime
   );
 
   applyAnimationAtTime(
@@ -261,10 +276,8 @@ export function applyAnimationAtTime(state, animation, time) {
   }
 
   for (const track of animation.tracks) {
-    // 明示的に無効化されたトラックだけをスキップ
     if (track.enabled === false) continue;
 
-    // パーツのアニメーション
     if (track.targetType === "part") {
       if (!PART_PROPERTIES.includes(track.property)) {
         continue;
@@ -289,7 +302,6 @@ export function applyAnimationAtTime(state, animation, time) {
       continue;
     }
 
-    // パラメータのアニメーション
     const parameter = state.parameters?.find(
       item => item.id === track.parameterId
     );
@@ -302,11 +314,18 @@ export function applyAnimationAtTime(state, animation, time) {
       parameter.defaultValue ?? 0
     );
 
-    if (Number.isFinite(value)) {
-      setParameterValue(
+    if (!Number.isFinite(value)) continue;
+
+    const changed = setParameterValue(
+      state,
+      parameter.id,
+      value
+    );
+
+    if (changed) {
+      applyParameterBindings(
         state,
-        parameter.id,
-        value
+        parameter.id
       );
     }
   }
