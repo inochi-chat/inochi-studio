@@ -15,6 +15,11 @@ const PART_PROPERTIES = [
   "opacity"
 ];
 
+function refreshPlayback(state) {
+  state.requestRender?.();
+  state.requestTimelineRender?.();
+}
+
 export function initializePlayback(state) {
   if (state.playbackController?.animationFrameId != null) {
     cancelAnimationFrame(state.playbackController.animationFrameId);
@@ -57,6 +62,7 @@ export function playAnimation(state) {
   if (controller.currentTime >= animation.duration) {
     controller.currentTime = 0;
     applyAnimationAtTime(state, animation, 0);
+    updatePlaybackPosition(state, animation, 0);
   }
 
   controller.playing = true;
@@ -67,6 +73,8 @@ export function playAnimation(state) {
   if (state.animationManager) {
     state.animationManager.playing = true;
   }
+
+  refreshPlayback(state);
 
   controller.animationFrameId = requestAnimationFrame(
     timestamp => playbackLoop(state, timestamp)
@@ -140,7 +148,7 @@ function playbackLoop(state, timestamp) {
       );
 
       pauseAnimation(state);
-      state.requestRender?.();
+      refreshPlayback(state);
       return;
     }
   }
@@ -157,7 +165,7 @@ function playbackLoop(state, timestamp) {
     controller.currentTime
   );
 
-  state.requestRender?.();
+  refreshPlayback(state);
 
   controller.animationFrameId = requestAnimationFrame(
     nextTimestamp => playbackLoop(state, nextTimestamp)
@@ -182,6 +190,8 @@ export function pauseAnimation(state) {
   if (state.animationManager) {
     state.animationManager.playing = false;
   }
+
+  refreshPlayback(state);
 }
 
 export function stopAnimation(state) {
@@ -210,7 +220,7 @@ export function stopAnimation(state) {
     applyAnimationAtTime(state, animation, 0);
   }
 
-  state.requestRender?.();
+  refreshPlayback(state);
 }
 
 export function seekAnimation(state, time) {
@@ -244,7 +254,7 @@ export function seekAnimation(state, time) {
     controller.currentTime
   );
 
-  state.requestRender?.();
+  refreshPlayback(state);
 
   return true;
 }
