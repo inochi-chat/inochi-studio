@@ -1,5 +1,12 @@
 
-import { timeToPosition } from "./timeline-manager.js";
+import {
+  timeToPosition
+} from "./timeline-manager.js";
+
+import {
+  drawKeyframeSelection,
+  drawSelectionRectangle
+} from "./keyframe-renderer.js";
 
 export function renderTimeline(state, canvas) {
   if (!canvas) return;
@@ -34,6 +41,13 @@ export function renderTimeline(state, canvas) {
   drawBackground(context, width, height);
   drawRuler(context, state, width);
   drawTracks(context, state, animation, width, height);
+
+  // 選択中のキーフレームを描画
+  drawKeyframeSelection(state, context);
+
+  // ドラッグ中の範囲選択を描画
+  drawSelectionRectangle(state, context);
+
   drawPlayhead(context, state, width, height);
 }
 
