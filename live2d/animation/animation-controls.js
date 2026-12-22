@@ -53,19 +53,33 @@ import {
   recordHistory
 } from "../core/history-manager.js";
 
+// ボタン作成
 function createControlButton(parent, id, label, action) {
+  const oldButton = document.getElementById(id);
+  oldButton?.remove();
+
   const button = document.createElement("button");
 
   button.id = id;
   button.type = "button";
   button.textContent = label;
-
   button.addEventListener("click", action);
+
+  Object.assign(button.style, {
+    minHeight: "40px",
+    padding: "7px 11px",
+    margin: "2px",
+    borderRadius: "7px",
+    touchAction: "manipulation",
+    whiteSpace: "nowrap"
+  });
+
   parent.appendChild(button);
 
   return button;
 }
 
+// 再生速度
 function initializePlaybackSpeedUI(state, controls) {
   const wrapper = document.createElement("label");
   wrapper.textContent = "再生速度 ";
@@ -116,13 +130,17 @@ function initializePlaybackSpeedUI(state, controls) {
   };
 }
 
+// 補間方式
 function initializeInterpolationUI(state, controls) {
   const wrapper = document.createElement("label");
   wrapper.textContent = "補間方式 ";
 
   const select = document.createElement("select");
   select.id = "keyframeInterpolationSelect";
-  select.setAttribute("aria-label", "キーフレーム補間方式");
+  select.setAttribute(
+    "aria-label",
+    "キーフレーム補間方式"
+  );
 
   for (const type of getInterpolationTypes()) {
     const option = document.createElement("option");
@@ -186,7 +204,11 @@ function initializeInterpolationUI(state, controls) {
 
     if (changed > 0) {
       recordHistory(state);
-      state.project.modified = true;
+
+      if (state.project) {
+        state.project.modified = true;
+      }
+
       state.requestTimelineRender?.();
     }
 
@@ -197,11 +219,16 @@ function initializeInterpolationUI(state, controls) {
   refreshInterpolationUI();
 }
 
+// アニメーション管理
 function initializeAnimationManagement(state, controls) {
   const select = document.createElement("select");
 
   select.id = "animationSelect";
-  select.setAttribute("aria-label", "アニメーション選択");
+  select.setAttribute(
+    "aria-label",
+    "アニメーション選択"
+  );
+
   select.style.maxWidth = "150px";
 
   controls.appendChild(select);
@@ -251,7 +278,10 @@ function initializeAnimationManagement(state, controls) {
       });
 
       recordHistory(state);
-      state.project.modified = true;
+
+      if (state.project) {
+        state.project.modified = true;
+      }
 
       refreshAnimationSelect();
       state.requestTimelineRender?.();
@@ -295,7 +325,11 @@ function initializeAnimationManagement(state, controls) {
       if (!success) return;
 
       recordHistory(state);
-      state.project.modified = true;
+
+      if (state.project) {
+        state.project.modified = true;
+      }
+
       refreshAnimationSelect();
     }
   );
@@ -337,7 +371,11 @@ function initializeAnimationManagement(state, controls) {
       if (!success) return;
 
       recordHistory(state);
-      state.project.modified = true;
+
+      if (state.project) {
+        state.project.modified = true;
+      }
+
       state.requestTimelineRender?.();
     }
   );
@@ -367,9 +405,16 @@ function initializeAnimationManagement(state, controls) {
       if (!success) return;
 
       recordHistory(state);
-      state.project.modified = true;
 
-      alert(nextValue ? "ループ再生 ON" : "ループ再生 OFF");
+      if (state.project) {
+        state.project.modified = true;
+      }
+
+      alert(
+        nextValue
+          ? "ループ再生 ON"
+          : "ループ再生 OFF"
+      );
     }
   );
 
@@ -397,18 +442,25 @@ function initializeAnimationManagement(state, controls) {
       stopAnimation(state);
       recordHistory(state);
 
-      const success = removeAnimation(state, animation.id);
+      const success = removeAnimation(
+        state,
+        animation.id
+      );
 
       if (!success) return;
 
-      const nextId = state.animationManager.selectedAnimationId;
+      const nextId =
+        state.animationManager.selectedAnimationId;
 
       if (nextId) {
         selectAnimation(state, nextId);
       }
 
       recordHistory(state);
-      state.project.modified = true;
+
+      if (state.project) {
+        state.project.modified = true;
+      }
 
       refreshAnimationSelect();
       state.requestTimelineRender?.();
@@ -422,10 +474,99 @@ function initializeAnimationManagement(state, controls) {
   state.refreshAnimationSelect = refreshAnimationSelect;
 }
 
+// タイムライン編集パネル
+function createTimelineEditPanel() {
+  const timeline = document.querySelector(".timeline-panel");
+  const header = timeline?.querySelector(".timeline-header");
+
+  if (!timeline || !header) {
+    console.warn("タイムライン編集領域が見つかりません");
+    return null;
+  }
+
+  document.getElementById("timelineEditTools")?.remove();
+
+  const panel = document.createElement("div");
+  panel.id = "timelineEditTools";
+
+  Object.assign(panel.style, {
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+    width: "100%",
+    maxWidth: "100%",
+    boxSizing: "border-box",
+    padding: "9px 10px",
+    background: "#202331",
+    borderBottom: "1px solid #383b4d",
+    overflowX: "hidden"
+  });
+
+  const toolbar = document.createElement("div");
+  toolbar.id = "timelineEditToolbar";
+
+  Object.assign(toolbar.style, {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: "6px",
+    width: "100%",
+    minWidth: "0"
+  });
+
+  const trackDetails = document.createElement("details");
+  trackDetails.id = "timelineTrackDetails";
+
+  Object.assign(trackDetails.style, {
+    width: "100%",
+    minWidth: "0",
+    color: "#fff"
+  });
+
+  const summary = document.createElement("summary");
+  summary.textContent = "トラック管理を開く";
+
+  Object.assign(summary.style, {
+    cursor: "pointer",
+    padding: "8px",
+    borderRadius: "6px",
+    background: "#303548",
+    fontSize: "13px",
+    touchAction: "manipulation"
+  });
+
+  const trackContent = document.createElement("div");
+  trackContent.id = "timelineTrackContent";
+
+  Object.assign(trackContent.style, {
+    width: "100%",
+    minWidth: "0",
+    maxHeight: "220px",
+    overflowY: "auto",
+    overflowX: "hidden",
+    marginTop: "8px"
+  });
+
+  trackDetails.append(summary, trackContent);
+  panel.append(toolbar, trackDetails);
+
+  header.insertAdjacentElement("afterend", panel);
+
+  return {
+    panel,
+    toolbar,
+    trackContent
+  };
+}
+
+// メイン初期化
 export function initializeAnimationControls(state) {
   initializeAnimationManager(state);
 
-  if (!Array.isArray(state.animations) || state.animations.length === 0) {
+  if (
+    !Array.isArray(state.animations) ||
+    state.animations.length === 0
+  ) {
     createAnimation(state, {
       name: "新しいアニメーション",
       duration: 5,
@@ -439,52 +580,67 @@ export function initializeAnimationControls(state) {
   const stopButton = document.getElementById("stopButton");
   const keyframeButton = document.getElementById("addKeyframeButton");
 
-  playButton?.addEventListener("click", () => {
-    playAnimation(state);
-  });
+  if (playButton && !playButton.dataset.animationBound) {
+    playButton.dataset.animationBound = "true";
 
-  stopButton?.addEventListener("click", () => {
-    stopAnimation(state);
-    state.requestTimelineRender?.();
-  });
-
-  keyframeButton?.addEventListener("click", () => {
-    const recorded = recordSelectedPart(state);
-
-    if (recorded.length === 0) {
-      alert("先にパーツを選択してね！");
-      return;
-    }
-
-    state.requestTimelineRender?.();
-    state.refreshTrackUI?.();
-
-    console.log("キーフレームを記録したよ！", recorded);
-  });
-
-  const controls = keyframeButton?.parentElement;
-  if (!controls) return;
-
-  createControlButton(
-  controls,
-  "duplicateKeyframeButton",
-  "複製",
-  () => {
-    const duplicated = duplicateSelectedKeyframes(
-      state
-    );
-
-    if (duplicated.length === 0) {
-      alert("複製できなかったよ！");
-    }
-
-    state.requestTimelineRender?.();
-    state.refreshTrackUI?.();
-    state.refreshInterpolationUI?.();
-    state.refreshKeyframeControlsUI?.();
+    playButton.addEventListener("click", () => {
+      playAnimation(state);
+    });
   }
-);
 
+  if (stopButton && !stopButton.dataset.animationBound) {
+    stopButton.dataset.animationBound = "true";
+
+    stopButton.addEventListener("click", () => {
+      stopAnimation(state);
+      state.requestTimelineRender?.();
+    });
+  }
+
+  if (keyframeButton && !keyframeButton.dataset.animationBound) {
+    keyframeButton.dataset.animationBound = "true";
+
+    keyframeButton.addEventListener("click", () => {
+      const recorded = recordSelectedPart(state);
+
+      if (recorded.length === 0) {
+        alert("先にパーツを選択してね！");
+        return;
+      }
+
+      state.requestTimelineRender?.();
+      state.refreshTrackUI?.();
+
+      console.log("キーフレームを記録したよ！", recorded);
+    });
+  }
+
+  const layout = createTimelineEditPanel();
+
+  if (!layout) return;
+
+  const controls = layout.toolbar;
+
+  // 複製
+  createControlButton(
+    controls,
+    "duplicateKeyframeButton",
+    "複製",
+    () => {
+      const duplicated = duplicateSelectedKeyframes(state);
+
+      if (duplicated.length === 0) {
+        alert("複製できなかったよ！");
+      }
+
+      state.requestTimelineRender?.();
+      state.refreshTrackUI?.();
+      state.refreshInterpolationUI?.();
+      state.refreshKeyframeControlsUI?.();
+    }
+  );
+
+  // コピー
   createControlButton(
     controls,
     "copyKeyframeButton",
@@ -496,6 +652,7 @@ export function initializeAnimationControls(state) {
     }
   );
 
+  // 貼り付け
   createControlButton(
     controls,
     "pasteKeyframeButton",
@@ -519,6 +676,7 @@ export function initializeAnimationControls(state) {
     }
   );
 
+  // 削除
   createControlButton(
     controls,
     "deleteKeyframeButton",
@@ -539,6 +697,10 @@ export function initializeAnimationControls(state) {
   initializePlaybackSpeedUI(state, controls);
   initializeInterpolationUI(state, controls);
   initializeAnimationManagement(state, controls);
-  initializeTrackUI(state, controls);
+
+  // 複数選択
   initializeKeyframeMobileControls(state, controls);
+
+  // トラック管理は折りたたみ領域に分離
+  initializeTrackUI(state, layout.trackContent);
 }
