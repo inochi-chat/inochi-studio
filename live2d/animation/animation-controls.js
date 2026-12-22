@@ -38,6 +38,10 @@ import {
 } from "./keyframe-manager.js";
 
 import {
+  initializeKeyframeMobileControls
+} from "./keyframe-mobile-controls.js";
+
+import {
   getInterpolationTypes
 } from "./animation-interpolation.js";
 
@@ -550,4 +554,5 @@ export function initializeAnimationControls(state) {
   initializeInterpolationUI(state, controls);
   initializeAnimationManagement(state, controls);
   initializeTrackUI(state, controls);
+  initializeKeyframeMobileControls(state, controls);
 }
