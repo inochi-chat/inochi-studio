@@ -1,6 +1,4 @@
 
-// live2d/animation/keyframe-interaction.js
-
 import {
   selectKeyframe,
   moveKeyframe,
@@ -18,6 +16,11 @@ import {
 import {
   recordHistory
 } from "../core/history-manager.js";
+
+function refreshSelectionUI(state) {
+  state.refreshInterpolationUI?.();
+  state.requestTimelineRender?.();
+}
 
 export function initializeKeyframeInteraction(state, canvas) {
   if (!canvas) {
@@ -48,7 +51,7 @@ export function initializeKeyframeInteraction(state, canvas) {
     if (!hit) {
       if (y >= state.timeline.rulerHeight) {
         clearKeyframeSelection(state);
-        state.requestTimelineRender?.();
+        refreshSelectionUI(state);
       }
       return;
     }
@@ -71,10 +74,10 @@ export function initializeKeyframeInteraction(state, canvas) {
     try {
       canvas.setPointerCapture(event.pointerId);
     } catch {
-      // 対応していない環境では通常操作を続ける
+      // ポインターキャプチャ非対応環境
     }
 
-    state.requestTimelineRender?.();
+    refreshSelectionUI(state);
   });
 
   canvas.addEventListener("pointermove", event => {
@@ -140,6 +143,7 @@ export function initializeKeyframeInteraction(state, canvas) {
   function finishDrag() {
     if (interaction.historyStarted && interaction.moved) {
       recordHistory(state);
+      state.project.modified = true;
     }
 
     interaction.dragging = false;
@@ -148,7 +152,7 @@ export function initializeKeyframeInteraction(state, canvas) {
     interaction.historyStarted = false;
     interaction.moved = false;
 
-    state.requestTimelineRender?.();
+    refreshSelectionUI(state);
   }
 
   canvas.addEventListener("pointerup", event => {
