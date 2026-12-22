@@ -101,7 +101,7 @@ export function initializeTimelineInteraction(state, canvas) {
 
     timeline.scrollX = Math.max(
       0,
-      timeline.pinchCenterTime *
+      interaction.pinchCenterTime *
         timeline.pixelsPerSecond *
         newZoom -
         data.centerX
