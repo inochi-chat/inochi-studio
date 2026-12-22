@@ -24,7 +24,7 @@ function isMobileLayout() {
 }
 
 function clamp(value, min, max) {
-  return Math.max(min, Math.min(value, Math.max(min, max)));
+  return Math.max(min, Math.min(value, max));
 }
 
 function setTimelineHeight(timeline, height) {
@@ -40,7 +40,9 @@ function updateTimelineButton(collapsed) {
 }
 
 function createHandle(className, parent) {
-  let handle = parent.querySelector(`.${className.split(" ").join(".")}`);
+  let handle = parent.querySelector(
+    `.${className.split(" ").join(".")}`
+  );
 
   if (handle) return handle;
 
@@ -48,6 +50,7 @@ function createHandle(className, parent) {
   handle.className = className;
   handle.setAttribute("aria-label", "パネルサイズ変更");
   handle.setAttribute("role", "separator");
+  handle.setAttribute("tabindex", "0");
   handle.style.touchAction = "none";
 
   parent.appendChild(handle);
@@ -58,8 +61,9 @@ export function initializePanelResizer() {
   const leftPanel = document.querySelector(".left-panel");
   const rightPanel = document.querySelector(".right-panel");
   const timeline = document.querySelector(".timeline-panel");
+  const layout = document.querySelector(".editor-layout");
 
-  if (!leftPanel || !rightPanel || !timeline) return;
+  if (!leftPanel || !rightPanel || !timeline || !layout) return;
 
   const sizes = loadPanelSizes();
 
@@ -78,40 +82,88 @@ export function initializePanelResizer() {
     timeline
   );
 
+  function applyDesktopWidths() {
+    if (isMobileLayout()) return;
+
+    if (
+      Number.isFinite(sizes.leftWidth) ||
+      Number.isFinite(sizes.rightWidth)
+    ) {
+      const rect = layout.getBoundingClientRect();
+      const current = getComputedStyle(layout).gridTemplateColumns
+        .split(" ")
+        .map(value => parseFloat(value))
+        .filter(Number.isFinite);
+
+      const left = Number.isFinite(sizes.leftWidth)
+        ? sizes.leftWidth
+        : current[0] || 240;
+
+      const right = Number.isFinite(sizes.rightWidth)
+        ? sizes.rightWidth
+        : current[2] || 280;
+
+      const maxLeft = Math.max(190, rect.width - right - 260);
+      const safeLeft = clamp(left, 190, maxLeft);
+      const safeRight = clamp(
+        right,
+        220,
+        Math.max(220, rect.width - safeLeft - 260)
+      );
+
+      layout.style.gridTemplateColumns =
+        `${safeLeft}px minmax(260px, 1fr) ${safeRight}px`;
+    }
+  }
+
   function restoreSizes() {
-    if (!isMobileLayout()) return;
+    if (isMobileLayout()) {
+      if (Number.isFinite(sizes.leftWidth)) {
+        leftPanel.style.width = `${clamp(
+          sizes.leftWidth,
+          170,
+          window.innerWidth * 0.8
+        )}px`;
+      }
 
-    if (Number.isFinite(sizes.leftWidth)) {
-      const width = clamp(
-        sizes.leftWidth,
-        170,
-        window.innerWidth * 0.8
-      );
-      leftPanel.style.width = `${width}px`;
-    }
+      if (Number.isFinite(sizes.rightWidth)) {
+        rightPanel.style.width = `${clamp(
+          sizes.rightWidth,
+          190,
+          window.innerWidth * 0.85
+        )}px`;
+      }
 
-    if (Number.isFinite(sizes.rightWidth)) {
-      const width = clamp(
-        sizes.rightWidth,
-        190,
-        window.innerWidth * 0.85
-      );
-      rightPanel.style.width = `${width}px`;
-    }
+      if (Number.isFinite(sizes.timelineHeight)) {
+        const height = clamp(
+          sizes.timelineHeight,
+          48,
+          window.innerHeight * 0.55
+        );
+        setTimelineHeight(timeline, height);
+      }
 
-    if (sizes.timelineCollapsed === true) {
-      setTimelineHeight(timeline, 48);
-      timeline.classList.add("collapsed");
-      updateTimelineButton(true);
-    } else if (Number.isFinite(sizes.timelineHeight)) {
-      const height = clamp(
-        sizes.timelineHeight,
-        48,
-        window.innerHeight * 0.55
-      );
-      setTimelineHeight(timeline, height);
-      timeline.classList.remove("collapsed");
-      updateTimelineButton(false);
+      if (sizes.timelineCollapsed === true) {
+        setTimelineHeight(timeline, 48);
+        timeline.classList.add("collapsed");
+        updateTimelineButton(true);
+      } else if (sizes.timelineCollapsed === false) {
+        timeline.classList.remove("collapsed");
+        updateTimelineButton(false);
+      }
+    } else {
+      leftPanel.style.width = "";
+      rightPanel.style.width = "";
+      applyDesktopWidths();
+
+      if (Number.isFinite(sizes.timelineHeight)) {
+        const height = clamp(
+          sizes.timelineHeight,
+          90,
+          window.innerHeight * 0.6
+        );
+        setTimelineHeight(timeline, height);
+      }
     }
   }
 
@@ -121,7 +173,7 @@ export function initializePanelResizer() {
     let activePointerId = null;
 
     handle.addEventListener("pointerdown", event => {
-      if (!isMobileLayout()) return;
+      if (event.button !== undefined && event.button !== 0) return;
 
       activePointerId = event.pointerId;
 
@@ -151,7 +203,7 @@ export function initializePanelResizer() {
           handle.releasePointerCapture(event.pointerId);
         }
       } catch {
-        // ポインターが既に解放されている場合
+        // 既に解放されている場合
       }
 
       activePointerId = null;
@@ -165,96 +217,96 @@ export function initializePanelResizer() {
   }
 
   setupResize(leftHandle, event => {
-    const width = clamp(
-      event.clientX,
-      170,
-      window.innerWidth * 0.8
-    );
+    if (isMobileLayout()) {
+      const width = clamp(
+        event.clientX,
+        170,
+        window.innerWidth * 0.8
+      );
 
-    leftPanel.style.width = `${width}px`;
+      leftPanel.style.width = `${width}px`;
+      sizes.leftWidth = width;
+    } else {
+      const rect = layout.getBoundingClientRect();
+      const right = Number.isFinite(sizes.rightWidth)
+        ? sizes.rightWidth
+        : parseFloat(
+            getComputedStyle(layout).gridTemplateColumns.split(" ")[2]
+          ) || 280;
 
-    sizes.leftWidth = width;
+      const width = clamp(
+        event.clientX - rect.left,
+        190,
+        rect.width - right - 260
+      );
+
+      sizes.leftWidth = width;
+
+      layout.style.gridTemplateColumns =
+        `${width}px minmax(260px, 1fr) ${right}px`;
+    }
+
     savePanelSizes(sizes);
-
     window.dispatchEvent(new Event("resize"));
   });
 
   setupResize(rightHandle, event => {
-    const width = clamp(
-      window.innerWidth - event.clientX,
-      190,
-      window.innerWidth * 0.85
-    );
+    if (isMobileLayout()) {
+      const width = clamp(
+        window.innerWidth - event.clientX,
+        190,
+        window.innerWidth * 0.85
+      );
 
-    rightPanel.style.width = `${width}px`;
+      rightPanel.style.width = `${width}px`;
+      sizes.rightWidth = width;
+    } else {
+      const rect = layout.getBoundingClientRect();
+      const left = Number.isFinite(sizes.leftWidth)
+        ? sizes.leftWidth
+        : parseFloat(
+            getComputedStyle(layout).gridTemplateColumns[0]
+          ) || 240;
 
-    sizes.rightWidth = width;
+      const width = clamp(
+        rect.right - event.clientX,
+        220,
+        rect.width - left - 260
+      );
+
+      sizes.rightWidth = width;
+
+      layout.style.gridTemplateColumns =
+        `${left}px minmax(260px, 1fr) ${width}px`;
+    }
+
     savePanelSizes(sizes);
-
     window.dispatchEvent(new Event("resize"));
   });
 
-  let timelinePointerId = null;
-
-  timelineHandle.addEventListener("pointerdown", event => {
-    if (!isMobileLayout()) return;
-
-    timelinePointerId = event.pointerId;
+  setupResize(timelineHandle, event => {
+    const height = isMobileLayout()
+      ? clamp(
+          window.innerHeight - event.clientY,
+          48,
+          window.innerHeight * 0.55
+        )
+      : clamp(
+          timeline.getBoundingClientRect().bottom - event.clientY,
+          90,
+          window.innerHeight * 0.6
+        );
 
     timeline.classList.remove("collapsed");
-    sizes.timelineCollapsed = false;
-    updateTimelineButton(false);
-
-    try {
-      timelineHandle.setPointerCapture(event.pointerId);
-    } catch {
-      timelinePointerId = null;
-      return;
-    }
-
-    event.preventDefault();
-  });
-
-  timelineHandle.addEventListener("pointermove", event => {
-    if (timelinePointerId !== event.pointerId) return;
-    if (!timelineHandle.hasPointerCapture(event.pointerId)) return;
-    if (!isMobileLayout()) return;
-
-    event.preventDefault();
-
-    const height = clamp(
-      window.innerHeight - event.clientY,
-      48,
-      window.innerHeight * 0.55
-    );
-
     setTimelineHeight(timeline, height);
 
     sizes.timelineHeight = height;
     sizes.timelineCollapsed = false;
+
+    updateTimelineButton(false);
     savePanelSizes(sizes);
 
     window.dispatchEvent(new Event("resize"));
-  });
-
-  function releaseTimeline(event) {
-    if (timelinePointerId !== event.pointerId) return;
-
-    try {
-      if (timelineHandle.hasPointerCapture(event.pointerId)) {
-        timelineHandle.releasePointerCapture(event.pointerId);
-      }
-    } catch {
-      // ポインターが既に解放されている場合
-    }
-
-    timelinePointerId = null;
-  }
-
-  timelineHandle.addEventListener("pointerup", releaseTimeline);
-  timelineHandle.addEventListener("pointercancel", releaseTimeline);
-  timelineHandle.addEventListener("lostpointercapture", () => {
-    timelinePointerId = null;
   });
 
   window.addEventListener("resize", restoreSizes);
@@ -275,11 +327,16 @@ export function initializeTimelineToggle() {
     if (collapsed) {
       setTimelineHeight(timeline, 48);
     } else {
+      const maxHeight = isMobileLayout()
+        ? window.innerHeight * 0.55
+        : window.innerHeight * 0.6;
+
       const height = Number.isFinite(sizes.timelineHeight)
-        ? clamp(sizes.timelineHeight, 48, window.innerHeight * 0.55)
-        : 165;
+        ? clamp(sizes.timelineHeight, 90, maxHeight)
+        : 260;
 
       setTimelineHeight(timeline, height);
+      sizes.timelineHeight = height;
     }
 
     sizes.timelineCollapsed = collapsed;
@@ -289,8 +346,10 @@ export function initializeTimelineToggle() {
     window.dispatchEvent(new Event("resize"));
   }
 
-  if (isMobileLayout()) {
-    setCollapsed(sizes.timelineCollapsed !== false);
+  if (isMobileLayout() && sizes.timelineCollapsed !== false) {
+    setCollapsed(true);
+  } else {
+    updateTimelineButton(timeline.classList.contains("collapsed"));
   }
 
   if (button.dataset.panelToggleInitialized === "true") return;
@@ -323,9 +382,14 @@ export function initializePanelReset() {
     const leftPanel = document.querySelector(".left-panel");
     const rightPanel = document.querySelector(".right-panel");
     const timeline = document.querySelector(".timeline-panel");
+    const layout = document.querySelector(".editor-layout");
 
     if (leftPanel) leftPanel.style.width = "";
     if (rightPanel) rightPanel.style.width = "";
+
+    if (layout) {
+      layout.style.gridTemplateColumns = "";
+    }
 
     if (timeline) {
       timeline.style.flex = "";
