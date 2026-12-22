@@ -13,6 +13,25 @@ import {
   removeKeyframe
 } from "./keyframe-manager.js";
 
+// 時刻の重複を判定
+function hasTimeCollision(track, time, ignoredIds = []) {
+  const ignored = new Set(ignoredIds);
+
+  return track.keyframes.some(frame =>
+    !ignored.has(frame.id) &&
+    Math.abs(frame.time - time) < 0.0001
+  );
+}
+
+// 画面更新
+function refreshEditorUI(state) {
+  state.requestTimelineRender?.();
+  state.refreshTrackUI?.();
+  state.refreshInterpolationUI?.();
+  state.refreshKeyframeControlsUI?.();
+}
+
+// エディター初期化
 export function initializeKeyframeEditor(state) {
   state.keyframeEditor = {
     selectedKeyframes: [],
@@ -28,6 +47,7 @@ export function initializeKeyframeEditor(state) {
   console.log("Keyframe Editor: Ready");
 }
 
+// キーフレーム選択
 export function selectKeyframe(
   state,
   animationId,
@@ -77,12 +97,17 @@ export function selectKeyframe(
   return true;
 }
 
+// 選択解除
 export function clearKeyframeSelection(state) {
   if (!state.keyframeEditor) return;
 
   state.keyframeEditor.selectedKeyframes = [];
+
+  state.refreshInterpolationUI?.();
+  state.refreshKeyframeControlsUI?.();
 }
 
+// 単一キーフレーム移動
 export function moveKeyframe(
   state,
   animationId,
@@ -117,23 +142,32 @@ export function moveKeyframe(
     Math.min(animation.duration, newTime)
   );
 
-  const collision = track.keyframes.find(
-    item =>
-      item.id !== keyframeId &&
-      Math.abs(item.time - targetTime) < 0.0001
-  );
+  if (
+    hasTimeCollision(
+      track,
+      targetTime,
+      [keyframeId]
+    )
+  ) {
+    return false;
+  }
 
-  if (collision) return false;
-
-  return updateKeyframe(
+  const success = updateKeyframe(
     state,
     animationId,
     trackId,
     keyframeId,
     { time: targetTime }
   );
+
+  if (success) {
+    state.project && (state.project.modified = true);
+  }
+
+  return success;
 }
 
+// 選択中のキーフレームをまとめて移動
 export function moveSelectedKeyframes(
   state,
   deltaTime
@@ -170,7 +204,8 @@ export function moveSelectedKeyframes(
       return false;
     }
 
-    const key = `${selection.animationId}:${selection.trackId}`;
+    const key =
+      `${selection.animationId}:${selection.trackId}`;
 
     if (!groups.has(key)) {
       groups.set(key, {
@@ -211,13 +246,15 @@ export function moveSelectedKeyframes(
     for (const frame of group.frames) {
       const targetTime = frame.time + actualDelta;
 
-      const collision = group.track.keyframes.find(
-        other =>
-          !selectedIds.has(other.id) &&
-          Math.abs(other.time - targetTime) < 0.0001
-      );
-
-      if (collision) return false;
+      if (
+        hasTimeCollision(
+          group.track,
+          targetTime,
+          [...selectedIds]
+        )
+      ) {
+        return false;
+      }
     }
   }
 
@@ -257,6 +294,7 @@ export function duplicateSelectedKeyframes(
   }
 
   const targets = [];
+  const reserved = new Map();
 
   for (const selection of editor.selectedKeyframes) {
     const animation = state.animations?.find(
@@ -280,12 +318,21 @@ export function duplicateSelectedKeyframes(
       frame.time + offset
     );
 
-    const collision = track.keyframes.some(
-      item =>
-        Math.abs(item.time - newTime) < 0.0001
-    );
+    const trackKey =
+      `${selection.animationId}:${selection.trackId}`;
+
+    const reservedTimes = reserved.get(trackKey) || [];
+
+    const collision =
+      hasTimeCollision(track, newTime) ||
+      reservedTimes.some(
+        time => Math.abs(time - newTime) < 0.0001
+      );
 
     if (collision) continue;
+
+    reservedTimes.push(newTime);
+    reserved.set(trackKey, reservedTimes);
 
     targets.push({
       animationId: selection.animationId,
@@ -324,8 +371,9 @@ export function duplicateSelectedKeyframes(
 
   if (duplicated.length > 0) {
     editor.selectedKeyframes = duplicated;
+
     recordHistory(state);
-    state.requestTimelineRender?.();
+    refreshEditorUI(state);
   }
 
   return duplicated;
@@ -359,17 +407,18 @@ export function duplicateKeyframe(
 
   if (!animation) return null;
 
+  const safeOffset = Number.isFinite(offset)
+    ? Math.max(0, offset)
+    : 0;
+
   const newTime = Math.min(
     animation.duration,
-    frame.time + Math.max(0, offset)
+    frame.time + safeOffset
   );
 
-  const collision = track.keyframes.some(
-    item =>
-      Math.abs(item.time - newTime) < 0.0001
-  );
-
-  if (collision) return null;
+  if (hasTimeCollision(track, newTime)) {
+    return null;
+  }
 
   recordHistory(state);
 
@@ -388,11 +437,12 @@ export function duplicateKeyframe(
 
   recordHistory(state);
 
-  state.requestTimelineRender?.();
+  refreshEditorUI(state);
 
   return duplicated;
 }
 
+// 選択中のキーフレームをコピー
 export function copySelectedKeyframes(state) {
   const editor = state.keyframeEditor;
 
@@ -400,7 +450,7 @@ export function copySelectedKeyframes(state) {
 
   const copied = [];
 
-  for (const selection of editor.selectedKeyframes) {
+  for (const selection of editor.selectedKeyframes || []) {
     const track = getTrackById(
       state,
       selection.animationId,
@@ -431,6 +481,7 @@ export function copySelectedKeyframes(state) {
   return true;
 }
 
+// キーフレームを貼り付け
 export function pasteKeyframes(
   state,
   animationId,
@@ -445,7 +496,7 @@ export function pasteKeyframes(
     return [];
   }
 
-  const animation = state.animations.find(
+  const animation = state.animations?.find(
     item => item.id === animationId
   );
 
@@ -456,6 +507,7 @@ export function pasteKeyframes(
   );
 
   const candidates = [];
+  const reserved = new Map();
 
   for (const frame of editor.clipboard) {
     const track = getTrackById(
@@ -485,12 +537,19 @@ export function pasteKeyframes(
       )
     );
 
-    const collision = track.keyframes.some(
-      existing =>
-        Math.abs(existing.time - newTime) < 0.0001
-    );
+    const reservedTimes =
+      reserved.get(frame.trackId) || [];
+
+    const collision =
+      hasTimeCollision(track, newTime) ||
+      reservedTimes.some(
+        time => Math.abs(time - newTime) < 0.0001
+      );
 
     if (collision) continue;
+
+    reservedTimes.push(newTime);
+    reserved.set(frame.trackId, reservedTimes);
 
     candidates.push({
       trackId: frame.trackId,
@@ -529,20 +588,21 @@ export function pasteKeyframes(
 
   if (pasted.length > 0) {
     editor.selectedKeyframes = pasted;
+
     recordHistory(state);
-    state.requestTimelineRender?.();
-    state.refreshKeyframeControlsUI?.();
+    refreshEditorUI(state);
   }
 
   return pasted;
 }
 
+// 選択中のキーフレームを削除
 export function deleteSelectedKeyframes(state) {
   const editor = state.keyframeEditor;
 
   if (!editor) return 0;
 
-  const targets = editor.selectedKeyframes.filter(
+  const targets = (editor.selectedKeyframes || []).filter(
     selection => {
       const track = getTrackById(
         state,
@@ -580,13 +640,13 @@ export function deleteSelectedKeyframes(state) {
 
   if (deleted > 0) {
     recordHistory(state);
-    state.requestTimelineRender?.();
-    state.refreshKeyframeControlsUI?.();
+    refreshEditorUI(state);
   }
 
   return deleted;
 }
 
+// 選択中のキーフレームを取得
 export function getSelectedKeyframes(state) {
   return state.keyframeEditor
     ? [...state.keyframeEditor.selectedKeyframes]
