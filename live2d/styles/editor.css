@@ -836,3 +836,63 @@
     padding-right: max(8px, env(safe-area-inset-right));
   }
 }
+
+/* =====================================
+   PANEL RESIZE HANDLES
+===================================== */
+
+.left-panel,
+.right-panel,
+.timeline-panel {
+  position: relative;
+}
+
+/* 左右パネルの幅変更ハンドル */
+.panel-width-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  z-index: 9000;
+  cursor: col-resize;
+  touch-action: none;
+  background: transparent;
+}
+
+.left-width-handle {
+  right: 0;
+}
+
+.right-width-handle {
+  left: 0;
+}
+
+/* タイムラインの高さ変更ハンドル */
+.timeline-height-handle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 12px;
+  z-index: 9001;
+  cursor: row-resize;
+  touch-action: none;
+  background: transparent;
+}
+
+.timeline-height-handle::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 48px;
+  height: 4px;
+  border-radius: 4px;
+  background: #a58be8;
+  transform: translateX(-50%);
+}
+
+.panel-width-handle:active,
+.timeline-height-handle:active {
+  background: rgba(165, 139, 232, 0.18);
+}
