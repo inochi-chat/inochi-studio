@@ -1,29 +1,32 @@
 
-// live2d/animation/keyframe-manager.js
-
 import {
   getTrackById
 } from "./animation-track.js";
 
-// アニメーションを取得
+const INTERPOLATION_TYPES = [
+  "linear",
+  "hold",
+  "bezier",
+  "ease-in",
+  "ease-out",
+  "ease-in-out"
+];
+
 function getAnimation(state, animationId) {
   return state.animations?.find(
     item => item.id === animationId
   ) || null;
 }
 
-// 値を安全に調整
 function normalizeValue(state, track, value) {
   if (!Number.isFinite(value)) {
     return null;
   }
 
-  // パーツ用トラック
   if (track.targetType === "part") {
     return value;
   }
 
-  // パラメータ用トラック
   const parameter = state.parameters?.find(
     item => item.id === track.parameterId
   );
@@ -38,13 +41,9 @@ function normalizeValue(state, track, value) {
     ? parameter.max
     : value;
 
-  return Math.max(
-    min,
-    Math.min(max, value)
-  );
+  return Math.max(min, Math.min(max, value));
 }
 
-// キーフレームを追加
 export function addKeyframe(
   state,
   animationId,
@@ -82,7 +81,7 @@ export function addKeyframe(
   }
 
   const duration = Number.isFinite(animation.duration)
-    ? animation.duration
+    ? Math.max(0, animation.duration)
     : 0;
 
   const clampedTime = Math.max(
@@ -90,7 +89,6 @@ export function addKeyframe(
     Math.min(duration, time)
   );
 
-  // 同じ時間にある場合は上書き
   const existing = track.keyframes.find(
     frame =>
       Math.abs(frame.time - clampedTime) < 0.0001
@@ -119,7 +117,6 @@ export function addKeyframe(
   return keyframe;
 }
 
-// IDからキーフレームを取得
 export function getKeyframeById(
   state,
   animationId,
@@ -139,7 +136,6 @@ export function getKeyframeById(
   ) || null;
 }
 
-// トラック内のキーフレームをすべて取得
 export function getAllKeyframes(
   state,
   animationId,
@@ -154,7 +150,6 @@ export function getAllKeyframes(
   return track ? [...track.keyframes] : [];
 }
 
-// キーフレームを削除
 export function removeKeyframe(
   state,
   animationId,
@@ -180,7 +175,6 @@ export function removeKeyframe(
   return true;
 }
 
-// キーフレームを更新
 export function updateKeyframe(
   state,
   animationId,
@@ -209,16 +203,18 @@ export function updateKeyframe(
 
   if (!animation) return false;
 
-  if (
-    updates.time !== undefined &&
-    Number.isFinite(updates.time)
-  ) {
-    keyframe.time = Math.max(
+  let nextTime = keyframe.time;
+  let nextValue = keyframe.value;
+  let nextInterpolation = keyframe.interpolation || "linear";
+
+  if (updates.time !== undefined) {
+    if (!Number.isFinite(updates.time)) {
+      return false;
+    }
+
+    nextTime = Math.max(
       0,
-      Math.min(
-        animation.duration,
-        updates.time
-      )
+      Math.min(animation.duration, updates.time)
     );
   }
 
@@ -233,16 +229,22 @@ export function updateKeyframe(
       return false;
     }
 
-    keyframe.value = normalizedValue;
+    nextValue = normalizedValue;
   }
 
-  if (
-    ["linear", "hold", "bezier"].includes(
+  if (updates.interpolation !== undefined) {
+    if (!INTERPOLATION_TYPES.includes(
       updates.interpolation
-    )
-  ) {
-    keyframe.interpolation = updates.interpolation;
+    )) {
+      return false;
+    }
+
+    nextInterpolation = updates.interpolation;
   }
+
+  keyframe.time = nextTime;
+  keyframe.value = nextValue;
+  keyframe.interpolation = nextInterpolation;
 
   track.keyframes.sort(
     (a, b) => a.time - b.time
@@ -251,7 +253,6 @@ export function updateKeyframe(
   return true;
 }
 
-// 指定時間に近いキーフレームを取得
 export function findKeyframeAtTime(
   state,
   animationId,
