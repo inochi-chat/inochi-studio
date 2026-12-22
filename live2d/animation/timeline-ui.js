@@ -12,6 +12,10 @@ import {
 } from "./timeline-interaction.js";
 
 import {
+  initializeKeyframeSelection
+} from "./keyframe-selection.js";
+
+import {
   initializeKeyframeInteraction
 } from "./keyframe-interaction.js";
 
@@ -27,7 +31,7 @@ export function initializeTimelineUI(state) {
     display: "block",
     width: "100%",
     height: "100%",
-    touchAction: "pan-y"
+    touchAction: "none"
   });
 
   initializeTimeline(state);
@@ -37,6 +41,11 @@ export function initializeTimelineUI(state) {
   };
 
   initializeTimelineInteraction(state, timelineCanvas);
+
+  // 空白部分のドラッグによる範囲選択
+  initializeKeyframeSelection(state, timelineCanvas);
+
+  // キーフレームの選択・移動
   initializeKeyframeInteraction(state, timelineCanvas);
 
   state.requestTimelineRender();
