@@ -22,7 +22,7 @@ import {
 } from "./animation-recorder.js";
 
 import {
-  duplicateKeyframe,
+  duplicateSelectedKeyframes,
   copySelectedKeyframes,
   pasteKeyframes,
   deleteSelectedKeyframes,
@@ -466,38 +466,24 @@ export function initializeAnimationControls(state) {
   if (!controls) return;
 
   createControlButton(
-    controls,
-    "duplicateKeyframeButton",
-    "複製",
-    () => {
-      const selected = getSelectedKeyframes(state);
+  controls,
+  "duplicateKeyframeButton",
+  "複製",
+  () => {
+    const duplicated = duplicateSelectedKeyframes(
+      state
+    );
 
-      if (selected.length === 0) {
-        alert("複製するキーフレームを選択してね！");
-        return;
-      }
-
-      let duplicated = 0;
-
-      for (const item of selected) {
-        const result = duplicateKeyframe(
-          state,
-          item.animationId,
-          item.trackId,
-          item.keyframeId
-        );
-
-        if (result) duplicated++;
-      }
-
-      if (duplicated === 0) {
-        alert("複製できなかったよ！");
-      }
-
-      state.requestTimelineRender?.();
-      state.refreshTrackUI?.();
+    if (duplicated.length === 0) {
+      alert("複製できなかったよ！");
     }
-  );
+
+    state.requestTimelineRender?.();
+    state.refreshTrackUI?.();
+    state.refreshInterpolationUI?.();
+    state.refreshKeyframeControlsUI?.();
+  }
+);
 
   createControlButton(
     controls,
