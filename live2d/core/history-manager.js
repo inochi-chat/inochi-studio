@@ -330,6 +330,8 @@ function restoreSnapshot(state, snapshot) {
   state.refreshDeformerList?.();
   state.refreshAnimationSelect?.();
   state.refreshTrackUI?.();
+  state.refreshInterpolationUI?.();
+  state.refreshKeyframeControlsUI?.();
 
   state.requestRender?.();
   state.requestTimelineRender?.();
