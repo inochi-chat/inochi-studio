@@ -39,6 +39,7 @@ export function initializeKeyframeInteraction(state, canvas) {
     multiDragging: false,
     startX: 0,
     lastX: 0,
+    pendingDeltaTime: 0,
     deselectOnTap: false
   };
 
@@ -111,6 +112,7 @@ export function initializeKeyframeInteraction(state, canvas) {
     interaction.moved = false;
     interaction.startX = x;
     interaction.lastX = x;
+    interaction.pendingDeltaTime = 0;
 
     try {
       canvas.setPointerCapture(event.pointerId);
@@ -146,10 +148,13 @@ export function initializeKeyframeInteraction(state, canvas) {
         return;
       }
 
-      let deltaTime =
-        (x - interaction.lastX) / scale;
-
+      const pixelDelta = x - interaction.lastX;
       interaction.lastX = x;
+
+      interaction.pendingDeltaTime +=
+        pixelDelta / scale;
+
+      let deltaTime = interaction.pendingDeltaTime;
 
       if (state.timeline.snapEnabled) {
         const interval = state.timeline.snapInterval;
@@ -176,7 +181,10 @@ export function initializeKeyframeInteraction(state, canvas) {
 
       if (moved) {
         interaction.moved = true;
+        interaction.pendingDeltaTime -= deltaTime;
         state.requestTimelineRender?.();
+      } else {
+        interaction.pendingDeltaTime = 0;
       }
 
       return;
@@ -270,6 +278,7 @@ export function initializeKeyframeInteraction(state, canvas) {
     interaction.historyStarted = false;
     interaction.moved = false;
     interaction.multiDragging = false;
+    interaction.pendingDeltaTime = 0;
     interaction.deselectOnTap = false;
 
     refreshSelectionUI(state);
