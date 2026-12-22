@@ -1452,3 +1452,34 @@ button:focus-visible {
   max-width: 100%;
   min-width: 0;
 }
+
+
+/* DESKTOP FOUR-COLUMN RESIZE LAYOUT */
+@media (min-width: 821px) {
+  .editor-layout {
+    grid-template-columns:
+      minmax(190px, 240px)
+      minmax(260px, 1fr)
+      6px
+      minmax(220px, 280px);
+  }
+
+  .panel-resize-handle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 6px;
+    min-width: 6px;
+    height: 100%;
+    cursor: col-resize;
+    border: 0;
+    background: #252633;
+  }
+
+  .panel-resize-handle span {
+    width: 3px;
+    height: 42px;
+    border-radius: 4px;
+    background: #a58be8;
+  }
+}
