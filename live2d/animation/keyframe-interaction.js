@@ -19,6 +19,7 @@ import {
 
 function refreshSelectionUI(state) {
   state.refreshInterpolationUI?.();
+  state.refreshKeyframeControlsUI?.();
   state.requestTimelineRender?.();
 }
 
