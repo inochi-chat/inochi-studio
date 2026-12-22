@@ -56,14 +56,23 @@ export function initializeKeyframeInteraction(state, canvas) {
       return;
     }
 
+    const multiSelect =
+      state.keyframeEditor?.multiSelectMode === true;
+
     if (!selectKeyframe(
       state,
       hit.animationId,
       hit.trackId,
-      hit.keyframeId
+      hit.keyframeId,
+      multiSelect
     )) {
       return;
     }
+
+    refreshSelectionUI(state);
+
+    // 複数選択モードでは移動せず、選択だけ行う
+    if (multiSelect) return;
 
     interaction.dragging = true;
     interaction.selected = hit;
@@ -76,8 +85,6 @@ export function initializeKeyframeInteraction(state, canvas) {
     } catch {
       // ポインターキャプチャ非対応環境
     }
-
-    refreshSelectionUI(state);
   });
 
   canvas.addEventListener("pointermove", event => {
@@ -205,7 +212,7 @@ export function findKeyframeAtPosition(state, x, y) {
   }
 
   const time = positionToTime(state, x);
-  const hitRadius = 16;
+  const hitRadius = 20;
 
   let closest = null;
   let closestDistance = Infinity;
