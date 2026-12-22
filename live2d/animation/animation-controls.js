@@ -13,7 +13,8 @@ import {
 import {
   initializePlayback,
   playAnimation,
-  stopAnimation
+  stopAnimation,
+  setPlaybackSpeed
 } from "./animation-playback.js";
 
 import {
@@ -56,28 +57,73 @@ function createControlButton(parent, id, label, action) {
   button.textContent = label;
 
   button.addEventListener("click", action);
-
   parent.appendChild(button);
 
   return button;
 }
 
+function initializePlaybackSpeedUI(state, controls) {
+  const wrapper = document.createElement("label");
+  wrapper.textContent = "再生速度 ";
+
+  const select = document.createElement("select");
+  select.id = "playbackSpeedSelect";
+  select.setAttribute("aria-label", "再生速度");
+
+  const speeds = [
+    { value: "0.25", label: "0.25倍" },
+    { value: "0.5", label: "0.5倍" },
+    { value: "0.75", label: "0.75倍" },
+    { value: "1", label: "1倍（標準）" },
+    { value: "1.25", label: "1.25倍" },
+    { value: "1.5", label: "1.5倍" },
+    { value: "2", label: "2倍" }
+  ];
+
+  for (const speed of speeds) {
+    const option = document.createElement("option");
+    option.value = speed.value;
+    option.textContent = speed.label;
+    select.appendChild(option);
+  }
+
+  select.value = "1";
+
+  select.addEventListener("change", () => {
+    const success = setPlaybackSpeed(
+      state,
+      Number(select.value)
+    );
+
+    if (!success) {
+      select.value = String(
+        state.playbackController?.speed || 1
+      );
+    }
+  });
+
+  wrapper.appendChild(select);
+  controls.appendChild(wrapper);
+
+  state.refreshPlaybackSpeedUI = () => {
+    select.value = String(
+      state.playbackController?.speed || 1
+    );
+  };
+}
+
 function initializeInterpolationUI(state, controls) {
   const wrapper = document.createElement("label");
-
   wrapper.textContent = "補間方式 ";
 
   const select = document.createElement("select");
-
   select.id = "keyframeInterpolationSelect";
   select.setAttribute("aria-label", "キーフレーム補間方式");
 
   for (const type of getInterpolationTypes()) {
     const option = document.createElement("option");
-
     option.value = type.id;
     option.textContent = type.name;
-
     select.appendChild(option);
   }
 
@@ -144,13 +190,10 @@ function initializeInterpolationUI(state, controls) {
   });
 
   state.refreshInterpolationUI = refreshInterpolationUI;
-
   refreshInterpolationUI();
 }
 
 function initializeAnimationManagement(state, controls) {
-  if (!controls) return;
-
   const select = document.createElement("select");
 
   select.id = "animationSelect";
@@ -164,10 +207,8 @@ function initializeAnimationManagement(state, controls) {
 
     state.animations.forEach(animation => {
       const option = document.createElement("option");
-
       option.value = animation.id;
       option.textContent = animation.name;
-
       select.appendChild(option);
     });
 
@@ -206,7 +247,6 @@ function initializeAnimationManagement(state, controls) {
       });
 
       recordHistory(state);
-
       state.project.modified = true;
 
       refreshAnimationSelect();
@@ -251,7 +291,6 @@ function initializeAnimationManagement(state, controls) {
       if (!success) return;
 
       recordHistory(state);
-
       state.project.modified = true;
       refreshAnimationSelect();
     }
@@ -294,7 +333,6 @@ function initializeAnimationManagement(state, controls) {
       if (!success) return;
 
       recordHistory(state);
-
       state.project.modified = true;
       state.requestTimelineRender?.();
     }
@@ -325,7 +363,6 @@ function initializeAnimationManagement(state, controls) {
       if (!success) return;
 
       recordHistory(state);
-
       state.project.modified = true;
 
       alert(nextValue ? "ループ再生 ON" : "ループ再生 OFF");
@@ -354,7 +391,6 @@ function initializeAnimationManagement(state, controls) {
       }
 
       stopAnimation(state);
-
       recordHistory(state);
 
       const success = removeAnimation(state, animation.id);
@@ -368,7 +404,6 @@ function initializeAnimationManagement(state, controls) {
       }
 
       recordHistory(state);
-
       state.project.modified = true;
 
       refreshAnimationSelect();
@@ -424,7 +459,6 @@ export function initializeAnimationControls(state) {
   });
 
   const controls = keyframeButton?.parentElement;
-
   if (!controls) return;
 
   createControlButton(
@@ -512,6 +546,7 @@ export function initializeAnimationControls(state) {
     }
   );
 
+  initializePlaybackSpeedUI(state, controls);
   initializeInterpolationUI(state, controls);
   initializeAnimationManagement(state, controls);
   initializeTrackUI(state, controls);
