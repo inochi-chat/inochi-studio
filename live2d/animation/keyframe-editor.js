@@ -134,7 +134,6 @@ export function moveKeyframe(
   );
 }
 
-// 選択中のキーフレームをまとめて移動
 export function moveSelectedKeyframes(
   state,
   deltaTime
@@ -150,10 +149,9 @@ export function moveSelectedKeyframes(
     return false;
   }
 
-  const selected = editor.selectedKeyframes;
   const groups = new Map();
 
-  for (const selection of selected) {
+  for (const selection of editor.selectedKeyframes) {
     const animation = state.animations?.find(
       item => item.id === selection.animationId
     );
@@ -185,7 +183,6 @@ export function moveSelectedKeyframes(
     groups.get(key).frames.push(frame);
   }
 
-  // 全選択キーフレームに共通の移動量を適用
   let actualDelta = deltaTime;
 
   for (const group of groups.values()) {
@@ -206,7 +203,6 @@ export function moveSelectedKeyframes(
     return false;
   }
 
-  // 移動先の衝突を事前確認
   for (const group of groups.values()) {
     const selectedIds = new Set(
       group.frames.map(frame => frame.id)
@@ -221,13 +217,10 @@ export function moveSelectedKeyframes(
           Math.abs(other.time - targetTime) < 0.0001
       );
 
-      if (collision) {
-        return false;
-      }
+      if (collision) return false;
     }
   }
 
-  // 全件の確認が終わってから一括移動
   for (const group of groups.values()) {
     for (const frame of group.frames) {
       frame.time += actualDelta;
@@ -238,12 +231,107 @@ export function moveSelectedKeyframes(
     );
   }
 
-  state.project.modified = true;
+  if (state.project) {
+    state.project.modified = true;
+  }
+
   state.requestTimelineRender?.();
 
   return true;
 }
 
+// 選択中のキーフレームをまとめて複製
+export function duplicateSelectedKeyframes(
+  state,
+  offset = 1 / 30
+) {
+  const editor = state.keyframeEditor;
+
+  if (
+    !editor ||
+    !editor.selectedKeyframes?.length ||
+    !Number.isFinite(offset) ||
+    offset <= 0
+  ) {
+    return [];
+  }
+
+  const targets = [];
+
+  for (const selection of editor.selectedKeyframes) {
+    const animation = state.animations?.find(
+      item => item.id === selection.animationId
+    );
+
+    const track = getTrackById(
+      state,
+      selection.animationId,
+      selection.trackId
+    );
+
+    const frame = track?.keyframes.find(
+      item => item.id === selection.keyframeId
+    );
+
+    if (!animation || !track || !frame) continue;
+
+    const newTime = Math.min(
+      animation.duration,
+      frame.time + offset
+    );
+
+    const collision = track.keyframes.some(
+      item =>
+        Math.abs(item.time - newTime) < 0.0001
+    );
+
+    if (collision) continue;
+
+    targets.push({
+      animationId: selection.animationId,
+      trackId: selection.trackId,
+      source: frame,
+      time: newTime
+    });
+  }
+
+  if (targets.length === 0) return [];
+
+  recordHistory(state);
+
+  const duplicated = [];
+
+  for (const target of targets) {
+    const frame = addKeyframe(
+      state,
+      target.animationId,
+      target.trackId,
+      target.time,
+      target.source.value
+    );
+
+    if (!frame) continue;
+
+    frame.interpolation =
+      target.source.interpolation || "linear";
+
+    duplicated.push({
+      animationId: target.animationId,
+      trackId: target.trackId,
+      keyframeId: frame.id
+    });
+  }
+
+  if (duplicated.length > 0) {
+    editor.selectedKeyframes = duplicated;
+    recordHistory(state);
+    state.requestTimelineRender?.();
+  }
+
+  return duplicated;
+}
+
+// 単一キーフレーム複製
 export function duplicateKeyframe(
   state,
   animationId,
@@ -326,6 +414,7 @@ export function copySelectedKeyframes(state) {
     if (!frame) continue;
 
     copied.push({
+      animationId: selection.animationId,
       trackId: selection.trackId,
       time: frame.time,
       value: frame.value,
@@ -336,6 +425,8 @@ export function copySelectedKeyframes(state) {
   if (copied.length === 0) return false;
 
   editor.clipboard = copied;
+
+  state.refreshKeyframeControlsUI?.();
 
   return true;
 }
@@ -364,7 +455,9 @@ export function pasteKeyframes(
     ...editor.clipboard.map(frame => frame.time)
   );
 
-  const candidates = editor.clipboard.filter(frame => {
+  const candidates = [];
+
+  for (const frame of editor.clipboard) {
     const track = getTrackById(
       state,
       animationId,
@@ -372,7 +465,7 @@ export function pasteKeyframes(
     );
 
     if (!track || !Number.isFinite(frame.value)) {
-      return false;
+      continue;
     }
 
     if (
@@ -381,19 +474,9 @@ export function pasteKeyframes(
         parameter => parameter.id === track.parameterId
       )
     ) {
-      return false;
+      continue;
     }
 
-    return true;
-  });
-
-  if (candidates.length === 0) return [];
-
-  recordHistory(state);
-
-  const pasted = [];
-
-  for (const frame of candidates) {
     const newTime = Math.max(
       0,
       Math.min(
@@ -402,11 +485,33 @@ export function pasteKeyframes(
       )
     );
 
+    const collision = track.keyframes.some(
+      existing =>
+        Math.abs(existing.time - newTime) < 0.0001
+    );
+
+    if (collision) continue;
+
+    candidates.push({
+      trackId: frame.trackId,
+      time: newTime,
+      value: frame.value,
+      interpolation: frame.interpolation
+    });
+  }
+
+  if (candidates.length === 0) return [];
+
+  recordHistory(state);
+
+  const pasted = [];
+
+  for (const frame of candidates) {
     const newFrame = addKeyframe(
       state,
       animationId,
       frame.trackId,
-      newTime,
+      frame.time,
       frame.value
     );
 
@@ -415,12 +520,18 @@ export function pasteKeyframes(
     newFrame.interpolation =
       frame.interpolation || "linear";
 
-    pasted.push(newFrame);
+    pasted.push({
+      animationId,
+      trackId: frame.trackId,
+      keyframeId: newFrame.id
+    });
   }
 
   if (pasted.length > 0) {
+    editor.selectedKeyframes = pasted;
     recordHistory(state);
     state.requestTimelineRender?.();
+    state.refreshKeyframeControlsUI?.();
   }
 
   return pasted;
@@ -470,6 +581,7 @@ export function deleteSelectedKeyframes(state) {
   if (deleted > 0) {
     recordHistory(state);
     state.requestTimelineRender?.();
+    state.refreshKeyframeControlsUI?.();
   }
 
   return deleted;
