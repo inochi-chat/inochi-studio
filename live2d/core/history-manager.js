@@ -454,6 +454,7 @@ function restoreSnapshot(state, snapshot) {
   state.refreshTrackUI?.();
   state.refreshInterpolationUI?.();
   state.refreshKeyframeControlsUI?.();
+  state.refreshExpressionUI?.();
 
   state.requestRender?.();
   state.requestTimelineRender?.();
