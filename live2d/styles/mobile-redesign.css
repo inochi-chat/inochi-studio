@@ -387,3 +387,28 @@
   .canvas-status { padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
   .editor-layout { margin-bottom: calc(72px + env(safe-area-inset-bottom)); }
 }
+
+/* =================================
+   レスキュー修正 ?v=3200
+   メニュー表示 / ツール箱 / 復元バナー
+================================= */
+@media (max-width: 820px) {
+  /* ドロップダウンはヘッダーより前に出す */
+  #menuDropdown.open {
+    display: block !important;
+    z-index: 13000 !important;
+  }
+  #menuDropdown[hidden] { display: none !important; }
+
+  /* ツール箱が下部ナビの下に潜らない */
+  .tool-box {
+    max-height: calc(100dvh - 190px) !important;
+  }
+
+  /* 復元バナーは上に出し、タイムラインのボタンを覆わない */
+  .restore-banner {
+    top: calc(112px + env(safe-area-inset-top)) !important;
+    bottom: auto !important;
+    z-index: 10500 !important;
+  }
+}
