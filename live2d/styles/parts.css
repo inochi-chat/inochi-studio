@@ -1,217 +1,300 @@
 
 /* =====================================
    INOCHI STUDIO - PARTS
-   パーツ一覧・階層・グループ
+   パーツ一覧・階層・グループ管理
 ===================================== */
 
-/* PARTS SECTION */
+/* パーツ一覧 */
 
 .parts-section {
-  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
 }
 
 .parts-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  min-height: 80px;
+  gap: 5px;
   min-width: 0;
+  padding: 0;
+  margin: 0;
+  list-style: none;
 }
 
 .empty-message {
-  padding: 18px 8px;
-  color: #9292a5;
+  padding: 16px 10px;
+  color: var(--workspace-muted);
+  font-size: 12px;
   text-align: center;
-  font-size: 12px;
-  line-height: 1.7;
-  overflow-wrap: anywhere;
 }
 
-/* PART FILTER */
+/* カテゴリ・検索 */
 
-.part-category-filter {
-  width: 100%;
-  min-height: 42px;
-  padding: 8px;
-  color: #ffffff;
-  background: #34364b;
-  border: 1px solid #65519b;
-  border-radius: 9px;
-  font-size: 13px;
-}
-
-.part-search-input {
-  width: 100%;
-  min-width: 0;
-  min-height: 38px;
-  padding: 8px;
-  color: #eeeeff;
-  background: #1c1d2a;
-  border: 1px solid #45465e;
-  border-radius: 7px;
-}
-
-/* PART GROUPS */
-
-.part-group-section {
-  margin-bottom: 10px;
-  border: 1px solid #555;
-  border-radius: 6px;
-  overflow: hidden;
-}
-
-.part-group-section > header {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 8px;
-  background: #34364b;
-}
-
-.part-group-section .group-title {
-  flex: 1;
-  min-width: 0;
-}
-
-.part-group-section button {
-  min-width: 0;
-  cursor: pointer;
-}
-
-.part-group-create {
-  display: flex;
-  gap: 6px;
-  margin: 8px 0;
-}
-
-.part-group-create input {
-  flex: 1;
-  min-width: 0;
-}
-
-.part-ungrouped-title {
-  display: block;
-  padding: 8px;
-}
-
-/* PART CARDS */
-
-.part-list-item {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  min-width: 0;
-  padding: 11px;
-  background: #242536;
-  border: 1px solid #45465e;
-  border-radius: 11px;
-  transition: border-color 0.15s;
-}
-
-.part-list-item.active {
-  background: #302943;
-  border: 2px solid #a98bff;
-  box-shadow: 0 0 10px rgba(169, 139, 255, 0.18);
-}
-
-.part-thumb {
-  max-width: 100%;
-  min-width: 0;
-}
-
-.part-name {
-  display: block;
-  padding: 8px;
-  color: #ffffff;
-  background: #39334f;
-  border-radius: 7px;
-  font-size: 14px;
-  font-weight: bold;
-  overflow-wrap: anywhere;
-}
-
-/* PART SELECTS */
-
-.part-category-select,
-.part-parent-select,
-.part-group-select {
-  width: 100%;
-  min-width: 0;
-  min-height: 38px;
-  padding: 7px;
-  color: #eeeeff;
-  background: #1c1d2a;
-  border: 1px solid #45465e;
-  border-radius: 7px;
-  font-size: 12px;
-}
-
-/* PART CONTROLS */
-
-.part-controls {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  padding-top: 7px;
-  border-top: 1px solid #45465e;
-}
-
-.part-controls button {
-  min-width: 0;
-  min-height: 36px;
-  padding: 5px 3px;
-  color: #eeeeff;
-  background: #39334f;
-  border: 1px solid #62558a;
-  border-radius: 7px;
-  font-size: 11px;
-}
-
-.part-controls button:active {
-  background: #65519b;
-}
-
-.part-controls button:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.part-controls .delete-button {
-  color: #ffdce4;
-  background: #633c4b;
-  border-color: #966070;
-}
-
-.part-controls .visibility-button {
-  background: #354b46;
-  border-color: #52786c;
-}
-
-.part-controls .lock-button {
-  background: #393d50;
-}
-
-/* PART OPACITY */
-
-.part-opacity-control {
+.category-filter,
+.part-search {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
 }
 
-.part-opacity-control input {
-  flex: 1;
+.category-filter select,
+.part-search input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+}
+
+/* グループ */
+
+.part-group,
+.group-section {
+  min-width: 0;
+  margin: 8px 0;
+  overflow: hidden;
+  border: 1px solid var(--workspace-border);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, .025);
+}
+
+.part-group-header,
+.group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px;
+  background: var(--workspace-panel-inner);
+}
+
+.part-group-title,
+.group-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--workspace-text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.group-create-area {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin: 8px 0;
+}
+
+.group-create-area input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* グループ外パーツ */
+
+.ungrouped-section {
+  margin-top: 12px;
+}
+
+.ungrouped-title {
+  padding: 7px 0;
+  color: var(--workspace-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* パーツ項目 */
+
+.part-list-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--workspace-text);
+  transition: background .15s ease, border-color .15s ease;
+}
+
+.part-list-item:hover {
+  background: rgba(255, 255, 255, .06);
+}
+
+.part-list-item.active,
+.part-list-item.selected {
+  border-color: var(--workspace-accent);
+  background: rgba(128, 101, 197, .18);
+}
+
+/* サムネイル */
+
+.part-thumbnail,
+.part-thumb {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  border: 1px solid var(--workspace-border);
+  border-radius: 6px;
+  background: var(--workspace-panel-inner);
+}
+
+.part-thumbnail img,
+.part-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* パーツ名・分類 */
+
+.part-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--workspace-text);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.part-category,
+.part-parent-label {
+  color: var(--workspace-muted);
+  font-size: 10px;
+}
+
+/* 親パーツ・グループ選択 */
+
+.part-parent-select,
+.part-group select,
+.group-section select {
+  max-width: 100%;
+  min-width: 0;
+  font-size: 11px;
+}
+
+/* パーツ操作ボタン */
+
+.part-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.part-controls button,
+.part-visibility-button,
+.part-lock-button,
+.part-delete-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--workspace-muted);
+}
+
+.part-controls button:hover {
+  border-color: var(--workspace-border);
+  background: var(--btn-surface);
+  color: var(--workspace-text);
+}
+
+.part-delete-button:hover {
+  color: #ff7070;
+}
+
+/* 不透明度 */
+
+.part-opacity-control {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   min-width: 0;
 }
 
 .part-opacity-control label {
-  font-size: 12px;
-  white-space: nowrap;
+  flex: 0 0 auto;
+  color: var(--workspace-muted);
+  font-size: 11px;
+}
+
+.part-opacity-control input {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .part-opacity-control output {
-  min-width: 38px;
+  flex: 0 0 38px;
+  color: var(--workspace-text);
+  font-size: 11px;
   text-align: right;
-  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* パーツ選択シート */
+
+.part-picker-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, .55);
+}
+
+.part-picker-content {
+  width: min(100%, 520px);
+  max-height: 85dvh;
+  padding: 16px;
+  overflow: auto;
+  border: 1px solid var(--workspace-border);
+  border-radius: 16px 16px 0 0;
+  background: var(--workspace-panel);
+}
+
+/* スマートフォン */
+
+@media (max-width: 600px) {
+  .part-list-item {
+    min-height: 44px;
+    gap: 6px;
+    padding: 6px;
+  }
+
+  .part-controls {
+    gap: 2px;
+  }
+
+  .part-controls button {
+    min-width: 30px;
+    min-height: 30px;
+  }
+
+  .part-thumbnail,
+  .part-thumb {
+    flex-basis: 30px;
+    width: 30px;
+    height: 30px;
+  }
+
+  .group-create-area {
+    flex-wrap: wrap;
+  }
+
+  .part-picker-content {
+    padding: 12px;
+  }
 }
