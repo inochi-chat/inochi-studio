@@ -41,22 +41,56 @@ function drawTaperedPaintStroke(context, stroke) {
 
   const size = Math.max(1, stroke.size || 1);
   const taper = Math.max(0, Math.min(1, stroke.taper ?? 0));
+  const brushShape = stroke.brushShape === "square" ? "square" : "round";
+
+  // 0なら筆圧を無効、1なら入力された筆圧をそのまま反映
+  const pressureSensitivity = Math.max(
+    0,
+    Math.min(1, stroke.pressureSensitivity ?? 1)
+  );
 
   context.strokeStyle = stroke.color || "#ff6699";
   context.fillStyle = stroke.color || "#ff6699";
-  context.lineCap = "round";
-  context.lineJoin = "round";
+  context.lineCap = brushShape === "square" ? "square" : "round";
+  context.lineJoin = brushShape === "square" ? "bevel" : "round";
 
   function pressureFactor(point) {
-    const pressure = Math.max(0.1, Math.min(1, point.pressure ?? 1));
+    const rawPressure = Math.max(
+      0.1,
+      Math.min(1, point.pressure ?? 1)
+    );
+
+    const pressure =
+      1 + (rawPressure - 1) * pressureSensitivity;
+
     return 0.15 + pressure * 0.85;
   }
 
+  function drawSinglePoint(point) {
+    const diameter = Math.max(1, size * pressureFactor(point));
+
+    if (brushShape === "square") {
+      context.fillRect(
+        point.x - diameter / 2,
+        point.y - diameter / 2,
+        diameter,
+        diameter
+      );
+    } else {
+      context.beginPath();
+      context.arc(
+        point.x,
+        point.y,
+        diameter / 2,
+        0,
+        Math.PI * 2
+      );
+      context.fill();
+    }
+  }
+
   if (points.length === 1) {
-    const radius = size * pressureFactor(points[0]) / 2;
-    context.beginPath();
-    context.arc(points[0].x, points[0].y, radius, 0, Math.PI * 2);
-    context.fill();
+    drawSinglePoint(points[0]);
     return;
   }
 
@@ -68,15 +102,13 @@ function drawTaperedPaintStroke(context, stroke) {
       points[i].x - points[i - 1].x,
       points[i].y - points[i - 1].y
     );
+
     lengths.push(distance);
     totalLength += distance;
   }
 
   if (totalLength < 0.001) {
-    const radius = size * pressureFactor(points[0]) / 2;
-    context.beginPath();
-    context.arc(points[0].x, points[0].y, radius, 0, Math.PI * 2);
-    context.fill();
+    drawSinglePoint(points[0]);
     return;
   }
 
@@ -100,14 +132,21 @@ function drawTaperedPaintStroke(context, stroke) {
       ? Math.min(1, (totalLength - middle) / taperLength)
       : 1;
 
-    const taperFactor = Math.max(0.08, Math.min(startFactor, endFactor));
+    const taperFactor = Math.max(
+      0.08,
+      Math.min(startFactor, endFactor)
+    );
 
     const pressure = (
       pressureFactor(start) +
       pressureFactor(end)
     ) / 2;
 
-    context.lineWidth = size * taperFactor * pressure;
+    context.lineWidth = Math.max(
+      1,
+      size * taperFactor * pressure
+    );
+
     context.beginPath();
     context.moveTo(start.x, start.y);
     context.lineTo(end.x, end.y);
@@ -132,7 +171,6 @@ function drawSymmetricPaintStroke(context, stroke, width, height) {
   const horizontal = !!symmetry.horizontal;
   const vertical = !!symmetry.vertical;
 
-  // 0を正しく中心座標として扱う
   const centerX = symmetry.centerX ?? width / 2;
   const centerY = symmetry.centerY ?? height / 2;
 
@@ -242,7 +280,13 @@ function applyLocalMaskStrokesToPaintLayer(
 
     if (points.length === 1) {
       ctx.beginPath();
-      ctx.arc(points[0].x, points[0].y, ctx.lineWidth / 2, 0, Math.PI * 2);
+      ctx.arc(
+        points[0].x,
+        points[0].y,
+        ctx.lineWidth / 2,
+        0,
+        Math.PI * 2
+      );
       ctx.fill();
     } else {
       ctx.beginPath();
@@ -301,7 +345,12 @@ export function drawPaintStrokes(state, context) {
       if (stroke.type === "fill") {
         drawFillPaint(paintContext, stroke);
       } else {
-        drawSymmetricPaintStroke(paintContext, stroke, width, height);
+        drawSymmetricPaintStroke(
+          paintContext,
+          stroke,
+          width,
+          height
+        );
       }
 
       paintContext.restore();
@@ -335,7 +384,11 @@ export function drawPaintStrokes(state, context) {
 
     context.save();
 
-    context.globalAlpha = Math.max(0, Math.min(1, part.opacity ?? 1));
+    context.globalAlpha = Math.max(
+      0,
+      Math.min(1, part.opacity ?? 1)
+    );
+
     context.translate(centerX, centerY);
 
     context.rotate(
