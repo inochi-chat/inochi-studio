@@ -1424,3 +1424,45 @@
     display: block !important;
   }
 }
+
+
+/* =========================================
+   MOBILE HEADER FIX
+   上部バーのボタンを横スクロール可能にする
+========================================= */
+
+@media (max-width: 820px) {
+  .editor-header {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    flex-wrap: nowrap;
+  }
+
+  .editor-header .header-left {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 0;
+    max-width: 42%;
+    overflow: hidden;
+  }
+
+  .editor-header .header-right {
+    display: flex;
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    max-width: 58%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    white-space: nowrap;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+
+  .editor-header .header-right button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+}
