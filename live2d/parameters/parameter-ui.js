@@ -60,6 +60,8 @@ export function initializeParameterUI(state) {
     return false;
   }
 
+  state.refreshExpressionUI = () => renderParameterUI(state);
+
   renderParameterUI(state);
 
   console.log("Parameter UI: Ready");
@@ -186,6 +188,10 @@ export function renderParameterUI(state) {
 }
 
 function renderExpressionPresets(state, container) {
+  if (!Array.isArray(state.expressions)) {
+    state.expressions = [];
+  }
+
   const panel = document.createElement("div");
   panel.className = "expression-presets";
 
@@ -193,6 +199,33 @@ function renderExpressionPresets(state, container) {
   title.textContent = "表情プリセット";
   title.className = "expression-presets-title";
   panel.appendChild(title);
+
+  function applyExpression(values, useNames = false) {
+    recordHistory(state);
+
+    for (const [key, nextValue] of Object.entries(values || {})) {
+      const parameter = useNames
+        ? state.parameters.find(item => item.name === key)
+        : state.parameters.find(item => item.id === key);
+
+      if (!parameter || !Number.isFinite(nextValue)) {
+        continue;
+      }
+
+      const limitedValue = Math.max(
+        parameter.min,
+        Math.min(parameter.max, nextValue)
+      );
+
+      setParameterValue(state, parameter.id, limitedValue);
+      applyParameterBindings(state, parameter.id);
+      updateParameterUI(state, parameter.id);
+    }
+
+    recordHistory(state);
+    state.project.modified = true;
+    state.requestRender?.();
+  }
 
   const presets = [
     {
@@ -244,27 +277,137 @@ function renderExpressionPresets(state, container) {
     button.className = "expression-preset-button";
 
     button.addEventListener("click", () => {
+      applyExpression(preset.values, true);
+    });
+
+    panel.appendChild(button);
+  }
+
+  const saveButton = document.createElement("button");
+  saveButton.type = "button";
+  saveButton.className = "expression-save-button";
+  saveButton.textContent = "＋ 現在の表情を登録";
+  saveButton.disabled = !state.parameters?.length;
+
+  saveButton.addEventListener("click", () => {
+    const name = window.prompt("表情の名前を入力してください");
+
+    if (name === null || !name.trim()) return;
+
+    const cleanName = name.trim().slice(0, 30);
+
+    if (state.expressions.some(item => item.name === cleanName)) {
+      window.alert("同じ名前の表情がすでにあります");
+      return;
+    }
+
+    const maxId = state.expressions.reduce((max, item) => {
+      const match = String(item.id).match(/^expression_(\d+)$/);
+
+      return match
+        ? Math.max(max, Number(match[1]))
+        : max;
+    }, 0);
+
+    const expression = {
+      id: `expression_${maxId + 1}`,
+      name: cleanName,
+      values: Object.fromEntries(
+        state.parameters.map(parameter => [
+          parameter.id,
+          parameter.value
+        ])
+      )
+    };
+
+    recordHistory(state);
+    state.expressions.push(expression);
+    recordHistory(state);
+
+    state.project.modified = true;
+    renderParameterUI(state);
+  });
+
+  panel.appendChild(saveButton);
+
+  const customTitle = document.createElement("div");
+  customTitle.className = "expression-presets-title";
+  customTitle.textContent = "登録した表情";
+  panel.appendChild(customTitle);
+
+  if (state.expressions.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "empty-message";
+    empty.textContent = "登録した表情はありません";
+    panel.appendChild(empty);
+  }
+
+  for (const expression of state.expressions) {
+    const row = document.createElement("div");
+    row.className = "expression-custom-item";
+
+    const applyButton = document.createElement("button");
+    applyButton.type = "button";
+    applyButton.className = "expression-preset-button";
+    applyButton.textContent = expression.name;
+
+    applyButton.addEventListener("click", () => {
+      applyExpression(expression.values || {});
+    });
+
+    const renameButton = document.createElement("button");
+    renameButton.type = "button";
+    renameButton.textContent = "名前変更";
+
+    renameButton.addEventListener("click", () => {
+      const name = window.prompt(
+        "新しい表情名を入力してください",
+        expression.name
+      );
+
+      if (name === null || !name.trim()) return;
+
+      const cleanName = name.trim().slice(0, 30);
+
+      if (state.expressions.some(
+        item => item.id !== expression.id &&
+          item.name === cleanName
+      )) {
+        window.alert("同じ名前の表情がすでにあります");
+        return;
+      }
+
+      recordHistory(state);
+      expression.name = cleanName;
       recordHistory(state);
 
-      for (const [name, nextValue] of Object.entries(preset.values)) {
-        const parameter = state.parameters.find(
-          item => item.name === name
-        );
+      state.project.modified = true;
+      renderParameterUI(state);
+    });
 
-        if (!parameter) continue;
+    const deleteButton = document.createElement("button");
+    deleteButton.type = "button";
+    deleteButton.textContent = "削除";
 
-        setParameterValue(state, parameter.id, nextValue);
-        applyParameterBindings(state, parameter.id);
-        updateParameterUI(state, parameter.id);
+    deleteButton.addEventListener("click", () => {
+      if (!window.confirm(`「${expression.name}」を削除しますか？`)) {
+        return;
       }
 
       recordHistory(state);
 
+      state.expressions = state.expressions.filter(
+        item => item.id !== expression.id
+      );
+
+      recordHistory(state);
       state.project.modified = true;
-      state.requestRender?.();
+
+      renderParameterUI(state);
     });
 
-    panel.appendChild(button);
+    row.append(applyButton, renameButton, deleteButton);
+    panel.appendChild(row);
   }
 
   container.appendChild(panel);
