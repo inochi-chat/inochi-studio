@@ -1,6 +1,5 @@
 
 import { renderCanvas } from "../canvas/canvas-renderer.js";
-
 import { selectPart } from "../parts/part-manager.js";
 
 import {
@@ -23,34 +22,15 @@ import {
 import { recordHistory } from "./history-manager.js";
 
 import {
-  getCanvasPoint
-} from "./event-coordinates.js";
-
-import {
   createPartPicker,
   movePartHierarchy,
   isPointInTriangle
 } from "./event-part-utils.js";
 
-import {
-  handlePointerDown
-} from "./event-pointer-down.js";
-
-import {
-  handlePointerMove
-} from "./event-pointer-move.js";
-
-import {
-  handlePointerEnd
-} from "./event-pointer-end.js";
-
-import {
-  createToolManager
-} from "./event-tool-manager.js";
-
-// ========================================
-// エディターイベント初期化
-// ========================================
+import { handlePointerDown } from "./event-pointer-down.js";
+import { handlePointerMove } from "./event-pointer-move.js";
+import { handlePointerEnd } from "./event-pointer-end.js";
+import { createToolManager } from "./event-tool-manager.js";
 
 export function initializeEditorEvents(state) {
   const canvas = state.canvas;
@@ -60,65 +40,42 @@ export function initializeEditorEvents(state) {
     return;
   }
 
-  // --------------------------------------
-  // 操作状態
-  // --------------------------------------
-
   const interaction = {
     pointerId: null,
-
     dragging: false,
     draggingPart: false,
     resizingPart: false,
     rotatingPart: false,
-
     draggingWarp: false,
     warpDeformerId: null,
     warpVertexIndex: null,
-
     painting: false,
     paintPartId: null,
-
     masking: false,
     maskPartId: null,
-
     rotateStartAngle: 0,
     rotateStartValue: 0,
-
     resizeAnchorX: 0,
     resizeAnchorY: 0,
-
     pointers: new Map(),
     pinching: false,
-
     pinchStartDistance: 0,
     pinchStartZoom: 1,
     pinchAnchorX: 0,
     pinchAnchorY: 0,
-
     lastX: 0,
     lastY: 0,
-
     historyGesture: false
   };
 
   state.canvasInteraction = interaction;
-
   canvas.style.touchAction = "none";
-
-  // --------------------------------------
-  // 描画
-  // --------------------------------------
 
   function render() {
     renderCanvas(state);
   }
 
   state.requestRender = render;
-
-  // --------------------------------------
-  // ブラシカーソル
-  // --------------------------------------
 
   function updateBrushCursor(point) {
     state.brushCursor = {
@@ -129,10 +86,6 @@ export function initializeEditorEvents(state) {
         state.activeTool === "mask"
     };
   }
-
-  // --------------------------------------
-  // 履歴管理
-  // --------------------------------------
 
   function beginHistoryGesture() {
     if (interaction.historyGesture) return;
@@ -148,41 +101,28 @@ export function initializeEditorEvents(state) {
     interaction.historyGesture = false;
   }
 
-  // --------------------------------------
-  // ブラシ終了
-  // --------------------------------------
-
   function finishPainting() {
     if (!interaction.painting) return;
 
     endPaintStroke(state);
-
     interaction.painting = false;
     interaction.paintPartId = null;
   }
-
-  // --------------------------------------
-  // マスク終了
-  // --------------------------------------
 
   function finishMasking() {
     if (!interaction.masking) return;
 
     endMaskStroke(state);
-
     interaction.masking = false;
     interaction.maskPartId = null;
   }
 
-  // --------------------------------------
-  // パーツ選択
-  // --------------------------------------
-
   const pickPartAt = createPartPicker(state);
 
-  // --------------------------------------
-  // ツール管理
-  // --------------------------------------
+  // stateを渡すパーツ移動用の関数
+  function movePart(partId, dx, dy) {
+    movePartHierarchy(state, partId, dx, dy);
+  }
 
   const toolManager = createToolManager(
     state,
@@ -197,61 +137,39 @@ export function initializeEditorEvents(state) {
 
   toolManager.initializeToolButtons();
 
-  // --------------------------------------
-  // Pointer Down
-  // --------------------------------------
+  canvas.addEventListener("pointerdown", event => {
+    handlePointerDown(event, {
+      state,
+      canvas,
+      interaction,
+      render,
+      updateBrushCursor,
+      finishPainting,
+      finishMasking,
+      finishHistoryGesture,
+      beginHistoryGesture,
+      fillPartArea,
+      beginMaskStroke,
+      beginPaintStroke,
+      findVertexAt,
+      selectVertex,
+      selectTriangle,
+      isPointInTriangle,
+      pickPartAt,
+      selectPart
+    });
+  });
 
-  canvas.addEventListener(
-    "pointerdown",
-    event => {
-      handlePointerDown(event, {
-        state,
-        canvas,
-        interaction,
-        render,
-        updateBrushCursor,
-
-        finishPainting,
-        finishMasking,
-        finishHistoryGesture,
-        beginHistoryGesture,
-
-        fillPartArea,
-        beginMaskStroke,
-        beginPaintStroke,
-
-        findVertexAt,
-        selectVertex,
-        selectTriangle,
-
-        isPointInTriangle,
-        pickPartAt,
-        selectPart
-      });
-    }
-  );
-
-  // --------------------------------------
-  // Pointer Move
-  // --------------------------------------
-
-  canvas.addEventListener(
-    "pointermove",
-    event => {
-      handlePointerMove(event, {
-        state,
-        canvas,
-        interaction,
-        updateBrushCursor,
-        movePartHierarchy,
-        render
-      });
-    }
-  );
-
-  // --------------------------------------
-  // Pointer End
-  // --------------------------------------
+  canvas.addEventListener("pointermove", event => {
+    handlePointerMove(event, {
+      state,
+      canvas,
+      interaction,
+      updateBrushCursor,
+      movePartHierarchy: movePart,
+      render
+    });
+  });
 
   function stopDragging(event) {
     handlePointerEnd(event, {
@@ -264,46 +182,21 @@ export function initializeEditorEvents(state) {
     });
   }
 
-  canvas.addEventListener(
-    "pointerup",
-    stopDragging
-  );
+  canvas.addEventListener("pointerup", stopDragging);
+  canvas.addEventListener("pointercancel", stopDragging);
+  canvas.addEventListener("lostpointercapture", stopDragging);
 
-  canvas.addEventListener(
-    "pointercancel",
-    stopDragging
-  );
-
-  canvas.addEventListener(
-    "lostpointercapture",
-    stopDragging
-  );
-
-  // --------------------------------------
-  // キャンバス外へ移動
-  // --------------------------------------
-
-  canvas.addEventListener(
-    "pointerleave",
-    () => {
-      if (
-        interaction.painting ||
-        interaction.masking
-      ) {
-        return;
-      }
-
-      if (state.brushCursor) {
-        state.brushCursor.visible = false;
-      }
-
-      render();
+  canvas.addEventListener("pointerleave", () => {
+    if (interaction.painting || interaction.masking) {
+      return;
     }
-  );
 
-  // --------------------------------------
-  // 初期化完了
-  // --------------------------------------
+    if (state.brushCursor) {
+      state.brushCursor.visible = false;
+    }
+
+    render();
+  });
 
   console.log("Editor events initialized");
 }
