@@ -1,7 +1,8 @@
 
 import {
   getWorldTransform,
-  transformPoint
+  transformPoint,
+  inverseTransformPoint
 } from "./deformer-transform.js";
 
 // パーツに適用されているワープデフォーマーを取得
