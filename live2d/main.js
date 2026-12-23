@@ -37,8 +37,9 @@ import { initializeMeshControls } from "./mesh/mesh-controls.js";
 import { initializeEditorMenu } from "./ui/editor-menu.js";
 import { initializeChatLink } from "./core/chat-link.js?v=2500";
 
-import { initializeMobileUsability } from "./ui/mobile-usability.js?v=2601";
-import { initializeTopBar } from "./ui/topbar.js?v=2601";
+// スマホUIはキャッシュを更新
+import { initializeMobileUsability } from "./ui/mobile-usability.js?v=2702";
+import { initializeTopBar } from "./ui/topbar.js?v=2702";
 
 import { initializeFeaturePack } from "./ui/feature-pack.js?v=2500";
 import { initializeFeaturesAll } from "./ui/features-all.js?v=2500";
@@ -65,94 +66,212 @@ const state = createEditorState();
 
 window.inochiLive2D = state;
 
+let editorStarted = false;
+
 function startEditor() {
-  initializeEditor(state);
-  initializePartGroups(state);
+  if (editorStarted) return;
+  editorStarted = true;
 
-  initializeHistory(state);
-  initializeHistoryControls(state);
+  try {
+    // =====================================
+    // 基本エディター初期化
+    // =====================================
 
-  initializeDeformerManager(state);
-  initializeDeformerUI(state);
+    initializeEditor(state);
 
-  initializeMeshManager(state);
-  initializeMeshEditor(state);
-  initializeMeshControls(state);
+    // =====================================
+    // スマホUIを先に初期化
+    // =====================================
 
-  initializePanelResizer();
-  initializeTimelineToggle();
-  initializePanelReset();
+    try {
+      initializeMobileUsability(state);
+      initializeTopBar(state);
+      console.log("スマホUI初期化完了");
+    } catch (error) {
+      console.error("スマホUI初期化エラー:", error);
+    }
 
-  const syncCanvasEmpty = () => {
-    const empty = document.getElementById("canvasEmpty");
-    if (!empty) return;
+    // =====================================
+    // パーツ・履歴
+    // =====================================
 
-    const hasParts = (state.parts || []).length > 0;
-    empty.style.display = hasParts ? "none" : "";
-    empty.style.pointerEvents = hasParts ? "none" : "";
-  };
+    initializePartGroups(state);
 
-  state.syncCanvasEmpty = syncCanvasEmpty;
+    initializeHistory(state);
+    initializeHistoryControls(state);
 
-  state.requestRender = () => {
-    syncCanvasEmpty();
+    // =====================================
+    // デフォーマ
+    // =====================================
+
+    initializeDeformerManager(state);
+    initializeDeformerUI(state);
+
+    // =====================================
+    // メッシュ
+    // =====================================
+
+    initializeMeshManager(state);
+    initializeMeshEditor(state);
+    initializeMeshControls(state);
+
+    // =====================================
+    // パネル操作
+    // =====================================
+
+    initializePanelResizer();
+    initializeTimelineToggle();
+    initializePanelReset();
+
+    // =====================================
+    // キャンバス空表示制御
+    // =====================================
+
+    const syncCanvasEmpty = () => {
+      const empty = document.getElementById("canvasEmpty");
+
+      if (!empty) return;
+
+      const hasParts = (state.parts || []).length > 0;
+
+      empty.style.display = hasParts ? "none" : "";
+      empty.style.pointerEvents = hasParts ? "none" : "";
+    };
+
+    state.syncCanvasEmpty = syncCanvasEmpty;
+
+    // =====================================
+    // 描画処理
+    // =====================================
+
+    state.requestRender = () => {
+      syncCanvasEmpty();
+      renderCanvas(state);
+      state.requestTimelineRender?.();
+    };
+
     renderCanvas(state);
-    state.requestTimelineRender?.();
-  };
+    syncCanvasEmpty();
 
-  renderCanvas(state);
-  syncCanvasEmpty();
+    setInterval(syncCanvasEmpty, 500);
 
-  setInterval(syncCanvasEmpty, 500);
+    // =====================================
+    // 物理演算
+    // =====================================
 
-  initializePhysicsManager(state);
-  initializePhysicsUI(state);
+    initializePhysicsManager(state);
+    initializePhysicsUI(state);
 
-  initializeParameterControls(state);
+    // =====================================
+    // パラメータ
+    // =====================================
 
-  initializeAutoBlink(state);
-  initializeSimpleBlinkSetup(state);
+    initializeParameterControls(state);
 
-  initializeKeyframeEditor(state);
-  initializeAnimationControls(state);
+    // =====================================
+    // まばたき
+    // =====================================
 
-  initializeTimelineUI(state);
+    initializeAutoBlink(state);
+    initializeSimpleBlinkSetup(state);
 
-  initializeProjectControls(
-    state,
-    renderParameterUI,
-    initializeHistory
-  );
+    // =====================================
+    // アニメーション・タイムライン
+    // =====================================
 
-  initializeEditorMenu();
+    initializeKeyframeEditor(state);
+    initializeAnimationControls(state);
+    initializeTimelineUI(state);
 
-  initializeMobileUsability(state);
-  initializeTopBar(state);
+    // =====================================
+    // プロジェクト操作
+    // =====================================
 
-  initializeChatLink(state);
+    initializeProjectControls(
+      state,
+      renderParameterUI,
+      initializeHistory
+    );
 
-  initializeFeaturePack(state);
-  initializeFeaturesAll(state);
+    // =====================================
+    // エディターメニュー
+    // =====================================
 
-  initializeAiCutout(state);
-  initializeSheetSlicer(state);
-  initializeSheetPartsImport(state);
-  initializeInpaint(state);
+    initializeEditorMenu();
 
-  initializeSelectTools(state);
-  initializePartSelect(state);
-  initializeScaleTool(state);
-  initializeMeshPoints(state);
-  initializeSoloLock(state);
+    // =====================================
+    // チャット連携
+    // =====================================
 
-  initializePartExport(state);
-  initializeLightExport(state);
+    initializeChatLink(state);
 
-  initializeSettingsOrganizer();
-  initializeSettingsPanelLayout();
+    // =====================================
+    // 機能パック
+    // =====================================
 
-  console.log("Inochi Studio 起動処理完了");
+    initializeFeaturePack(state);
+    initializeFeaturesAll(state);
+
+    // =====================================
+    // AI画像編集
+    // =====================================
+
+    initializeAiCutout(state);
+    initializeSheetSlicer(state);
+    initializeSheetPartsImport(state);
+    initializeInpaint(state);
+
+    // =====================================
+    // 選択・編集ツール
+    // =====================================
+
+    initializeSelectTools(state);
+    initializePartSelect(state);
+    initializeScaleTool(state);
+
+    // =====================================
+    // メッシュ補助
+    // =====================================
+
+    initializeMeshPoints(state);
+    initializeSoloLock(state);
+
+    // =====================================
+    // 書き出し
+    // =====================================
+
+    initializePartExport(state);
+    initializeLightExport(state);
+
+    // =====================================
+    // 設定パネル
+    // =====================================
+
+    initializeSettingsOrganizer();
+    initializeSettingsPanelLayout();
+
+    // =====================================
+    // 起動完了
+    // =====================================
+
+    console.log("Inochi Studio 起動処理完了");
+
+  } catch (error) {
+    editorStarted = false;
+
+    console.error("Inochi Studio 起動エラー:", error);
+
+    alert(
+      "エディターの起動中にエラーが発生しました。\n" +
+      "ページを再読み込みしてください。\n" +
+      "詳細はブラウザのコンソールを確認してください。"
+    );
+  }
 }
+
+// =====================================
+// 起動タイミング
+// =====================================
 
 if (document.readyState === "loading") {
   document.addEventListener(
