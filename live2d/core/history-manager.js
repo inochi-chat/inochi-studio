@@ -44,6 +44,7 @@ function createSnapshot(state) {
     meshes: cloneValue(state.meshes || []),
     deformers: cloneValue(state.deformers || []),
     parameters: cloneValue(state.parameters || []),
+    expressions: cloneValue(state.expressions || []),
     bindings: cloneValue(state.bindings || []),
     animations: cloneValue(state.animations || []),
 
@@ -284,6 +285,7 @@ function restoreSnapshot(state, snapshot) {
   state.meshes = cloneValue(snapshot.meshes);
   state.deformers = cloneValue(snapshot.deformers);
   state.parameters = cloneValue(snapshot.parameters);
+  state.expressions = cloneValue(snapshot.expressions || []);
   state.bindings = cloneValue(snapshot.bindings);
   state.animations = cloneValue(snapshot.animations);
 
