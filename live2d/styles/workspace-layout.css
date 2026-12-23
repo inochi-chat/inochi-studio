@@ -1483,3 +1483,69 @@ button:focus-visible {
     background: #a58be8;
   }
 }
+
+
+/* =====================================
+   DESKTOP PANEL VISIBILITY FIX
+   表示切り替えと4列リサイズの競合修正
+===================================== */
+
+@media (min-width: 821px) {
+
+  /* 通常表示 */
+  .editor-layout > .left-panel {
+    grid-column: 1;
+  }
+
+  .editor-layout > .canvas-area {
+    grid-column: 2;
+  }
+
+  .editor-layout > .panel-resize-handle {
+    grid-column: 3;
+  }
+
+  .editor-layout > .right-panel {
+    grid-column: 4;
+  }
+
+  /* ツールパネルを隠す */
+  body.hide-tools .editor-layout {
+    grid-template-columns:
+      minmax(0, 1fr)
+      6px
+      minmax(220px, 280px);
+  }
+
+  body.hide-tools .canvas-area {
+    grid-column: 1;
+  }
+
+  body.hide-tools .panel-resize-handle {
+    grid-column: 2;
+  }
+
+  body.hide-tools .right-panel {
+    grid-column: 3;
+  }
+
+  /* プロパティパネルを隠す */
+  body.hide-properties .editor-layout {
+    grid-template-columns:
+      minmax(190px, 240px)
+      minmax(0, 1fr);
+  }
+
+  body.hide-properties .canvas-area {
+    grid-column: 2;
+  }
+
+  /* 両方隠す */
+  body.hide-tools.hide-properties .editor-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body.hide-tools.hide-properties .canvas-area {
+    grid-column: 1;
+  }
+}
