@@ -127,6 +127,7 @@ export function createProjectData(state) {
     meshes: cloneData(state.meshes || []),
     deformers: cloneData(state.deformers || []),
     parameters: cloneData(state.parameters || []),
+    expressions: cloneData(state.expressions || []),
     bindings: cloneData(state.bindings || []),
     animations: cloneData(state.animations || []),
 
@@ -401,6 +402,7 @@ export async function restoreProjectData(state, data) {
   state.meshes = cloneData(data.meshes || []);
   state.deformers = cloneData(data.deformers || []);
   state.parameters = cloneData(data.parameters || []);
+  state.expressions = cloneData(data.expressions || []);
   state.bindings = cloneData(data.bindings || []);
   state.animations = cloneData(data.animations || []);
 
