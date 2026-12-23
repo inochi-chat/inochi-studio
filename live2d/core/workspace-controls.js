@@ -69,13 +69,11 @@ export function initializeWorkspaceControls() {
     );
 
     const dock = setupMobileDock();
-    dock.style.display = isMobile ? "flex" : "none";
+    // 下部タブバー（topbar.js）が正のナビ。競合するdockは出さない
+    dock.style.display = "none";
 
-    if (isMobile) {
-      document.body.classList.add("hide-tools", "hide-properties");
-    } else {
-      document.body.classList.remove("hide-tools", "hide-properties");
-    }
+    // パネルはタブで開閉するので自動で隠さない
+    document.body.classList.remove("hide-tools", "hide-properties");
 
     dock.querySelectorAll("button").forEach(button => {
       button.classList.remove("active");
