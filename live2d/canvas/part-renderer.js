@@ -11,6 +11,10 @@ import {
   transformPoint
 } from "../deformers/deformer-transform.js";
 
+import {
+  getDeformedMeshVertices
+} from "../deformers/deformed-geometry.js";
+
 // ========================================
 // パーツ描画
 // ========================================
@@ -81,6 +85,36 @@ function drawSinglePart(state, context, part, width, height, scale) {
   const sourceImage = getAdjustedPartImage(state, part);
   const deformer = getWarpDeformer(state, part.id);
 
+  const mesh = state.meshes?.find(
+    item => item.partId === part.id
+  );
+
+  // メッシュとワープデフォーマーを併用
+  if (
+    deformer &&
+    mesh?.vertices?.length &&
+    mesh?.triangles?.length
+  ) {
+    const deformedVertices = getDeformedMeshVertices(
+      state,
+      part,
+      mesh,
+      deformer
+    );
+
+    drawMeshImage(
+      state,
+      context,
+      part,
+      { ...mesh, vertices: deformedVertices },
+      sourceImage
+    );
+
+    context.restore();
+    return;
+  }
+
+  // ワープデフォーマーのみ
   if (deformer) {
     drawWarpedImage(
       state,
@@ -101,10 +135,6 @@ function drawSinglePart(state, context, part, width, height, scale) {
   const y =
     (part.y || 0) * scale +
     (state.panY || 0);
-
-  const mesh = state.meshes?.find(
-    item => item.partId === part.id
-  );
 
   if (!mesh || !mesh.vertices?.length || !mesh.triangles?.length) {
     drawNormalPart(
@@ -350,7 +380,6 @@ function drawWarpedImage(
 
   if (!sourceWidth || !sourceHeight) return;
 
-  // 親子関係を含めたワールド変換を取得
   const worldTransform = getWorldTransform(
     state,
     deformer.id
@@ -361,8 +390,6 @@ function drawWarpedImage(
     return;
   }
 
-  // デフォーマーのローカル頂点を
-  // パーツのローカル座標に変換する
   function getDeformedPoint(vertex) {
     if (!vertex) return null;
 
