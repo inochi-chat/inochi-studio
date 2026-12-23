@@ -1,33 +1,74 @@
 
+function clampInteger(value, min, max, fallback) {
+  const number = Number(value);
+
+  if (!Number.isFinite(number)) {
+    return fallback;
+  }
+
+  return Math.max(
+    min,
+    Math.min(max, Math.floor(number))
+  );
+}
+
+function createVertex(x, y, index) {
+  return {
+    id: `warp_vertex_${index + 1}`,
+    x,
+    y,
+    originalX: x,
+    originalY: y,
+    locked: false
+  };
+}
+
+function isValidWarp(warp) {
+  return Boolean(
+    warp &&
+    Array.isArray(warp.vertices) &&
+    Number.isInteger(warp.columns) &&
+    Number.isInteger(warp.rows) &&
+    warp.columns >= 1 &&
+    warp.rows >= 1 &&
+    warp.vertices.length ===
+      (warp.columns + 1) * (warp.rows + 1)
+  );
+}
+
 export function createWarpDeformer(options = {}) {
-  const columns = Math.max(
+  const columns = clampInteger(
+    options.columns,
     1,
-    Math.min(30, Math.floor(options.columns ?? 2))
+    30,
+    2
   );
 
-  const rows = Math.max(
+  const rows = clampInteger(
+    options.rows,
     1,
-    Math.min(30, Math.floor(options.rows ?? 2))
+    30,
+    2
   );
 
-  const width = Math.max(1, options.width ?? 200);
-  const height = Math.max(1, options.height ?? 200);
+  const width = Number.isFinite(options.width)
+    ? Math.max(1, options.width)
+    : 200;
+
+  const height = Number.isFinite(options.height)
+    ? Math.max(1, options.height)
+    : 200;
 
   const vertices = [];
 
-  for (let y = 0; y <= rows; y++) {
-    for (let x = 0; x <= columns; x++) {
-      const positionX = (width / columns) * x;
-      const positionY = (height / rows) * y;
+  for (let row = 0; row <= rows; row++) {
+    for (let column = 0; column <= columns; column++) {
+      const x = (width / columns) * column;
+      const y = (height / rows) * row;
 
-      vertices.push({
-        id: `warp_vertex_${vertices.length + 1}`,
-        x: positionX,
-        y: positionY,
-        originalX: positionX,
-        originalY: positionY,
-        locked: false
-      });
+      vertices.push(
+        createVertex(x, y, vertices.length)
+      );
     }
   }
 
@@ -42,11 +83,48 @@ export function createWarpDeformer(options = {}) {
 }
 
 export function getWarpVertex(warp, index) {
-  if (!warp || !Array.isArray(warp.vertices)) {
+  if (
+    !isValidWarp(warp) ||
+    !Number.isInteger(index) ||
+    index < 0 ||
+    index >= warp.vertices.length
+  ) {
     return null;
   }
 
   return warp.vertices[index] || null;
+}
+
+export function getWarpVertexIndex(warp, column, row) {
+  if (
+    !warp ||
+    !Number.isInteger(column) ||
+    !Number.isInteger(row) ||
+    column < 0 ||
+    row < 0 ||
+    column > warp.columns ||
+    row > warp.rows
+  ) {
+    return -1;
+  }
+
+  return row * (warp.columns + 1) + column;
+}
+
+export function getWarpVertexCoordinates(warp, index) {
+  if (
+    !isValidWarp(warp) ||
+    !Number.isInteger(index) ||
+    index < 0 ||
+    index >= warp.vertices.length
+  ) {
+    return null;
+  }
+
+  return {
+    column: index % (warp.columns + 1),
+    row: Math.floor(index / (warp.columns + 1))
+  };
 }
 
 export function moveWarpVertex(warp, index, x, y) {
@@ -67,10 +145,52 @@ export function moveWarpVertex(warp, index, x, y) {
   return true;
 }
 
+export function moveWarpVertexBy(warp, index, dx, dy) {
+  const vertex = getWarpVertex(warp, index);
+
+  if (
+    !vertex ||
+    vertex.locked ||
+    !Number.isFinite(dx) ||
+    !Number.isFinite(dy)
+  ) {
+    return false;
+  }
+
+  return moveWarpVertex(
+    warp,
+    index,
+    vertex.x + dx,
+    vertex.y + dy
+  );
+}
+
+export function setWarpVertexPosition(
+  warp,
+  index,
+  position
+) {
+  if (!position) return false;
+
+  return moveWarpVertex(
+    warp,
+    index,
+    position.x,
+    position.y
+  );
+}
+
 export function resetWarpVertex(warp, index) {
   const vertex = getWarpVertex(warp, index);
 
-  if (!vertex) {
+  if (!vertex || vertex.locked) {
+    return false;
+  }
+
+  if (
+    !Number.isFinite(vertex.originalX) ||
+    !Number.isFinite(vertex.originalY)
+  ) {
     return false;
   }
 
@@ -81,16 +201,29 @@ export function resetWarpVertex(warp, index) {
 }
 
 export function resetWarp(warp) {
-  if (!warp || !Array.isArray(warp.vertices)) {
+  if (!isValidWarp(warp)) {
     return false;
   }
 
+  let changed = false;
+
   for (const vertex of warp.vertices) {
+    if (!vertex || vertex.locked) continue;
+
+    if (
+      !Number.isFinite(vertex.originalX) ||
+      !Number.isFinite(vertex.originalY)
+    ) {
+      continue;
+    }
+
     vertex.x = vertex.originalX;
     vertex.y = vertex.originalY;
+
+    changed = true;
   }
 
-  return true;
+  return changed;
 }
 
 export function setWarpVertexLocked(warp, index, locked) {
@@ -105,24 +238,101 @@ export function setWarpVertexLocked(warp, index, locked) {
   return true;
 }
 
-export function getWarpVertexIndex(warp, column, row) {
-  if (
-    !warp ||
-    !Number.isInteger(column) ||
-    !Number.isInteger(row) ||
-    column < 0 ||
-    row < 0 ||
-    column > warp.columns ||
-    row > warp.rows
-  ) {
-    return -1;
+export function setAllWarpVerticesLocked(warp, locked) {
+  if (!isValidWarp(warp)) {
+    return false;
   }
 
-  return row * (warp.columns + 1) + column;
+  for (const vertex of warp.vertices) {
+    if (vertex) {
+      vertex.locked = Boolean(locked);
+    }
+  }
+
+  return true;
+}
+
+export function setWarpVertexOriginalPosition(
+  warp,
+  index,
+  x,
+  y
+) {
+  const vertex = getWarpVertex(warp, index);
+
+  if (
+    !vertex ||
+    !Number.isFinite(x) ||
+    !Number.isFinite(y)
+  ) {
+    return false;
+  }
+
+  vertex.originalX = x;
+  vertex.originalY = y;
+
+  return true;
+}
+
+export function rebuildWarpGrid(
+  warp,
+  columns,
+  rows,
+  width = warp?.width,
+  height = warp?.height
+) {
+  if (!warp) return false;
+
+  const nextColumns = clampInteger(
+    columns,
+    1,
+    30,
+    warp.columns || 2
+  );
+
+  const nextRows = clampInteger(
+    rows,
+    1,
+    30,
+    warp.rows || 2
+  );
+
+  const nextWidth = Number.isFinite(width)
+    ? Math.max(1, width)
+    : 200;
+
+  const nextHeight = Number.isFinite(height)
+    ? Math.max(1, height)
+    : 200;
+
+  const vertices = [];
+
+  for (let row = 0; row <= nextRows; row++) {
+    for (
+      let column = 0;
+      column <= nextColumns;
+      column++
+    ) {
+      const x = (nextWidth / nextColumns) * column;
+      const y = (nextHeight / nextRows) * row;
+
+      vertices.push(
+        createVertex(x, y, vertices.length)
+      );
+    }
+  }
+
+  warp.columns = nextColumns;
+  warp.rows = nextRows;
+  warp.width = nextWidth;
+  warp.height = nextHeight;
+  warp.vertices = vertices;
+
+  return true;
 }
 
 export function getWarpGridInfo(warp) {
-  if (!warp) {
+  if (!isValidWarp(warp)) {
     return null;
   }
 
@@ -131,6 +341,23 @@ export function getWarpGridInfo(warp) {
     rows: warp.rows,
     vertexCount: warp.vertices.length,
     width: warp.width,
-    height: warp.height
+    height: warp.height,
+    lockedVertexCount: warp.vertices.filter(
+      vertex => vertex?.locked
+    ).length
   };
+}
+
+export function getWarpVertices(warp) {
+  if (!isValidWarp(warp)) {
+    return [];
+  }
+
+  return warp.vertices.map(vertex => ({
+    ...vertex
+  }));
+}
+
+export function isValidWarpDeformer(warp) {
+  return isValidWarp(warp);
 }
