@@ -1,76 +1,132 @@
 
 /* =====================================
    INOCHI STUDIO - PHYSICS
-   物理演算・自動揺れ設定
+   物理演算設定
 ===================================== */
+
+/* 物理演算パネル */
+
+.physics-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  color: var(--workspace-text);
+}
+
+/* パーツ選択 */
 
 .physics-part-select {
   display: block;
   width: 100%;
-  min-height: 38px;
-  margin-bottom: 10px;
-  padding: 8px 10px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 9px;
   border: 1px solid var(--workspace-border);
   border-radius: 8px;
   background: var(--workspace-panel-inner);
   color: var(--workspace-text);
+  font-size: 12px;
 }
 
+/* 有効・無効 */
+
 .physics-enabled-label {
-  display: block;
-  margin: 12px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
   color: var(--workspace-text);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .physics-enabled-label input {
-  margin-right: 6px;
+  width: 17px;
+  height: 17px;
   accent-color: var(--workspace-accent);
 }
 
+/* 設定項目 */
+
+.physics-setting {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+  border: 1px solid var(--workspace-border);
+  border-radius: 9px;
+  background: var(--workspace-panel-inner);
+}
+
 .physics-setting-title {
-  margin-top: 12px;
   color: var(--workspace-text);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
 }
 
 .physics-setting-value {
-  display: inline-block;
-  margin-left: 8px;
   color: var(--workspace-muted);
-  font-size: 12px;
+  font-size: 11px;
+  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
+/* 物理演算スライダー */
+
 .physics-range {
-  display: block;
   width: 100%;
-  margin: 8px 0 14px;
+  min-width: 0;
   accent-color: var(--workspace-accent);
+  cursor: pointer;
 }
 
+/* 数値入力 */
+
+.physics-panel input[type="number"] {
+  width: 80px;
+  min-height: 32px;
+  padding: 5px 7px;
+  border: 1px solid var(--workspace-border);
+  border-radius: 7px;
+  background: var(--workspace-bg);
+  color: var(--workspace-text);
+  text-align: right;
+}
+
+/* 状態表示 */
+
 .physics-status {
-  margin-top: 12px;
-  padding: 9px;
+  padding: 8px 10px;
   border: 1px solid var(--workspace-border);
   border-radius: 8px;
+  background: rgba(255, 255, 255, .04);
   color: var(--workspace-muted);
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1.5;
 }
 
-.physics-range:disabled,
-.physics-enabled-label input:disabled {
-  opacity: 0.45;
+.physics-status.success {
+  border-color: rgba(70, 210, 140, .4);
+  color: #75dfa9;
 }
 
-@media (max-width: 700px) {
-  .physics-setting-title {
-    margin-top: 10px;
+.physics-status.error {
+  border-color: rgba(255, 90, 90, .4);
+  color: #ff8585;
+}
+
+/* スマートフォン */
+
+@media (max-width: 600px) {
+  .physics-setting {
+    padding: 8px;
   }
 
-  .physics-range {
-    min-height: 28px;
+  .physics-part-select {
+    min-height: 40px;
+  }
+
+  .physics-panel input[type="number"] {
+    min-height: 36px;
   }
 }
