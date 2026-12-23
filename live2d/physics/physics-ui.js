@@ -39,36 +39,62 @@ export function initializePhysicsUI(state) {
     document.createTextNode(" 揺れを有効にする")
   );
 
-  const strengthTitle = document.createElement("div");
-  strengthTitle.textContent = "揺れの強さ";
+  function createRangeControl(title, min, max, step, initial) {
+    const wrapper = document.createElement("div");
+    wrapper.style.marginTop = "12px";
 
-  const strengthValue = document.createElement("span");
-  const strengthInput = document.createElement("input");
-  strengthInput.type = "range";
-  strengthInput.min = "0";
-  strengthInput.max = "3";
-  strengthInput.step = "0.1";
-  strengthInput.value = "1";
-  strengthInput.style.width = "100%";
+    const label = document.createElement("div");
+    label.textContent = title;
 
-  const speedTitle = document.createElement("div");
-  speedTitle.textContent = "揺れる速さ";
+    const value = document.createElement("span");
 
-  const speedValue = document.createElement("span");
-  const speedInput = document.createElement("input");
-  speedInput.type = "range";
-  speedInput.min = "0.1";
-  speedInput.max = "5";
-  speedInput.step = "0.1";
-  speedInput.value = "1";
-  speedInput.style.width = "100%";
+    const input = document.createElement("input");
+    input.type = "range";
+    input.min = String(min);
+    input.max = String(max);
+    input.step = String(step);
+    input.value = String(initial);
+    input.style.width = "100%";
+
+    wrapper.append(label, value, input);
+
+    return { wrapper, input, value };
+  }
+
+  const strength = createRangeControl(
+    "揺れの強さ", 0, 3, 0.1, 1
+  );
+
+  const speed = createRangeControl(
+    "揺れる速さ", 0.1, 5, 0.1, 1
+  );
+
+  const angleLimit = createRangeControl(
+    "最大回転角度", 0, 30, 1, 7
+  );
+
+  const horizontal = createRangeControl(
+    "横揺れの幅", 0, 30, 1, 0
+  );
+
+  const vertical = createRangeControl(
+    "縦揺れの幅", 0, 30, 1, 0
+  );
+
+  const controls = [
+    strength,
+    speed,
+    angleLimit,
+    horizontal,
+    vertical
+  ];
 
   const status = document.createElement("div");
   status.className = "empty-message";
   status.textContent = "揺らしたいパーツを選択してね";
 
   function getSelectedPart() {
-    return state.parts.find(
+    return (state.parts || []).find(
       part => part.id === partSelect.value
     );
   }
@@ -90,7 +116,7 @@ export function initializePhysicsUI(state) {
       partSelect.appendChild(option);
     }
 
-    if (state.parts.some(part => part.id === previousId)) {
+    if ((state.parts || []).some(part => part.id === previousId)) {
       partSelect.value = previousId;
     }
 
@@ -103,8 +129,12 @@ export function initializePhysicsUI(state) {
     if (!part) {
       enabledInput.checked = false;
       enabledInput.disabled = true;
-      strengthInput.disabled = true;
-      speedInput.disabled = true;
+
+      for (const control of controls) {
+        control.input.disabled = true;
+        control.value.textContent = "0";
+      }
+
       status.textContent = "揺らしたいパーツを選択してね";
       return;
     }
@@ -116,34 +146,44 @@ export function initializePhysicsUI(state) {
     const physics = part.physics;
 
     enabledInput.disabled = false;
-    strengthInput.disabled = false;
-    speedInput.disabled = false;
-
     enabledInput.checked = physics.enabled !== false;
 
-    strengthInput.value = String(physics.strength ?? 1);
-    speedInput.value = String(physics.speed ?? 1);
+    const values = [
+      physics.strength ?? 1,
+      physics.speed ?? 1,
+      physics.angleLimit ?? 7,
+      physics.horizontal ?? 0,
+      physics.vertical ?? 0
+    ];
 
-    strengthValue.textContent = Number(strengthInput.value).toFixed(1);
-    speedValue.textContent = Number(speedInput.value).toFixed(1);
+    controls.forEach((control, index) => {
+      control.input.disabled = false;
+      control.input.value = String(values[index]);
+      control.value.textContent = Number(values[index]).toFixed(
+        index < 2 ? 1 : 0
+      );
+    });
 
-    status.textContent = `${part.name || "パーツ"} の揺れ設定`;
+    status.textContent =
+      `${part.name || "パーツ"} の揺れ設定`;
   }
 
   function saveSettings() {
     const part = getSelectedPart();
-
     if (!part) return;
 
-    recordHistory(state);
-
-    manager.setPartPhysics(part.id, {
+    const settings = {
       enabled: enabledInput.checked,
-      strength: Number(strengthInput.value),
-      speed: Number(speedInput.value)
-    });
+      strength: Number(strength.input.value),
+      speed: Number(speed.input.value),
+      angleLimit: Number(angleLimit.input.value),
+      horizontal: Number(horizontal.input.value),
+      vertical: Number(vertical.input.value)
+    };
 
     recordHistory(state);
+
+    manager.setPartPhysics(part.id, settings);
 
     state.project.modified = true;
 
@@ -156,30 +196,27 @@ export function initializePhysicsUI(state) {
 
   enabledInput.addEventListener("change", saveSettings);
 
-  strengthInput.addEventListener("input", () => {
-    strengthValue.textContent =
-      Number(strengthInput.value).toFixed(1);
+  for (const control of controls) {
+    control.input.addEventListener("input", () => {
+      control.value.textContent = Number(
+        control.input.value
+      ).toFixed(
+        control === strength || control === speed ? 1 : 0
+      );
 
-    saveSettings();
-  });
-
-  speedInput.addEventListener("input", () => {
-    speedValue.textContent =
-      Number(speedInput.value).toFixed(1);
-
-    saveSettings();
-  });
+      saveSettings();
+    });
+  }
 
   container.append(
     partSelect,
     refreshButton,
     enabledLabel,
-    strengthTitle,
-    strengthValue,
-    strengthInput,
-    speedTitle,
-    speedValue,
-    speedInput,
+    strength.wrapper,
+    speed.wrapper,
+    angleLimit.wrapper,
+    horizontal.wrapper,
+    vertical.wrapper,
     status
   );
 
