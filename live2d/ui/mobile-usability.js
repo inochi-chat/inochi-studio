@@ -245,8 +245,8 @@ export function initializeMobileUsability(state) {
     renderFrame = requestAnimationFrame(() => {
       renderFrame = null;
 
-      window.dispatchEvent(new Event("resize"));
-
+      // resizeイベントを投げると自分のresizeリスナーが再び呼ばれて
+      // 無限ループになるため投げない。再描画だけ行う。
       state.requestRender?.();
       state.requestTimelineRender?.();
     });
@@ -280,8 +280,12 @@ export function initializeMobileUsability(state) {
   // =====================================
 
   let resizeFrame = null;
+  let lastViewportSize = `${window.innerWidth}x${window.innerHeight}`;
 
   function handleViewportChange() {
+    const size = `${window.innerWidth}x${window.innerHeight}`;
+    if (size === lastViewportSize) return;
+    lastViewportSize = size;
     if (resizeFrame !== null) {
       cancelAnimationFrame(resizeFrame);
     }
