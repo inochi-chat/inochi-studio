@@ -33,6 +33,9 @@ export function createEditorState() {
     // パラメータ
     parameters: [],
 
+    // 表情プリセット
+    expressions: [],
+    
     // アニメーション
     animations: [],
     currentAnimationId: null,
