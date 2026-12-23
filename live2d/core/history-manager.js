@@ -204,6 +204,45 @@ function restoreSnapshot(state, snapshot) {
   state.bindings = cloneValue(snapshot.bindings);
   state.animations = cloneValue(snapshot.animations);
 
+  // ペイントレイヤーを復元
+state.paintLayers = cloneValue(
+  snapshot.paintLayers?.length
+    ? snapshot.paintLayers
+    : [{
+        id: "paint_layer_1",
+        name: "レイヤー 1",
+        visible: true,
+        opacity: 1
+      }]
+);
+
+state.activePaintLayerId =
+  state.paintLayers.some(
+    layer => layer.id === snapshot.activePaintLayerId
+  )
+    ? snapshot.activePaintLayerId
+    : state.paintLayers[0].id;
+
+let maxPaintLayerId = 0;
+
+for (const layer of state.paintLayers) {
+  const match = String(layer.id).match(/^paint_layer_(\d+)$/);
+
+  if (match) {
+    maxPaintLayerId = Math.max(
+      maxPaintLayerId,
+      Number(match[1])
+    );
+  }
+}
+
+state.paintLayerNextId = maxPaintLayerId + 1;
+
+// 古い描画キャッシュを破棄
+state.paintLayerCache?.clear();
+
+state.refreshPaintLayersUI?.();
+
   state.selectedPartId = snapshot.selectedPartId;
 
   state.currentAnimationId =
