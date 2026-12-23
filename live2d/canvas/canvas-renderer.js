@@ -21,6 +21,10 @@ import {
   drawBrushCursor
 } from "./overlay-renderer.js";
 
+import {
+  getDeformedMeshVertices
+} from "../deformers/deformed-geometry.js";
+
 // ========================================
 // メイン描画
 // ========================================
