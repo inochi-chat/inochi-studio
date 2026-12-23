@@ -38,7 +38,6 @@ export function drawMeshes(state, context) {
 
     let vertices = mesh.vertices || [];
 
-    // ワープデフォーマーの変形をメッシュ表示にも反映
     const deformer = getWarpDeformer(state, part.id);
 
     if (deformer) {
@@ -199,7 +198,7 @@ export function drawResizeHandles(state, context) {
 }
 
 // ========================================
-// 変形コントローラー表示
+// ワープデフォーマー表示
 // ========================================
 
 export function drawDeformers(state, context) {
@@ -271,7 +270,6 @@ export function drawDeformers(state, context) {
     context.strokeStyle = "#ffb347";
     context.lineWidth = 2;
 
-    // 横方向の格子
     for (let row = 0; row <= rows; row++) {
       context.beginPath();
 
@@ -297,7 +295,6 @@ export function drawDeformers(state, context) {
       context.stroke();
     }
 
-    // 縦方向の格子
     for (let column = 0; column <= columns; column++) {
       context.beginPath();
 
@@ -323,7 +320,6 @@ export function drawDeformers(state, context) {
       context.stroke();
     }
 
-    // 頂点操作ポイント
     for (const vertex of warp.vertices) {
       const point = toScreen(vertex);
       if (!point) continue;
@@ -344,6 +340,152 @@ export function drawDeformers(state, context) {
 
     context.restore();
   }
+}
+
+// ========================================
+// 回転デフォーマーの中心・ハンドル表示
+// ========================================
+
+export function drawRotationDeformers(state, context) {
+  const deformers = state.deformers || [];
+  const selectedId = state.deformerManager?.selectedDeformerId;
+
+  const deformer = deformers.find(
+    item =>
+      item.id === selectedId &&
+      item.type === "rotation" &&
+      item.visible !== false
+  );
+
+  if (!deformer) return;
+
+  const part = state.parts?.find(
+    item => item.id === deformer.partId
+  );
+
+  if (!part || !part.visible) return;
+
+  const { width, height } = getPartSize(part);
+
+  // 回転中心はデフォーマーの座標を使用
+  const center = partPointToScreen(
+    state,
+    part,
+    (deformer.x || 0) - (part.x || 0),
+    (deformer.y || 0) - (part.y || 0)
+  );
+
+  const zoom = Math.max(0.1, state.zoom || 1);
+
+  const radius = Math.max(
+    35,
+    Math.min(width, height) * zoom * 0.35
+  );
+
+  const angle =
+    (deformer.rotation || 0) * Math.PI / 180;
+
+  const handleAngle = angle - Math.PI / 2;
+
+  const handle = {
+    x: center.x + Math.cos(handleAngle) * radius,
+    y: center.y + Math.sin(handleAngle) * radius
+  };
+
+  context.save();
+
+  // 円形ガイド
+  context.beginPath();
+  context.arc(
+    center.x,
+    center.y,
+    radius,
+    0,
+    Math.PI * 2
+  );
+
+  context.strokeStyle = "rgba(255,180,70,0.55)";
+  context.lineWidth = 1.5;
+  context.setLineDash([5, 5]);
+  context.stroke();
+
+  context.setLineDash([]);
+
+  // 中心からハンドルへの線
+  context.beginPath();
+  context.moveTo(center.x, center.y);
+  context.lineTo(handle.x, handle.y);
+
+  context.strokeStyle = "#ffb347";
+  context.lineWidth = 2.5;
+  context.stroke();
+
+  // 中心点
+  context.beginPath();
+  context.arc(center.x, center.y, 7, 0, Math.PI * 2);
+  context.fillStyle = "#ffffff";
+  context.fill();
+  context.strokeStyle = "#ff8c42";
+  context.lineWidth = 3;
+  context.stroke();
+
+  // 中心点の十字
+  context.beginPath();
+  context.moveTo(center.x - 12, center.y);
+  context.lineTo(center.x + 12, center.y);
+  context.moveTo(center.x, center.y - 12);
+  context.lineTo(center.x, center.y + 12);
+
+  context.strokeStyle = "#ff8c42";
+  context.lineWidth = 1.5;
+  context.stroke();
+
+  // 回転ハンドル
+  context.beginPath();
+  context.arc(handle.x, handle.y, 8, 0, Math.PI * 2);
+  context.fillStyle = "#ffb347";
+  context.fill();
+  context.strokeStyle = "#ffffff";
+  context.lineWidth = 2;
+  context.stroke();
+
+  // 回転角度表示
+  const label = `${Math.round(deformer.rotation || 0)}°`;
+
+  context.font = "bold 12px sans-serif";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+
+  const labelWidth = context.measureText(label).width + 14;
+  const labelX = handle.x;
+  const labelY = handle.y - 22;
+
+  context.fillStyle = "rgba(40,30,20,0.85)";
+  context.beginPath();
+  context.roundRect(
+    labelX - labelWidth / 2,
+    labelY - 9,
+    labelWidth,
+    18,
+    8
+  );
+  context.fill();
+
+  context.fillStyle = "#ffffff";
+  context.fillText(label, labelX, labelY);
+
+  // ロック表示
+  if (deformer.locked) {
+    context.font = "12px sans-serif";
+    context.fillStyle = "#ff7777";
+    context.fillText(
+      "LOCK",
+      center.x,
+      center.y + 25
+    );
+  }
+
+  context.restore();
 }
 
 // ========================================
