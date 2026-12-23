@@ -191,7 +191,7 @@ function drawSymmetricPaintStroke(
   const variants = [{ x: 1, y: 1 }];
 
   if (horizontal) variants.push({ x: -1, y: 1 });
-  if (vertical) variants.push({ x: 1, y: -1);
+  if (vertical) variants.push({ x: 1, y: -1 });
 
   if (horizontal && vertical) {
     variants.push({ x: -1, y: -1 });
