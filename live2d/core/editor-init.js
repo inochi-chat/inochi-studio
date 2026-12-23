@@ -35,7 +35,10 @@ export function initializeEditor(state) {
 
   console.log("Inochi Studio Editor: Initializing...");
 
+  // キャンバスとステータス表示
   initializeCanvas(state);
+  state.editorStatus = document.getElementById("editorStatus");
+
   initializeImageManager(state);
   initializePartManager(state);
   initializePartList(state);
