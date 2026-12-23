@@ -1,6 +1,8 @@
 
 const STORAGE_KEY = "inochiStudioPanelSizes";
 const MOBILE_BREAKPOINT = 820;
+const DESKTOP_DIVIDER_WIDTH = 6;
+const MIN_CENTER_WIDTH = 260;
 
 function loadPanelSizes() {
   try {
@@ -24,7 +26,7 @@ function isMobileLayout() {
 }
 
 function clamp(value, min, max) {
-  return Math.max(min, Math.min(value, max));
+  return Math.max(min, Math.min(value, Math.max(min, max)));
 }
 
 function setTimelineHeight(timeline, height) {
@@ -82,42 +84,38 @@ export function initializePanelResizer() {
     timeline
   );
 
-  function applyDesktopWidths() {
-    if (isMobileLayout()) return;
+  function setDesktopColumns(left, right) {
+    const rect = layout.getBoundingClientRect();
 
-    if (
-      Number.isFinite(sizes.leftWidth) ||
-      Number.isFinite(sizes.rightWidth)
-    ) {
-      const rect = layout.getBoundingClientRect();
-      const current = getComputedStyle(layout).gridTemplateColumns
-        .split(" ")
-        .map(value => parseFloat(value))
-        .filter(Number.isFinite);
+    const available =
+      rect.width -
+      DESKTOP_DIVIDER_WIDTH -
+      MIN_CENTER_WIDTH;
 
-      const left = Number.isFinite(sizes.leftWidth)
-        ? sizes.leftWidth
-        : current[0] || 240;
+    const safeLeft = clamp(
+      left,
+      190,
+      available - 220
+    );
 
-      const right = Number.isFinite(sizes.rightWidth)
-        ? sizes.rightWidth
-        : current[2] || 280;
+    const safeRight = clamp(
+      right,
+      220,
+      available - safeLeft
+    );
 
-      const maxLeft = Math.max(190, rect.width - right - 260);
-      const safeLeft = clamp(left, 190, maxLeft);
-      const safeRight = clamp(
-        right,
-        220,
-        Math.max(220, rect.width - safeLeft - 260)
-      );
+    layout.style.gridTemplateColumns =
+      `${safeLeft}px minmax(${MIN_CENTER_WIDTH}px, 1fr) ` +
+      `${DESKTOP_DIVIDER_WIDTH}px ${safeRight}px`;
 
-      layout.style.gridTemplateColumns =
-        `${safeLeft}px minmax(260px, 1fr) ${safeRight}px`;
-    }
+    sizes.leftWidth = safeLeft;
+    sizes.rightWidth = safeRight;
   }
 
   function restoreSizes() {
     if (isMobileLayout()) {
+      layout.style.gridTemplateColumns = "";
+
       if (Number.isFinite(sizes.leftWidth)) {
         leftPanel.style.width = `${clamp(
           sizes.leftWidth,
@@ -154,7 +152,22 @@ export function initializePanelResizer() {
     } else {
       leftPanel.style.width = "";
       rightPanel.style.width = "";
-      applyDesktopWidths();
+
+      const columns = getComputedStyle(layout)
+        .gridTemplateColumns
+        .split(" ")
+        .map(value => parseFloat(value))
+        .filter(Number.isFinite);
+
+      const left = Number.isFinite(sizes.leftWidth)
+        ? sizes.leftWidth
+        : columns[0] || 240;
+
+      const right = Number.isFinite(sizes.rightWidth)
+        ? sizes.rightWidth
+        : columns[3] || 280;
+
+      setDesktopColumns(left, right);
 
       if (Number.isFinite(sizes.timelineHeight)) {
         const height = clamp(
@@ -211,6 +224,7 @@ export function initializePanelResizer() {
 
     handle.addEventListener("pointerup", release);
     handle.addEventListener("pointercancel", release);
+
     handle.addEventListener("lostpointercapture", () => {
       activePointerId = null;
     });
@@ -228,22 +242,14 @@ export function initializePanelResizer() {
       sizes.leftWidth = width;
     } else {
       const rect = layout.getBoundingClientRect();
+
       const right = Number.isFinite(sizes.rightWidth)
         ? sizes.rightWidth
-        : parseFloat(
-            getComputedStyle(layout).gridTemplateColumns.split(" ")[2]
-          ) || 280;
+        : 280;
 
-      const width = clamp(
-        event.clientX - rect.left,
-        190,
-        rect.width - right - 260
-      );
+      const width = event.clientX - rect.left;
 
-      sizes.leftWidth = width;
-
-      layout.style.gridTemplateColumns =
-        `${width}px minmax(260px, 1fr) ${right}px`;
+      setDesktopColumns(width, right);
     }
 
     savePanelSizes(sizes);
@@ -262,22 +268,14 @@ export function initializePanelResizer() {
       sizes.rightWidth = width;
     } else {
       const rect = layout.getBoundingClientRect();
+
       const left = Number.isFinite(sizes.leftWidth)
         ? sizes.leftWidth
-        : parseFloat(
-            getComputedStyle(layout).gridTemplateColumns[0]
-          ) || 240;
+        : 240;
 
-      const width = clamp(
-        rect.right - event.clientX,
-        220,
-        rect.width - left - 260
-      );
+      const width = rect.right - event.clientX;
 
-      sizes.rightWidth = width;
-
-      layout.style.gridTemplateColumns =
-        `${left}px minmax(260px, 1fr) ${width}px`;
+      setDesktopColumns(left, width);
     }
 
     savePanelSizes(sizes);
