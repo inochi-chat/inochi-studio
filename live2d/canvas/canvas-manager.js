@@ -49,6 +49,15 @@ export function resizeCanvas(state) {
   const rect = canvas.getBoundingClientRect();
   const pixelRatio = window.devicePixelRatio || 1;
 
+  if (
+    state.canvasWidth === rect.width &&
+    state.canvasHeight === rect.height &&
+    canvas.width === Math.max(1, Math.round(rect.width * pixelRatio)) &&
+    canvas.height === Math.max(1, Math.round(rect.height * pixelRatio))
+  ) {
+    return;
+  }
+
   const width = Math.max(1, Math.round(rect.width * pixelRatio));
   const height = Math.max(1, Math.round(rect.height * pixelRatio));
 
