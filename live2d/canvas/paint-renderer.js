@@ -8,6 +8,22 @@ import {
 // ペイントレイヤー
 // ========================================
 
+const VALID_BLEND_MODES = new Set([
+  "source-over",
+  "multiply",
+  "screen",
+  "overlay",
+  "darken",
+  "lighten",
+  "color-dodge",
+  "color-burn",
+  "hard-light",
+  "soft-light",
+  "difference",
+  "exclusion",
+  "lighter"
+]);
+
 function getPaintLayer(state, part, layerId, width, height) {
   if (!state.paintLayerCache) {
     state.paintLayerCache = new Map();
@@ -351,7 +367,8 @@ export function drawPaintStrokes(state, context) {
           id: "paint_layer_1",
           name: "レイヤー 1",
           visible: true,
-          opacity: 1
+          opacity: 1,
+          blendMode: "source-over"
         }];
 
   for (const part of state.parts || []) {
@@ -467,6 +484,14 @@ export function drawPaintStrokes(state, context) {
           0,
           Math.min(1, paintLayer.opacity ?? 1)
         );
+
+      const blendMode = VALID_BLEND_MODES.has(
+        paintLayer.blendMode
+      )
+        ? paintLayer.blendMode
+        : "source-over";
+
+      context.globalCompositeOperation = blendMode;
 
       context.translate(centerX, centerY);
 
