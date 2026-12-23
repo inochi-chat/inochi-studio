@@ -1,7 +1,7 @@
 
 import { createEditorState } from "./core/editor-state.js";
-import { initializeEditor } from "./core/editor-init.js?v=2800";
-import { renderCanvas } from "./canvas/canvas-renderer.js?v=2500";
+import { initializeEditor } from "./core/editor-init.js?v=2900";
+import { renderCanvas } from "./canvas/canvas-renderer.js?v=2900";
 
 import { initializePhysicsManager } from "./physics/physics-manager.js";
 import { initializePhysicsUI } from "./physics/physics-ui.js";
@@ -38,8 +38,8 @@ import { initializeEditorMenu } from "./ui/editor-menu.js";
 import { initializeChatLink } from "./core/chat-link.js?v=2500";
 
 // スマホUIはキャッシュを更新
-import { initializeMobileUsability } from "./ui/mobile-usability.js?v=2800";
-import { initializeTopBar } from "./ui/topbar.js?v=2800";
+import { initializeMobileUsability } from "./ui/mobile-usability.js?v=2900";
+import { initializeTopBar } from "./ui/topbar.js?v=2900";
 
 import { initializeFeaturePack } from "./ui/feature-pack.js?v=2500";
 import { initializeFeaturesAll } from "./ui/features-all.js?v=2500";
