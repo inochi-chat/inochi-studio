@@ -74,6 +74,23 @@ export function drawParts(state, context) {
   }
 }
 
+// ========================================
+// 回転デフォーマー取得
+// ========================================
+
+function getRotationDeformer(state, partId) {
+  return (state.deformers || []).find(
+    deformer =>
+      deformer.partId === partId &&
+      deformer.type === "rotation" &&
+      deformer.visible !== false
+  ) || null;
+}
+
+// ========================================
+// パーツ単体描画
+// ========================================
+
 function drawSinglePart(state, context, part, width, height, scale) {
   context.save();
 
@@ -82,6 +99,30 @@ function drawSinglePart(state, context, part, width, height, scale) {
     Math.min(1, part.opacity ?? 1)
   );
 
+  // 回転デフォーマーをパーツ中心に適用
+  const rotationDeformer = getRotationDeformer(
+    state,
+    part.id
+  );
+
+  if (rotationDeformer) {
+    const centerX =
+      ((part.x || 0) + width / 2) * scale +
+      (state.panX || 0);
+
+    const centerY =
+      ((part.y || 0) + height / 2) * scale +
+      (state.panY || 0);
+
+    const rotation =
+      (Number(rotationDeformer.rotation) || 0) *
+      Math.PI / 180;
+
+    context.translate(centerX, centerY);
+    context.rotate(rotation);
+    context.translate(-centerX, -centerY);
+  }
+
   const sourceImage = getAdjustedPartImage(state, part);
   const deformer = getWarpDeformer(state, part.id);
 
@@ -89,7 +130,6 @@ function drawSinglePart(state, context, part, width, height, scale) {
     item => item.partId === part.id
   );
 
-  // メッシュとワープデフォーマーを併用
   if (
     deformer &&
     mesh?.vertices?.length &&
@@ -114,7 +154,6 @@ function drawSinglePart(state, context, part, width, height, scale) {
     return;
   }
 
-  // ワープデフォーマーのみ
   if (deformer) {
     drawWarpedImage(
       state,
@@ -573,7 +612,7 @@ function drawMeshImage(
     drawImageTriangle(
       context,
       sourceImage,
-      source,
+      destination.length ? source : source,
       destination
     );
   }
