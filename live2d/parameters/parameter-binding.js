@@ -53,7 +53,10 @@ export function createBinding(state, options = {}) {
     initializeParameterBinding(state);
   }
 
-  const parameter = getParameterById(state, options.parameterId);
+  const parameter = getParameterById(
+    state,
+    options.parameterId
+  );
 
   if (!parameter) {
     throw new Error("パラメータが見つかりません");
@@ -109,11 +112,15 @@ export function createBinding(state, options = {}) {
     createdAt: Date.now()
   };
 
-  // メッシュは元の形を保つため、連動開始時の値を保存
   if (targetType === "mesh") {
     binding.meshBaseValue = calculateBindingValue(
       binding,
       parameter.value
+    );
+
+    binding.meshBaseVertices = captureMeshBaseVertices(
+      target,
+      property
     );
   }
 
@@ -219,12 +226,18 @@ export function setBindingRange(
     return false;
   }
 
+  const target = getTarget(
+    state,
+    binding.targetType,
+    binding.targetId
+  );
+
   binding.inputMin = inputMin;
   binding.inputMax = inputMax;
   binding.outputMin = outputMin;
   binding.outputMax = outputMax;
 
-  if (binding.targetType === "mesh") {
+  if (binding.targetType === "mesh" && target) {
     const parameter = getParameterById(
       state,
       binding.parameterId
@@ -233,6 +246,11 @@ export function setBindingRange(
     binding.meshBaseValue = parameter
       ? calculateBindingValue(binding, parameter.value)
       : outputMin;
+
+    binding.meshBaseVertices = captureMeshBaseVertices(
+      target,
+      binding.property
+    );
   }
 
   markModified(state);
@@ -299,7 +317,45 @@ function applyDeformerBinding(target, binding, value) {
   return true;
 }
 
-// 元の頂点間隔を維持したままメッシュ全体を移動
+// メッシュ連動開始時の頂点座標を保存
+function captureMeshBaseVertices(target, property) {
+  if (
+    !target ||
+    !Array.isArray(target.vertices)
+  ) {
+    return [];
+  }
+
+  return target.vertices.map((vertex, index) => ({
+    id: vertex?.id ?? null,
+    index,
+    x: Number.isFinite(vertex?.x) ? vertex.x : 0,
+    y: Number.isFinite(vertex?.y) ? vertex.y : 0
+  }));
+}
+
+// 頂点の基準座標を取得
+function getMeshBaseVertex(binding, vertex, index) {
+  const bases = binding.meshBaseVertices;
+
+  if (!Array.isArray(bases)) {
+    return null;
+  }
+
+  if (vertex?.id != null) {
+    const matched = bases.find(
+      item => item.id === vertex.id
+    );
+
+    if (matched) return matched;
+  }
+
+  return bases.find(
+    item => item.index === index
+  ) || null;
+}
+
+// 元の頂点間隔を維持してメッシュ全体を移動
 function applyMeshBinding(target, binding, value) {
   if (
     target.locked ||
@@ -310,31 +366,52 @@ function applyMeshBinding(target, binding, value) {
     return false;
   }
 
+  // 古い連動設定にも対応
+  if (!Array.isArray(binding.meshBaseVertices)) {
+    binding.meshBaseVertices = captureMeshBaseVertices(
+      target,
+      binding.property
+    );
+  }
+
   if (!Number.isFinite(binding.meshBaseValue)) {
+    const parameter = null;
     binding.meshBaseValue = binding.outputMin;
   }
 
   const property = binding.property;
-  const originalKey = property === "x"
-    ? "originalX"
-    : "originalY";
-
   const offset = value - binding.meshBaseValue;
+
+  if (!Number.isFinite(offset)) {
+    return false;
+  }
 
   let changed = false;
 
-  for (const vertex of target.vertices) {
-    if (!vertex || vertex.locked) continue;
+  target.vertices.forEach((vertex, index) => {
+    if (!vertex || vertex.locked) return;
 
-    const originalValue = Number.isFinite(vertex[originalKey])
-      ? vertex[originalKey]
-      : vertex[property];
+    const base = getMeshBaseVertex(
+      binding,
+      vertex,
+      index
+    );
 
-    if (!Number.isFinite(originalValue)) continue;
+    if (!base) return;
 
-    vertex[property] = originalValue + offset;
+    const originalValue = property === "x"
+      ? base.x
+      : base.y;
+
+    if (!Number.isFinite(originalValue)) return;
+
+    const nextValue = originalValue + offset;
+
+    if (!Number.isFinite(nextValue)) return;
+
+    vertex[property] = nextValue;
     changed = true;
-  }
+  });
 
   return changed;
 }
