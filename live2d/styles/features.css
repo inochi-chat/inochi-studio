@@ -78,8 +78,7 @@
 
 /* 共通ボタン */
 
-.feature-modal button,
-.feature-grid button {
+.feature-modal button {
   cursor: pointer;
   touch-action: manipulation;
 }
