@@ -4,6 +4,9 @@ const DEFAULT_PHYSICS = {
   strength: 1,
   speed: 1,
   damping: 0.85,
+  angleLimit: 7,
+  horizontal: 0,
+  vertical: 0,
   angle: 0,
   velocity: 0,
   phase: Math.random() * Math.PI * 2
@@ -15,7 +18,6 @@ export function initializePhysicsManager(state) {
   }
 
   const manager = createPhysicsManager(state);
-
   state.physicsManager = manager;
 
   let lastTime = null;
@@ -38,7 +40,6 @@ export function initializePhysicsManager(state) {
     );
 
     lastTime = timestamp;
-
     manager.update(deltaTime);
 
     animationFrameId = requestAnimationFrame(animate);
@@ -96,7 +97,7 @@ export function createPhysicsManager(state) {
   }
 
   function setPartPhysics(partId, settings = {}) {
-    const part = state.parts.find(
+    const part = (state.parts || []).find(
       item => item.id === partId
     );
 
@@ -121,6 +122,21 @@ export function createPhysicsManager(state) {
       Math.max(0, Number(physics.damping) || 0)
     );
 
+    physics.angleLimit = Math.max(
+      0,
+      Number(physics.angleLimit) || 0
+    );
+
+    physics.horizontal = Math.max(
+      0,
+      Number(physics.horizontal) || 0
+    );
+
+    physics.vertical = Math.max(
+      0,
+      Number(physics.vertical) || 0
+    );
+
     return true;
   }
 
@@ -143,29 +159,34 @@ export function createPhysicsManager(state) {
 
       if (!physics.enabled) {
         part.physicsRotation = 0;
+        part.physicsOffsetX = 0;
+        part.physicsOffsetY = 0;
         continue;
       }
 
       hasPhysicsPart = true;
 
-      const wave = Math.sin(
-        elapsedTime * physics.speed +
-        physics.phase
-      );
+      const time = elapsedTime * physics.speed;
+      const phase = physics.phase;
 
+      const wave = Math.sin(time + phase);
       const secondaryWave = Math.sin(
-        elapsedTime * physics.speed * 0.5 +
-        physics.phase
+        time * 0.5 + phase
       );
 
       const target =
-        wave * 5 +
-        secondaryWave * 2;
+        (wave * 5 + secondaryWave * 2) *
+        physics.strength;
 
-      const targetAngle =
-        target * physics.strength;
+      const limit = physics.angleLimit;
 
-      const stiffness = physics.speed * physics.speed;
+      const targetAngle = Math.max(
+        -limit,
+        Math.min(limit, target)
+      );
+
+      const stiffness =
+        physics.speed * physics.speed;
 
       const acceleration =
         (targetAngle - physics.angle) * stiffness;
@@ -179,10 +200,26 @@ export function createPhysicsManager(state) {
 
       physics.angle += physics.velocity * dt;
 
+      physics.angle = Math.max(
+        -limit,
+        Math.min(limit, physics.angle)
+      );
+
       part.physicsRotation = physics.angle;
+
+      // 横方向の揺れ
+      part.physicsOffsetX =
+        wave *
+        physics.horizontal *
+        physics.strength;
+
+      // 縦方向の揺れ
+      part.physicsOffsetY =
+        secondaryWave *
+        physics.vertical *
+        physics.strength;
     }
 
-    // 物理パーツが無いのに毎フレーム全体再描画しない
     if (hasPhysicsPart) {
       state.requestRender?.();
     }
@@ -205,7 +242,10 @@ export function createPhysicsManager(state) {
 
       part.physics.angle = 0;
       part.physics.velocity = 0;
+
       part.physicsRotation = 0;
+      part.physicsOffsetX = 0;
+      part.physicsOffsetY = 0;
     }
 
     state.requestRender?.();
