@@ -17,13 +17,10 @@ import {
   drawSelection,
   drawResizeHandles,
   drawDeformers,
+  drawRotationDeformers,
   drawSymmetryGuides,
   drawBrushCursor
 } from "./overlay-renderer.js";
-
-import {
-  getDeformedMeshVertices
-} from "../deformers/deformed-geometry.js";
 
 // ========================================
 // メイン描画
@@ -65,8 +62,11 @@ export function renderCanvas(state) {
   // メッシュ
   drawMeshes(state, context);
 
-  // 変形コントローラー
+  // ワープデフォーマー
   drawDeformers(state, context);
+
+  // 回転デフォーマー
+  drawRotationDeformers(state, context);
 
   // 選択表示
   drawSelection(state, context);
