@@ -1,0 +1,129 @@
+
+/* =====================================
+   INOCHI STUDIO - PANELS
+   左右パネル・設定欄・サイズ調整
+===================================== */
+
+/* SIDE PANELS */
+
+.left-panel,
+.right-panel {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--workspace-panel);
+  scrollbar-width: thin;
+  scrollbar-color: #45465a transparent;
+}
+
+.left-panel {
+  border-right: 1px solid var(--workspace-border);
+}
+
+.right-panel {
+  border-left: 1px solid var(--workspace-border);
+}
+
+/* PANEL SECTIONS */
+
+.panel-section {
+  min-width: 0;
+  padding: 12px;
+  border-bottom: 1px solid var(--workspace-border);
+}
+
+.panel-title,
+.panel-heading {
+  margin-bottom: 13px;
+  color: var(--workspace-text);
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.panel-heading button {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border: 1px solid #51466f;
+  border-radius: 7px;
+  background: #342b4e;
+  color: white;
+}
+
+/* PANEL RESIZE */
+
+.left-panel,
+.right-panel,
+.timeline-panel {
+  position: relative;
+}
+
+.panel-width-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  z-index: 9000;
+  cursor: col-resize;
+  touch-action: none;
+  background: transparent;
+}
+
+.left-width-handle {
+  right: 0;
+}
+
+.right-width-handle {
+  left: 0;
+}
+
+/* TIMELINE HEIGHT HANDLE */
+
+.timeline-height-handle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 12px;
+  z-index: 9001;
+  cursor: row-resize;
+  touch-action: none;
+  background: transparent;
+}
+
+.timeline-height-handle::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 48px;
+  height: 4px;
+  border-radius: 4px;
+  background: #a58be8;
+  transform: translateX(-50%);
+}
+
+.panel-width-handle:active,
+.timeline-height-handle:active {
+  background: rgba(165, 139, 232, 0.18);
+}
+
+/* SAFE AREA */
+
+@supports (padding: env(safe-area-inset-top)) {
+  .editor-header {
+    padding-left: max(8px, env(safe-area-inset-left));
+    padding-right: max(8px, env(safe-area-inset-right));
+  }
+}
