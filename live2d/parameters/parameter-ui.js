@@ -13,22 +13,40 @@ import {
   removeBinding
 } from "./parameter-binding.js";
 
-import {
-  getAllParts
-} from "../parts/part-manager.js";
+import { getAllParts } from "../parts/part-manager.js";
+import { getAllDeformers } from "../deformers/deformer-manager.js";
+import { getAllMeshes } from "../mesh/mesh-manager.js";
+import { recordHistory } from "../core/history-manager.js";
 
-import {
-  recordHistory
-} from "../core/history-manager.js";
-
-const PART_PROPERTIES = [
-  { value: "x", label: "横位置" },
-  { value: "y", label: "縦位置" },
-  { value: "rotation", label: "回転" },
-  { value: "scaleX", label: "横の大きさ" },
-  { value: "scaleY", label: "縦の大きさ" },
-  { value: "opacity", label: "透明度" }
+const TARGET_TYPES = [
+  { value: "part", label: "パーツ" },
+  { value: "deformer", label: "デフォーマー" },
+  { value: "mesh", label: "メッシュ" }
 ];
+
+const PROPERTY_OPTIONS = {
+  part: [
+    { value: "x", label: "横位置" },
+    { value: "y", label: "縦位置" },
+    { value: "rotation", label: "回転" },
+    { value: "scaleX", label: "横の大きさ" },
+    { value: "scaleY", label: "縦の大きさ" },
+    { value: "opacity", label: "透明度" }
+  ],
+  deformer: [
+    { value: "x", label: "横位置" },
+    { value: "y", label: "縦位置" },
+    { value: "rotation", label: "回転" },
+    { value: "scaleX", label: "横の大きさ" },
+    { value: "scaleY", label: "縦の大きさ" },
+    { value: "width", label: "幅" },
+    { value: "height", label: "高さ" }
+  ],
+  mesh: [
+    { value: "x", label: "X座標" },
+    { value: "y", label: "Y座標" }
+  ]
+};
 
 export function initializeParameterUI(state) {
   state.parameterUI = {
@@ -45,7 +63,6 @@ export function initializeParameterUI(state) {
   renderParameterUI(state);
 
   console.log("Parameter UI: Ready");
-
   return true;
 }
 
@@ -118,12 +135,14 @@ export function renderParameterUI(state) {
     slider.addEventListener("input", () => {
       const nextValue = Number(slider.value);
 
-      if (setParameterValue(state, parameter.id, nextValue)) {
-        value.textContent = formatValue(parameter.value);
-
-        applyParameterBindings(state, parameter.id);
-        state.requestRender?.();
+      if (!setParameterValue(state, parameter.id, nextValue)) {
+        return;
       }
+
+      value.textContent = formatValue(parameter.value);
+
+      applyParameterBindings(state, parameter.id);
+      state.requestRender?.();
     });
 
     const resetButton = document.createElement("button");
@@ -138,26 +157,23 @@ export function renderParameterUI(state) {
 
       recordHistory(state);
 
-      if (resetParameter(state, parameter.id)) {
-        slider.value = String(parameter.value);
-        value.textContent = formatValue(parameter.value);
+      if (!resetParameter(state, parameter.id)) return;
 
-        applyParameterBindings(state, parameter.id);
+      slider.value = String(parameter.value);
+      value.textContent = formatValue(parameter.value);
 
-        recordHistory(state);
-        state.project.modified = true;
-        state.requestRender?.();
-      }
+      applyParameterBindings(state, parameter.id);
+
+      recordHistory(state);
+      state.project.modified = true;
+      state.requestRender?.();
     });
 
     header.append(name, value);
     item.append(header, slider, resetButton);
 
-    const bindingPanel = createBindingPanel(state, parameter);
-    item.appendChild(bindingPanel);
-
-    const bindingList = createBindingList(state, parameter);
-    item.appendChild(bindingList);
+    item.appendChild(createBindingPanel(state, parameter));
+    item.appendChild(createBindingList(state, parameter));
 
     container.appendChild(item);
 
@@ -170,14 +186,13 @@ export function renderParameterUI(state) {
 }
 
 function renderExpressionPresets(state, container) {
-  const expressionPanel = document.createElement("div");
-  expressionPanel.className = "expression-presets";
+  const panel = document.createElement("div");
+  panel.className = "expression-presets";
 
-  const expressionTitle = document.createElement("div");
-  expressionTitle.textContent = "表情プリセット";
-  expressionTitle.className = "expression-presets-title";
-
-  expressionPanel.appendChild(expressionTitle);
+  const title = document.createElement("div");
+  title.textContent = "表情プリセット";
+  title.className = "expression-presets-title";
+  panel.appendChild(title);
 
   const presets = [
     {
@@ -231,14 +246,14 @@ function renderExpressionPresets(state, container) {
     button.addEventListener("click", () => {
       recordHistory(state);
 
-      for (const [name, value] of Object.entries(preset.values)) {
+      for (const [name, nextValue] of Object.entries(preset.values)) {
         const parameter = state.parameters.find(
           item => item.name === name
         );
 
         if (!parameter) continue;
 
-        setParameterValue(state, parameter.id, value);
+        setParameterValue(state, parameter.id, nextValue);
         applyParameterBindings(state, parameter.id);
         updateParameterUI(state, parameter.id);
       }
@@ -249,10 +264,98 @@ function renderExpressionPresets(state, container) {
       state.requestRender?.();
     });
 
-    expressionPanel.appendChild(button);
+    panel.appendChild(button);
   }
 
-  container.appendChild(expressionPanel);
+  container.appendChild(panel);
+}
+
+function getTargets(state, targetType) {
+  if (targetType === "part") {
+    return getAllParts(state);
+  }
+
+  if (targetType === "deformer") {
+    return getAllDeformers(state);
+  }
+
+  if (targetType === "mesh") {
+    return getAllMeshes(state);
+  }
+
+  return [];
+}
+
+function getTargetName(target) {
+  return target?.name || target?.id || "名前なし";
+}
+
+function getCurrentValue(target, property) {
+  if (property === "x" || property === "y") {
+    if (target[property] !== undefined) {
+      return Number(target[property]) || 0;
+    }
+
+    if (target.vertices?.length) {
+      const key = property === "x"
+        ? "originalX"
+        : "originalY";
+
+      const values = target.vertices
+        .map(vertex => Number(vertex[key] ?? vertex[property]))
+        .filter(Number.isFinite);
+
+      if (values.length) {
+        return values.reduce((sum, value) => sum + value, 0) /
+          values.length;
+      }
+    }
+  }
+
+  return Number(target?.[property]) || 0;
+}
+
+function getDefaultRange(target, targetType, property) {
+  const current = getCurrentValue(target, property);
+
+  if (property === "opacity") {
+    return { min: 0, max: 1 };
+  }
+
+  if (property === "rotation") {
+    return {
+      min: current - 20,
+      max: current + 20
+    };
+  }
+
+  if (property === "scaleX" || property === "scaleY") {
+    const min = Math.max(0.01, current * 0.8);
+
+    return {
+      min,
+      max: Math.max(min + 0.01, current * 1.2)
+    };
+  }
+
+  if (property === "width" || property === "height") {
+    return {
+      min: Math.max(1, current * 0.8),
+      max: Math.max(2, current * 1.2)
+    };
+  }
+
+  if (targetType === "mesh") {
+    return {
+      min: current - 20,
+      max: current + 20
+    };
+  }
+
+  return {
+    min: current - 50,
+    max: current + 50
+  };
 }
 
 function createBindingPanel(state, parameter) {
@@ -260,43 +363,33 @@ function createBindingPanel(state, parameter) {
   panel.className = "parameter-binding-panel";
 
   const title = document.createElement("div");
-  title.textContent = "パーツ連動設定";
   title.className = "parameter-binding-title";
+  title.textContent = "パラメータ連動設定";
 
-  const parts = getAllParts(state);
+  const typeSelect = document.createElement("select");
+  typeSelect.className = "parameter-binding-type";
+  typeSelect.setAttribute("aria-label", "連動先の種類");
 
-  const partSelect = document.createElement("select");
-  partSelect.className = "parameter-binding-part";
-
-  const placeholder = document.createElement("option");
-  placeholder.value = "";
-  placeholder.textContent = parts.length
-    ? "連動するパーツを選択"
-    : "先にキャラクターのパーツを追加してください";
-
-  partSelect.appendChild(placeholder);
-
-  for (const part of parts) {
+  for (const type of TARGET_TYPES) {
     const option = document.createElement("option");
-    option.value = part.id;
-    option.textContent = part.name || "名前なしパーツ";
-    partSelect.appendChild(option);
+    option.value = type.value;
+    option.textContent = type.label;
+    typeSelect.appendChild(option);
   }
 
-  partSelect.disabled = parts.length === 0;
+  const targetSelect = document.createElement("select");
+  targetSelect.className = "parameter-binding-target";
+  targetSelect.setAttribute("aria-label", "連動先");
 
   const propertySelect = document.createElement("select");
   propertySelect.className = "parameter-binding-property";
-
-  for (const property of PART_PROPERTIES) {
-    const option = document.createElement("option");
-    option.value = property.value;
-    option.textContent = property.label;
-    propertySelect.appendChild(option);
-  }
+  propertySelect.setAttribute("aria-label", "連動する項目");
 
   const rangeContainer = document.createElement("div");
   rangeContainer.className = "parameter-binding-range";
+
+  const rangeLabel = document.createElement("span");
+  rangeLabel.textContent = "変化する範囲";
 
   const minInput = document.createElement("input");
   minInput.type = "number";
@@ -310,65 +403,92 @@ function createBindingPanel(state, parameter) {
   maxInput.className = "parameter-binding-max";
   maxInput.setAttribute("aria-label", "連動先の最大値");
 
-  const rangeLabel = document.createElement("span");
-  rangeLabel.textContent = "変化する範囲";
-
   rangeContainer.append(rangeLabel, minInput, maxInput);
 
+  const status = document.createElement("div");
+  status.className = "parameter-binding-status";
+
+  function updateProperties() {
+    propertySelect.replaceChildren();
+
+    const properties = PROPERTY_OPTIONS[typeSelect.value] || [];
+
+    for (const property of properties) {
+      const option = document.createElement("option");
+      option.value = property.value;
+      option.textContent = property.label;
+      propertySelect.appendChild(option);
+    }
+  }
+
+  function updateTargets() {
+    const targets = getTargets(state, typeSelect.value);
+
+    targetSelect.replaceChildren();
+
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = targets.length
+      ? "連動する対象を選択"
+      : "対象がありません";
+
+    targetSelect.appendChild(placeholder);
+
+    for (const target of targets) {
+      const option = document.createElement("option");
+      option.value = target.id;
+      option.textContent = getTargetName(target);
+      targetSelect.appendChild(option);
+    }
+
+    targetSelect.disabled = targets.length === 0;
+
+    updateDefaultRange();
+  }
+
   function updateDefaultRange() {
-    const part = parts.find(
-      item => item.id === partSelect.value
+    const target = getTargets(state, typeSelect.value).find(
+      item => item.id === targetSelect.value
     );
 
-    if (!part) {
+    if (!target) {
       minInput.value = "";
       maxInput.value = "";
       return;
     }
 
-    const property = propertySelect.value;
-    const current = Number(part[property] ?? 0);
+    const range = getDefaultRange(
+      target,
+      typeSelect.value,
+      propertySelect.value
+    );
 
-    let min;
-    let max;
-
-    if (property === "opacity") {
-      min = 0;
-      max = 1;
-    } else if (property === "rotation") {
-      min = current - 20;
-      max = current + 20;
-    } else if (property === "scaleX" || property === "scaleY") {
-      min = Math.max(0.01, current * 0.8);
-      max = Math.max(min + 0.01, current * 1.2);
-    } else {
-      min = current - 50;
-      max = current + 50;
-    }
-
-    minInput.value = String(Number(min.toFixed(2)));
-    maxInput.value = String(Number(max.toFixed(2)));
+    minInput.value = String(Number(range.min.toFixed(2)));
+    maxInput.value = String(Number(range.max.toFixed(2)));
   }
 
-  partSelect.addEventListener("change", updateDefaultRange);
+  typeSelect.addEventListener("change", () => {
+    updateProperties();
+    updateTargets();
+    status.textContent = "";
+  });
+
+  targetSelect.addEventListener("change", updateDefaultRange);
   propertySelect.addEventListener("change", updateDefaultRange);
 
   const addButton = document.createElement("button");
   addButton.type = "button";
   addButton.className = "parameter-binding-add";
-  addButton.textContent = "このパーツと連動する";
-  addButton.disabled = parts.length === 0;
-
-  const status = document.createElement("div");
-  status.className = "parameter-binding-status";
+  addButton.textContent = "この対象と連動する";
 
   addButton.addEventListener("click", () => {
-    const targetId = partSelect.value;
+    const targetType = typeSelect.value;
+    const targetId = targetSelect.value;
     const outputMin = Number(minInput.value);
     const outputMax = Number(maxInput.value);
 
     if (!targetId) {
-      status.textContent = "連動するパーツを選んでください";
+      status.textContent = "連動する対象を選んでください";
       return;
     }
 
@@ -386,7 +506,7 @@ function createBindingPanel(state, parameter) {
 
       createBinding(state, {
         parameterId: parameter.id,
-        targetType: "part",
+        targetType,
         targetId,
         property: propertySelect.value,
         outputMin,
@@ -400,8 +520,6 @@ function createBindingPanel(state, parameter) {
       state.project.modified = true;
       state.requestRender?.();
 
-      status.textContent = "パーツとの連動を追加しました";
-
       renderParameterUI(state);
     } catch (error) {
       console.error(error);
@@ -412,12 +530,16 @@ function createBindingPanel(state, parameter) {
 
   panel.append(
     title,
-    partSelect,
+    typeSelect,
+    targetSelect,
     propertySelect,
     rangeContainer,
     addButton,
     status
   );
+
+  updateProperties();
+  updateTargets();
 
   return panel;
 }
@@ -449,18 +571,18 @@ function createBindingList(state, parameter) {
     const row = document.createElement("div");
     row.className = "parameter-binding-item";
 
-    const target = findBindingTarget(state, binding);
-
     const info = document.createElement("div");
     info.className = "parameter-binding-info";
 
+    const target = findBindingTarget(state, binding);
+
     const targetName = document.createElement("div");
     targetName.className = "parameter-binding-target";
-    targetName.textContent = target?.name ||
-      target?.id ||
-      "連動先が見つかりません";
+    targetName.textContent = target
+      ? `${getTargetTypeLabel(binding.targetType)}：${getTargetName(target)}`
+      : "連動先が見つかりません";
 
-    const property = PART_PROPERTIES.find(
+    const property = PROPERTY_OPTIONS[binding.targetType]?.find(
       item => item.value === binding.property
     );
 
@@ -540,26 +662,16 @@ function createBindingList(state, parameter) {
   return panel;
 }
 
+function getTargetTypeLabel(type) {
+  return TARGET_TYPES.find(
+    item => item.value === type
+  )?.label || type;
+}
+
 function findBindingTarget(state, binding) {
-  if (binding.targetType === "part") {
-    return getAllParts(state).find(
-      item => item.id === binding.targetId
-    );
-  }
-
-  if (binding.targetType === "mesh") {
-    return (state.meshes || []).find(
-      item => item.id === binding.targetId
-    );
-  }
-
-  if (binding.targetType === "deformer") {
-    return (state.deformers || []).find(
-      item => item.id === binding.targetId
-    );
-  }
-
-  return null;
+  return getTargets(state, binding.targetType).find(
+    item => item.id === binding.targetId
+  ) || null;
 }
 
 export function updateParameterUI(state, parameterId) {
