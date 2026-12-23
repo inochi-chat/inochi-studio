@@ -72,24 +72,22 @@ function startEditor() {
   if (editorStarted) return;
   editorStarted = true;
 
+  // スマホUIを最優先で初期化
   try {
-    // =====================================
+    initializeMobileUsability(state);
+  } catch (error) {
+    console.error("モバイル操作初期化エラー:", error);
+  }
+
+  try {
+    initializeTopBar(state);
+  } catch (error) {
+    console.error("スマホメニュー初期化エラー:", error);
+  }
+
+  try {
     // 基本エディター初期化
-    // =====================================
-
     initializeEditor(state);
-
-    // =====================================
-    // スマホUIを先に初期化
-    // =====================================
-
-    try {
-      initializeMobileUsability(state);
-      initializeTopBar(state);
-      console.log("スマホUI初期化完了");
-    } catch (error) {
-      console.error("スマホUI初期化エラー:", error);
-    }
 
     // =====================================
     // パーツ・履歴
