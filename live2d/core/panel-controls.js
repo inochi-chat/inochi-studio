@@ -37,9 +37,22 @@ function setTimelineHeight(timeline, height) {
 function updateTimelineButton(collapsed) {
   const button = document.getElementById("timelineToggleButton");
 
-  if (button) {
-    button.textContent = collapsed ? "▼ 開く" : "▲ 閉じる";
+  if (!button) return;
+
+  button.textContent = collapsed ? "▲ 開く" : "▼ 閉じる";
+  button.setAttribute("aria-expanded", collapsed ? "false" : "true");
+}
+
+function updateTimelineVisibility(timeline, collapsed) {
+  if (!isMobileLayout()) {
+    document.body.classList.remove("mobile-panel-timeline");
+    return;
   }
+
+  document.body.classList.toggle(
+    "mobile-panel-timeline",
+    !collapsed
+  );
 }
 
 function createHandle(className, parent) {
@@ -134,11 +147,20 @@ export function initializePanelResizer() {
         setTimelineHeight(timeline, 48);
         timeline.classList.add("collapsed");
         updateTimelineButton(true);
+        updateTimelineVisibility(timeline, true);
       } else if (sizes.timelineCollapsed === false) {
         timeline.classList.remove("collapsed");
         updateTimelineButton(false);
+        updateTimelineVisibility(timeline, false);
+      } else {
+        updateTimelineVisibility(
+          timeline,
+          timeline.classList.contains("collapsed")
+        );
       }
     } else {
+      document.body.classList.remove("mobile-panel-timeline");
+
       leftHandle.style.display = "";
       rightHandle.style.display = "";
 
@@ -295,6 +317,8 @@ export function initializePanelResizer() {
     sizes.timelineCollapsed = false;
 
     updateTimelineButton(false);
+    updateTimelineVisibility(timeline, false);
+
     savePanelSizes(sizes);
 
     window.dispatchEvent(new Event("resize"));
@@ -360,8 +384,10 @@ export function initializeTimelineToggle() {
 
     sizes.timelineCollapsed = collapsed;
 
-    savePanelSizes(sizes);
+    updateTimelineVisibility(timeline, collapsed);
     updateTimelineButton(collapsed);
+
+    savePanelSizes(sizes);
 
     window.dispatchEvent(new Event("resize"));
   }
@@ -370,6 +396,10 @@ export function initializeTimelineToggle() {
     setCollapsed(true);
   } else {
     updateTimelineButton(timeline.classList.contains("collapsed"));
+    updateTimelineVisibility(
+      timeline,
+      timeline.classList.contains("collapsed")
+    );
   }
 
   if (button.dataset.panelToggleInitialized === "true") return;
