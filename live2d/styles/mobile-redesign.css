@@ -279,3 +279,27 @@
     bottom: 82px;
   }
 }
+
+@media (max-width: 820px) {
+  .editor-header {
+    display: flex !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    position: relative !important;
+    z-index: 12000 !important;
+    width: 100% !important;
+    flex-shrink: 0 !important;
+    overflow: visible !important;
+  }
+
+  .header-left,
+  .header-right,
+  .back-button,
+  #undoButton,
+  #redoButton,
+  #saveButton,
+  #exportButton {
+    visibility: visible !important;
+    opacity: 1 !important;
+  }
+}
