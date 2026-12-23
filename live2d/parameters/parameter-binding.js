@@ -432,6 +432,7 @@ function applyPartBinding(target, binding, value) {
   return true;
 }
 
+
 export function applyBinding(state, bindingId) {
   const binding = getBindingById(state, bindingId);
 
@@ -463,6 +464,21 @@ export function applyBinding(state, bindingId) {
 
   if (value === null) return false;
 
+  // 古いメッシュ連動設定を安全に引き継ぐ
+  if (binding.targetType === "mesh") {
+    if (!Array.isArray(binding.meshBaseVertices)) {
+      binding.meshBaseVertices = captureMeshBaseVertices(
+        target,
+        binding.property
+      );
+    }
+
+    if (!Number.isFinite(binding.meshBaseValue)) {
+      // 現在の連動値を基準にすることで初回の位置ずれを防ぐ
+      binding.meshBaseValue = value;
+    }
+  }
+
   let success = false;
 
   if (binding.targetType === "deformer") {
@@ -479,6 +495,7 @@ export function applyBinding(state, bindingId) {
 
   return success;
 }
+
 
 export function applyParameterBindings(state, parameterId) {
   const bindings = getBindingsByParameter(
