@@ -2,19 +2,6 @@
 import { recordHistory } from "../core/history-manager.js";
 import { createWarpDeformer } from "./warp-deformer.js";
 
-export function initializeDeformerManager(state) {
-  if (!Array.isArray(state.deformers)) {
-    state.deformers = [];
-  }
-
-  state.deformerManager = {
-    nextId: getNextId(state.deformers),
-    selectedDeformerId: null
-  };
-
-  console.log("Deformer Manager: Ready");
-}
-
 function getNextId(deformers) {
   let maxId = 0;
 
@@ -35,8 +22,39 @@ function ensureManager(state) {
   }
 
   if (!state.deformerManager) {
-    initializeDeformerManager(state);
+    state.deformerManager = {
+      nextId: getNextId(state.deformers),
+      selectedDeformerId: null
+    };
   }
+
+  const manager = state.deformerManager;
+
+  if (!Number.isFinite(manager.nextId)) {
+    manager.nextId = getNextId(state.deformers);
+  }
+
+  if (
+    manager.selectedDeformerId &&
+    !state.deformers.some(
+      item => item.id === manager.selectedDeformerId
+    )
+  ) {
+    manager.selectedDeformerId = null;
+  }
+
+  return manager;
+}
+
+function markModified(state) {
+  if (state.project) {
+    state.project.modified = true;
+  }
+}
+
+function notifyChanges(state) {
+  state.requestRender?.();
+  state.refreshDeformerList?.();
 }
 
 // パーツの実際の画像サイズを取得
@@ -70,11 +88,33 @@ function getPartDimensions(part) {
   return { width, height };
 }
 
+export function initializeDeformerManager(state) {
+  if (!Array.isArray(state.deformers)) {
+    state.deformers = [];
+  }
+
+  const previousSelectedId =
+    state.deformerManager?.selectedDeformerId;
+
+  state.deformerManager = {
+    nextId: getNextId(state.deformers),
+    selectedDeformerId: state.deformers.some(
+      item => item.id === previousSelectedId
+    )
+      ? previousSelectedId
+      : null
+  };
+
+  console.log("Deformer Manager: Ready");
+}
+
 export function createDeformer(state, options = {}) {
-  ensureManager(state);
+  const manager = ensureManager(state);
 
   const part = options.partId
-    ? state.parts?.find(item => item.id === options.partId)
+    ? (state.parts || []).find(
+        item => item.id === options.partId
+      )
     : null;
 
   if (options.partId && !part) {
@@ -85,19 +125,13 @@ export function createDeformer(state, options = {}) {
     ? getPartDimensions(part)
     : { width: 200, height: 200 };
 
-  const width = Math.max(
-    1,
-    Number(options.width) > 0
-      ? Number(options.width)
-      : dimensions.width
-  );
+  const width = Number(options.width) > 0
+    ? Number(options.width)
+    : dimensions.width;
 
-  const height = Math.max(
-    1,
-    Number(options.height) > 0
-      ? Number(options.height)
-      : dimensions.height
-  );
+  const height = Number(options.height) > 0
+    ? Number(options.height)
+    : dimensions.height;
 
   const columns = Math.max(
     1,
@@ -116,15 +150,12 @@ export function createDeformer(state, options = {}) {
     rows
   });
 
+  const id = `deformer_${manager.nextId++}`;
+
   const deformer = {
-    id: `deformer_${state.deformerManager.nextId++}`,
-
-    name:
-      options.name ||
-      "新しいデフォーマー",
-
+    id,
+    name: options.name?.trim() || "新しいデフォーマー",
     type: options.type || "warp",
-
     partId: options.partId || null,
 
     x: options.x ?? part?.x ?? 0,
@@ -140,35 +171,63 @@ export function createDeformer(state, options = {}) {
     parentId: options.parentId || null,
     children: [],
 
-    visible: true,
-    locked: false,
+    visible: options.visible ?? true,
+    locked: options.locked ?? false,
 
     warp,
 
     createdAt: Date.now()
   };
 
+  // 親IDが指定されている場合は存在を確認
+  if (deformer.parentId) {
+    const parent = getDeformerById(
+      state,
+      deformer.parentId
+    );
+
+    if (!parent || parent.id === id) {
+      deformer.parentId = null;
+    }
+  }
+
   recordHistory(state);
 
   state.deformers.push(deformer);
+
+  if (deformer.parentId) {
+    const parent = getDeformerById(
+      state,
+      deformer.parentId
+    );
+
+    if (parent) {
+      if (!Array.isArray(parent.children)) {
+        parent.children = [];
+      }
+
+      if (!parent.children.includes(id)) {
+        parent.children.push(id);
+      }
+    }
+  }
 
   if (part) {
     if (!Array.isArray(part.deformerIds)) {
       part.deformerIds = [];
     }
 
-    part.deformerIds.push(deformer.id);
+    if (!part.deformerIds.includes(id)) {
+      part.deformerIds.push(id);
+    }
   }
 
-  state.deformerManager.selectedDeformerId =
-    deformer.id;
+  manager.selectedDeformerId = id;
 
   recordHistory(state);
 
-  state.project.modified = true;
-
-  state.requestRender?.();
-  state.refreshDeformerList?.();
+  markModified(state);
+  notifyChanges(state);
 
   return deformer;
 }
@@ -184,26 +243,31 @@ export function getAllDeformers(state) {
 }
 
 export function getSelectedDeformer(state) {
-  ensureManager(state);
+  const manager = ensureManager(state);
 
   return getDeformerById(
     state,
-    state.deformerManager.selectedDeformerId
+    manager.selectedDeformerId
   );
 }
 
 export function selectDeformer(state, deformerId) {
-  ensureManager(state);
+  const manager = ensureManager(state);
 
   const deformer = getDeformerById(
     state,
     deformerId
   );
 
-  if (!deformer) return false;
+  if (!deformer) {
+    return false;
+  }
 
-  state.deformerManager.selectedDeformerId =
-    deformerId;
+  if (manager.selectedDeformerId === deformerId) {
+    return true;
+  }
+
+  manager.selectedDeformerId = deformerId;
 
   state.requestRender?.();
 
@@ -211,49 +275,64 @@ export function selectDeformer(state, deformerId) {
 }
 
 export function removeDeformer(state, deformerId) {
-  ensureManager(state);
+  const manager = ensureManager(state);
 
   const index = state.deformers.findIndex(
     item => item.id === deformerId
   );
 
-  if (index === -1) return false;
+  if (index === -1) {
+    return false;
+  }
+
+  const deformer = state.deformers[index];
 
   recordHistory(state);
 
-  state.deformers.splice(index, 1);
+  // 親から自分を取り除く
+  if (deformer.parentId) {
+    const parent = getDeformerById(
+      state,
+      deformer.parentId
+    );
 
-  for (const deformer of state.deformers) {
-    if (deformer.parentId === deformerId) {
-      deformer.parentId = null;
+    if (parent) {
+      parent.children = (parent.children || []).filter(
+        id => id !== deformerId
+      );
+    }
+  }
+
+  // 子デフォーマーの親を解除
+  for (const child of state.deformers) {
+    if (child.parentId === deformerId) {
+      child.parentId = null;
     }
 
-    deformer.children =
-      (deformer.children || []).filter(
-        id => id !== deformerId
-      );
+    child.children = (child.children || []).filter(
+      id => id !== deformerId
+    );
   }
 
+  // デフォーマーを削除
+  state.deformers.splice(index, 1);
+
+  // パーツとの関連付けを解除
   for (const part of state.parts || []) {
-    part.deformerIds =
-      (part.deformerIds || []).filter(
-        id => id !== deformerId
-      );
+    part.deformerIds = (
+      part.deformerIds || []
+    ).filter(id => id !== deformerId);
   }
 
-  if (
-    state.deformerManager.selectedDeformerId ===
-    deformerId
-  ) {
-    state.deformerManager.selectedDeformerId = null;
+  if (manager.selectedDeformerId === deformerId) {
+    manager.selectedDeformerId =
+      state.deformers[0]?.id || null;
   }
 
   recordHistory(state);
 
-  state.project.modified = true;
-
-  state.requestRender?.();
-  state.refreshDeformerList?.();
+  markModified(state);
+  notifyChanges(state);
 
   return true;
 }
@@ -280,7 +359,7 @@ export function renameDeformer(state, deformerId, newName) {
 
   recordHistory(state);
 
-  state.project.modified = true;
+  markModified(state);
   state.refreshDeformerList?.();
 
   return true;
@@ -296,7 +375,9 @@ export function setDeformerVisibility(
     deformerId
   );
 
-  if (!deformer) return false;
+  if (!deformer) {
+    return false;
+  }
 
   const nextValue = Boolean(visible);
 
@@ -310,10 +391,8 @@ export function setDeformerVisibility(
 
   recordHistory(state);
 
-  state.project.modified = true;
-
-  state.requestRender?.();
-  state.refreshDeformerList?.();
+  markModified(state);
+  notifyChanges(state);
 
   return true;
 }
@@ -328,7 +407,9 @@ export function setDeformerLocked(
     deformerId
   );
 
-  if (!deformer) return false;
+  if (!deformer) {
+    return false;
+  }
 
   const nextValue = Boolean(locked);
 
@@ -342,10 +423,8 @@ export function setDeformerLocked(
 
   recordHistory(state);
 
-  state.project.modified = true;
-
-  state.requestRender?.();
-  state.refreshDeformerList?.();
+  markModified(state);
+  notifyChanges(state);
 
   return true;
 }
@@ -354,4 +433,26 @@ export function getDeformersByPart(state, partId) {
   return (state.deformers || []).filter(
     item => item.partId === partId
   );
+}
+
+export function getDeformersByParent(state, parentId) {
+  return (state.deformers || []).filter(
+    item => item.parentId === parentId
+  );
+}
+
+export function getRootDeformers(state) {
+  const deformers = state.deformers || [];
+
+  const ids = new Set(
+    deformers.map(item => item.id)
+  );
+
+  return deformers.filter(
+    item => !item.parentId || !ids.has(item.parentId)
+  );
+}
+
+export function setSelectedDeformer(state, deformerId) {
+  return selectDeformer(state, deformerId);
 }
