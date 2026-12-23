@@ -409,10 +409,6 @@
   height: 43px !important;
 }
 
-.timeline-panel.collapsed .timeline-content {
-  display: none;
-}
-
 /* =====================================
    EXPRESSION PRESETS
 ===================================== */
