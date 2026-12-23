@@ -49,20 +49,15 @@ export function initializePaintSettingsReset(state) {
     panel.appendChild(section);
   }
 
-  const button = section.querySelector(
-    "#resetAllPaintSettings"
-  );
-
-  const status = section.querySelector(
-    "#paintResetStatus"
-  );
+  const button = section.querySelector("#resetAllPaintSettings");
+  const status = section.querySelector("#paintResetStatus");
 
   button.addEventListener("click", () => {
     try {
       button.disabled = true;
-      status.textContent = "設定を初期化しています...";
+      status.textContent = "初期化しています...";
 
-      const paintResult = setPaintSettings(state, {
+      setPaintSettings(state, {
         color: "#ff6699",
         size: 12,
         opacity: 1,
@@ -72,10 +67,6 @@ export function initializePaintSettingsReset(state) {
         brushShape: "round",
         pressureSensitivity: 1
       });
-
-      if (!paintResult) {
-        throw new Error("ブラシ設定を初期化できませんでした");
-      }
 
       const part = state.parts?.find(
         item => item.id === state.selectedPartId
@@ -87,12 +78,14 @@ export function initializePaintSettingsReset(state) {
         image?.naturalWidth ||
         image?.width ||
         state.canvasWidth ||
+        state.canvas?.width ||
         0;
 
       const height =
         image?.naturalHeight ||
         image?.height ||
         state.canvasHeight ||
+        state.canvas?.height ||
         0;
 
       setSymmetrySettings(state, {
@@ -118,9 +111,7 @@ export function initializePaintSettingsReset(state) {
     } catch (error) {
       console.error("Paint Settings Reset Error:", error);
 
-      status.textContent =
-        "初期化に失敗しました: " + error.message;
-
+      status.textContent = "初期化エラー: " + error.message;
       status.style.color = "#ff8b9b";
 
     } finally {
