@@ -4,83 +4,108 @@
    パラメータ・表情・自動まばたき
 ===================================== */
 
-/* PARAMETER LIST */
+/* パラメータ一覧 */
 
 .parameter-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
 }
 
 .parameter-item {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
   padding: 10px;
-  background: #242536;
-  border: 1px solid #45465e;
-  border-radius: 8px;
+  border: 1px solid var(--workspace-border);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, .025);
 }
 
-.parameter-item label {
-  color: #eeeeff;
+/* パラメータ名 */
+
+.parameter-item label,
+.parameter-label {
+  color: var(--workspace-text);
   font-size: 12px;
-  font-weight: bold;
+  font-weight: 600;
 }
 
-.parameter-item input[type="range"] {
+/* スライダー */
+
+.parameter-item input[type="range"],
+.parameter-list input[type="range"] {
   width: 100%;
   min-width: 0;
-  accent-color: #a78bfa;
+  accent-color: var(--workspace-accent);
+  cursor: pointer;
 }
 
-.parameter-item input[type="number"] {
-  width: 100%;
-  min-width: 0;
-  padding: 6px;
-  color: #eeeeff;
-  background: #1c1d2a;
-  border: 1px solid #45465e;
-  border-radius: 6px;
-}
+/* 数値入力 */
 
-/* PARAMETER VALUE */
-
-.parameter-value {
-  color: #c4b5fd;
+.parameter-item input[type="number"],
+.parameter-list input[type="number"] {
+  width: 76px;
+  min-height: 32px;
+  padding: 5px 7px;
+  border: 1px solid var(--workspace-border);
+  border-radius: 7px;
+  background: var(--workspace-panel-inner);
+  color: var(--workspace-text);
   font-size: 12px;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-/* PARAMETER BINDING */
+/* 値の表示 */
+
+.parameter-value {
+  color: var(--workspace-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* パラメータの入力行 */
+
+.parameter-controls,
+.parameter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.parameter-controls input[type="range"],
+.parameter-row input[type="range"] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* パラメータの紐付け */
 
 .parameter-binding {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  padding: 10px;
-  background: #202130;
-  border: 1px solid #45465e;
+  gap: 7px;
+  padding: 9px;
+  border: 1px solid var(--workspace-border);
   border-radius: 8px;
+  background: var(--workspace-panel-inner);
 }
 
-.parameter-binding select,
-.parameter-binding input {
+.parameter-binding label {
+  color: var(--workspace-muted);
+  font-size: 11px;
+}
+
+.parameter-binding select {
   width: 100%;
   min-width: 0;
-  min-height: 36px;
-  padding: 7px;
-  color: #eeeeff;
-  background: #1c1d2a;
-  border: 1px solid #45465e;
-  border-radius: 6px;
 }
 
-/* EXPRESSION PRESETS */
+/* 表情プリセット */
 
 .expression-presets {
   display: grid;
@@ -90,62 +115,62 @@
 
 .expression-presets button {
   min-width: 0;
-  min-height: 38px;
+  min-height: 36px;
   padding: 7px;
-  color: #eeeeff;
-  background: #39334f;
-  border: 1px solid #62558a;
-  border-radius: 7px;
+  border: 1px solid var(--btn-border);
+  border-radius: 8px;
+  background: var(--btn-surface);
+  color: var(--btn-text);
   font-size: 12px;
 }
 
 .expression-presets button.active {
-  background: #51416f;
-  border-color: #a98bff;
+  border-color: var(--workspace-accent);
+  background: rgba(128, 101, 197, .22);
 }
 
-/* AUTO BLINK */
+/* 自動まばたき */
 
 .auto-blink-settings {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  min-width: 0;
+  gap: 9px;
+  padding: 10px;
+  border: 1px solid var(--workspace-border);
+  border-radius: 9px;
+  background: var(--workspace-panel-inner);
 }
 
 .auto-blink-settings label {
-  color: #eeeeff;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--workspace-text);
   font-size: 12px;
 }
 
-.auto-blink-settings input,
-.auto-blink-settings select {
+.auto-blink-settings input[type="range"] {
   width: 100%;
-  min-width: 0;
-  min-height: 36px;
-  padding: 7px;
-  color: #eeeeff;
-  background: #1c1d2a;
-  border: 1px solid #45465e;
-  border-radius: 6px;
+  accent-color: var(--workspace-accent);
 }
 
-.auto-blink-settings input[type="checkbox"] {
-  width: auto;
-  min-height: auto;
-  accent-color: #a78bfa;
-}
+/* 小さい画面 */
 
-/* SMALL SCREEN SAFETY */
+@media (max-width: 600px) {
+  .parameter-item {
+    padding: 8px;
+  }
 
-.parameter-item,
-.parameter-binding,
-.auto-blink-settings {
-  overflow-wrap: anywhere;
-}
+  .parameter-row {
+    flex-wrap: wrap;
+  }
 
-.parameter-item button,
-.parameter-binding button,
-.auto-blink-settings button {
-  max-width: 100%;
+  .parameter-item input[type="number"],
+  .parameter-list input[type="number"] {
+    width: 68px;
+  }
+
+  .expression-presets {
+    gap: 5px;
+  }
 }
