@@ -9,10 +9,30 @@ const CATEGORY_RULES = [
   { name: "素材・書き出し", words: ["画像", "素材", "読み込み", "書き出し", "AI"] }
 ];
 
+const FAVORITES_KEY = "inochi-settings-favorites-v1";
+
+function loadFavorites() {
+  try {
+    const value = JSON.parse(localStorage.getItem(FAVORITES_KEY) || "[]");
+    return new Set(Array.isArray(value) ? value : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveFavorites(favorites) {
+  try {
+    localStorage.setItem(
+      FAVORITES_KEY,
+      JSON.stringify([...favorites])
+    );
+  } catch (error) {
+    console.warn("お気に入りを保存できませんでした", error);
+  }
+}
+
 function getHeading(section) {
-  return section.querySelector(
-    ".panel-title, .panel-heading, h2, h3"
-  );
+  return section.querySelector(".panel-title, .panel-heading, h2, h3");
 }
 
 function getSectionTitle(section) {
@@ -20,7 +40,9 @@ function getSectionTitle(section) {
   if (!heading) return "その他の設定";
 
   const label = heading.querySelector("span");
-  return (label?.textContent || heading.textContent || "").trim()
+
+  return (label?.textContent || heading.textContent || "")
+    .trim()
     .replace(/[＋+]/g, "")
     .trim() || "その他の設定";
 }
@@ -39,7 +61,7 @@ function getCategory(title) {
   return "その他";
 }
 
-function addOrganizerStyles() {
+function addStyles() {
   if (document.getElementById("settingsOrganizerStyles")) return;
 
   const style = document.createElement("style");
@@ -69,32 +91,35 @@ function addOrganizerStyles() {
       padding: 9px 12px;
       border: 1px solid #62577e;
       border-radius: 9px;
-      outline: none;
       background: #302b45;
       color: #fff;
       font-size: 16px;
     }
 
-    .settings-organizer-search:focus {
-      border-color: #b49aff;
-      box-shadow: 0 0 0 2px rgba(180,154,255,.2);
-    }
-
     .settings-organizer-actions {
       display: flex;
-      gap: 8px;
+      flex-wrap: wrap;
+      gap: 7px;
       margin-top: 8px;
     }
 
     .settings-organizer-actions button {
-      flex: 1;
+      flex: 1 1 42%;
+      min-width: 0;
       min-height: 42px;
+      padding: 7px;
       border: 1px solid #62577e;
       border-radius: 8px;
       background: #302b45;
       color: #eee8ff;
-      font-size: 13px;
+      font-size: 12px;
       touch-action: manipulation;
+    }
+
+    .settings-organizer-actions button.active {
+      border-color: #b49aff;
+      background: #51416f;
+      color: #fff;
     }
 
     .settings-organizer-category {
@@ -106,14 +131,17 @@ function addOrganizerStyles() {
       font-weight: 700;
     }
 
-    .settings-organizer-toggle {
+    .settings-organizer-item {
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      width: 100%;
-      min-height: 42px;
-      margin-top: 5px;
+      align-items: stretch;
+      gap: 5px;
+      margin: 5px 8px;
+    }
+
+    .settings-organizer-toggle {
+      flex: 1;
+      min-width: 0;
+      min-height: 44px;
       padding: 8px 10px;
       border: 1px solid #49415f;
       border-radius: 8px;
@@ -126,23 +154,36 @@ function addOrganizerStyles() {
     }
 
     .settings-organizer-toggle::after {
-      content: "⌄";
+      content: "　⌄";
       color: #c5b5ff;
-      font-size: 18px;
     }
 
     .settings-organizer-toggle[aria-expanded="true"]::after {
-      content: "⌃";
+      content: "　⌃";
+    }
+
+    .settings-organizer-star {
+      flex: 0 0 44px;
+      min-height: 44px;
+      border: 1px solid #49415f;
+      border-radius: 8px;
+      background: #29253b;
+      color: #aaa3bd;
+      font-size: 20px;
+      touch-action: manipulation;
+    }
+
+    .settings-organizer-star.active {
+      color: #ffd66b;
+      border-color: #9b8042;
+      background: #403626;
     }
 
     .settings-organizer-content {
       min-width: 0;
     }
 
-    .settings-organizer-content[hidden] {
-      display: none !important;
-    }
-
+    .settings-organizer-content[hidden],
     .settings-organizer-hidden {
       display: none !important;
     }
@@ -159,8 +200,12 @@ function addOrganizerStyles() {
         padding: 8px;
       }
 
-      .settings-organizer-toggle {
+      .settings-organizer-toggle,
+      .settings-organizer-star {
         min-height: 46px;
+      }
+
+      .settings-organizer-toggle {
         font-size: 15px;
       }
 
@@ -173,7 +218,7 @@ function addOrganizerStyles() {
   document.head.appendChild(style);
 }
 
-function preparePanel(panel, panelName) {
+function preparePanel(panel, panelName, favorites) {
   if (!panel || panel.dataset.settingsOrganized === "true") return;
 
   const sections = [
@@ -200,68 +245,67 @@ function preparePanel(panel, panelName) {
   const actions = document.createElement("div");
   actions.className = "settings-organizer-actions";
 
-  const openButton = document.createElement("button");
-  openButton.type = "button";
-  openButton.textContent = "すべて開く";
-  openButton.dataset.organizerAction = "open";
+  function createAction(label, action) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.dataset.action = action;
+    return button;
+  }
 
-  const closeButton = document.createElement("button");
-  closeButton.type = "button";
-  closeButton.textContent = "すべて閉じる";
-  closeButton.dataset.organizerAction = "close";
+  const openButton = createAction("すべて開く", "open");
+  const closeButton = createAction("すべて閉じる", "close");
+  const favoriteButton = createAction("★ お気に入りのみ", "favorites");
+  const resetButton = createAction("初期状態に戻す", "reset");
 
-  actions.append(openButton, closeButton);
+  actions.append(
+    openButton,
+    closeButton,
+    favoriteButton,
+    resetButton
+  );
+
   searchBox.append(title, searchInput, actions);
   panel.prepend(searchBox);
 
   const records = [];
-  let currentCategory = null;
-  let currentCategorySections = [];
-  const categoryGroups = [];
-
-  function finishCategoryGroup() {
-    if (!currentCategory || !currentCategorySections.length) return;
-
-    categoryGroups.push({
-      name: currentCategory,
-      sections: [...currentCategorySections],
-      label: null
-    });
-  }
+  let favoritesOnly = false;
+  let emptyMessage = null;
 
   sections.forEach((section, index) => {
     const sectionTitle = getSectionTitle(section);
     const category = getCategory(sectionTitle);
-
-    if (category !== currentCategory) {
-      finishCategoryGroup();
-
-      currentCategory = category;
-      currentCategorySections = [];
-
-      const categoryLabel = document.createElement("div");
-      categoryLabel.className = "settings-organizer-category";
-      categoryLabel.textContent = category;
-
-      panel.insertBefore(categoryLabel, section);
-
-      categoryGroups.push({
-        name: category,
-        sections: currentCategorySections,
-        label: categoryLabel
-      });
-    }
+    const favoriteId = `${panelName}:${index}:${sectionTitle}`;
 
     const heading = getHeading(section);
-    const content = document.createElement("div");
-    content.className = "settings-organizer-content";
-    content.id = `settings-organizer-content-${index}`;
+
+    const item = document.createElement("div");
+    item.className = "settings-organizer-item";
 
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className = "settings-organizer-toggle";
     toggle.textContent = sectionTitle;
     toggle.setAttribute("aria-expanded", "true");
+
+    const star = document.createElement("button");
+    star.type = "button";
+    star.className = "settings-organizer-star";
+    star.textContent = favorites.has(favoriteId) ? "★" : "☆";
+    star.setAttribute("aria-label", "お気に入り登録");
+    star.setAttribute(
+      "aria-pressed",
+      String(favorites.has(favoriteId))
+    );
+
+    if (favorites.has(favoriteId)) {
+      star.classList.add("active");
+    }
+
+    const content = document.createElement("div");
+    content.className = "settings-organizer-content";
+    content.id = `settings-organizer-content-${panelName}-${index}`;
+
     toggle.setAttribute("aria-controls", content.id);
 
     while (section.firstChild) {
@@ -269,8 +313,7 @@ function preparePanel(panel, panelName) {
 
       if (child === heading) {
         if (heading.classList.contains("panel-heading")) {
-          const headingLabel = heading.querySelector("span");
-          headingLabel?.remove();
+          heading.querySelector("span")?.remove();
 
           if (heading.children.length || heading.textContent.trim()) {
             content.appendChild(heading);
@@ -281,40 +324,73 @@ function preparePanel(panel, panelName) {
       }
     }
 
-    section.append(toggle, content);
+    item.append(toggle, star);
+    section.append(item, content);
 
     section.dataset.settingsTitle = sectionTitle;
     section.dataset.settingsCategory = category;
 
-    const record = { section, toggle, content, category };
+    const record = {
+      section,
+      item,
+      toggle,
+      star,
+      content,
+      category,
+      favoriteId
+    };
+
     records.push(record);
-    currentCategorySections.push(record);
 
     toggle.addEventListener("click", () => {
       const isOpen = toggle.getAttribute("aria-expanded") === "true";
       toggle.setAttribute("aria-expanded", String(!isOpen));
       content.hidden = isOpen;
     });
+
+    star.addEventListener("click", () => {
+      if (favorites.has(favoriteId)) {
+        favorites.delete(favoriteId);
+      } else {
+        favorites.add(favoriteId);
+      }
+
+      saveFavorites(favorites);
+      updateStar(record);
+      applyFilters();
+    });
   });
 
-  finishCategoryGroup();
+  function updateStar(record) {
+    const active = favorites.has(record.favoriteId);
 
-  searchInput.addEventListener("input", () => {
+    record.star.textContent = active ? "★" : "☆";
+    record.star.classList.toggle("active", active);
+    record.star.setAttribute("aria-pressed", String(active));
+  }
+
+  function applyFilters() {
     const query = searchInput.value.trim().toLowerCase();
     let visibleCount = 0;
 
     records.forEach(record => {
-      const matches = !query ||
+      const matchesSearch =
+        !query ||
         record.section.textContent.toLowerCase().includes(query) ||
         record.category.toLowerCase().includes(query) ||
         record.section.dataset.settingsTitle.toLowerCase().includes(query);
 
+      const matchesFavorite =
+        !favoritesOnly || favorites.has(record.favoriteId);
+
+      const visible = matchesSearch && matchesFavorite;
+
       record.section.classList.toggle(
         "settings-organizer-hidden",
-        !matches
+        !visible
       );
 
-      if (matches) {
+      if (visible) {
         visibleCount++;
 
         if (query) {
@@ -324,36 +400,57 @@ function preparePanel(panel, panelName) {
       }
     });
 
-    categoryGroups.forEach(group => {
-      const hasVisible = group.sections.some(record =>
-        !record.section.classList.contains("settings-organizer-hidden")
-      );
-
-      group.label?.classList.toggle(
-        "settings-organizer-hidden",
-        !hasVisible
-      );
-    });
-
-    let empty = panel.querySelector(".settings-organizer-empty");
+    if (emptyMessage) {
+      emptyMessage.remove();
+      emptyMessage = null;
+    }
 
     if (visibleCount === 0) {
-      if (!empty) {
-        empty = document.createElement("div");
-        empty.className = "settings-organizer-empty";
-        empty.textContent = "一致する設定がありません";
-        panel.appendChild(empty);
-      }
-    } else {
-      empty?.remove();
+      emptyMessage = document.createElement("div");
+      emptyMessage.className = "settings-organizer-empty";
+      emptyMessage.textContent = favoritesOnly
+        ? "お気に入りに登録された項目がありません"
+        : "一致する設定がありません";
+
+      panel.appendChild(emptyMessage);
     }
-  });
+  }
+
+  searchInput.addEventListener("input", applyFilters);
 
   actions.addEventListener("click", event => {
-    const button = event.target.closest("[data-organizer-action]");
+    const button = event.target.closest("[data-action]");
     if (!button) return;
 
-    const shouldOpen = button.dataset.organizerAction === "open";
+    const action = button.dataset.action;
+
+    if (action === "favorites") {
+      favoritesOnly = !favoritesOnly;
+      favoriteButton.classList.toggle("active", favoritesOnly);
+      applyFilters();
+      return;
+    }
+
+    if (action === "reset") {
+      searchInput.value = "";
+      favoritesOnly = false;
+      favorites.clear();
+      saveFavorites(favorites);
+
+      favoriteButton.classList.remove("active");
+
+      records.forEach(record => {
+        record.toggle.setAttribute("aria-expanded", "true");
+        record.content.hidden = false;
+        record.section.classList.remove("settings-organizer-hidden");
+        updateStar(record);
+      });
+
+      applyFilters();
+      return;
+    }
+
+    const shouldOpen = action === "open";
 
     records.forEach(record => {
       if (record.section.classList.contains("settings-organizer-hidden")) {
@@ -373,16 +470,20 @@ function preparePanel(panel, panelName) {
 }
 
 export function initializeSettingsOrganizer() {
-  addOrganizerStyles();
+  addStyles();
+
+  const favorites = loadFavorites();
 
   preparePanel(
     document.querySelector(".left-panel"),
-    "ツール・パーツ"
+    "ツール・パーツ",
+    favorites
   );
 
   preparePanel(
     document.querySelector(".right-panel"),
-    "プロパティ・設定"
+    "プロパティ・設定",
+    favorites
   );
 
   console.log("Settings Organizer: Ready");
