@@ -1431,14 +1431,6 @@ button:focus-visible {
   }
 }
 
-/* TIMELINE EDIT PANEL LAYOUT FIX */
-.timeline-panel {
-  display: flex;
-  flex-direction: column;
-  flex: 0 0 260px;
-  min-height: 0;
-}
-
 #timelineEditTools {
   flex: 0 0 auto;
   min-width: 0;
