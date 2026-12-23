@@ -207,6 +207,7 @@ export function beginPaintStroke(state, partId, point) {
   const symmetry = getSymmetrySettings(state);
 
   const stroke = {
+    layerId: state.activePaintLayerId || state.paintLayers?.[0]?.id || "paint_layer_1",
     id: `paint_${manager.nextId++}`,
     color: manager.color,
     size: manager.size,
