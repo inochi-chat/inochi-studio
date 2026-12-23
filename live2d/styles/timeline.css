@@ -1,44 +1,44 @@
 
 /* =====================================
    INOCHI STUDIO - TIMELINE
-   アニメーション・キーフレーム専用
+   アニメーション・キーフレーム編集
 ===================================== */
 
-/* TIMELINE PANEL */
+/* タイムライン全体 */
 
 .timeline-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
+  flex: 0 0 auto;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: #191a25;
-  border-top: 1px solid #30313e;
+  border-top: 1px solid var(--workspace-border);
+  background: var(--workspace-panel);
+  color: var(--workspace-text);
 }
+
+/* ヘッダー */
 
 .timeline-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
-  flex: 0 0 auto;
-  min-height: 43px;
-  padding: 0 14px;
-  color: #ededf5;
-  border-bottom: 1px solid #30313e;
-  font-size: 12px;
-  font-weight: bold;
+  min-height: 42px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--workspace-border);
 }
 
-.timeline-header button {
-  min-height: 34px;
-  padding: 6px 10px;
-  color: #eeeef7;
-  background: #252633;
-  border: 1px solid #393a49;
-  border-radius: 7px;
-  font-size: 11px;
+.timeline-header h2,
+.timeline-header h3 {
+  margin: 0;
+  font-size: 13px;
 }
+
+/* 再生・編集操作 */
 
 .timeline-controls {
   display: flex;
@@ -47,157 +47,155 @@
   gap: 6px;
 }
 
-#timelineToggleButton {
-  color: #eeeaff;
-  background: #393052;
-  border-color: #65519b;
+.timeline-controls button {
+  min-height: 32px;
+  padding: 5px 9px;
+  border: 1px solid var(--btn-border);
+  border-radius: 8px;
+  background: var(--btn-surface);
+  color: var(--btn-text);
+  font-size: 12px;
 }
 
-/* TIMELINE CONTENT */
+.timeline-controls button.active {
+  border-color: var(--workspace-accent);
+  background: rgba(128, 101, 197, .2);
+}
+
+#timelineToggleButton {
+  min-width: 34px;
+}
+
+/* タイムライン本体 */
 
 .timeline-content {
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
   flex: 1 1 auto;
   min-width: 0;
-  min-height: 100px;
-  overflow: hidden;
+  min-height: 0;
+  overflow: auto;
 }
 
+/* 空の状態 */
+
 .timeline-empty {
-  color: #77798b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 70px;
+  padding: 16px;
+  color: var(--workspace-muted);
   font-size: 12px;
   text-align: center;
 }
 
+/* タイムラインキャンバス */
+
 #timelineCanvas {
   display: block;
-  max-width: 100%;
+  flex: 1 1 auto;
   min-width: 0;
+  max-width: 100%;
+  touch-action: pan-x;
 }
 
-/* COLLAPSED */
+/* 折りたたみ */
 
 .timeline-panel.collapsed {
-  height: 43px !important;
+  flex: 0 0 auto;
+  min-height: 0;
 }
 
 .timeline-panel.collapsed .timeline-content {
   display: none;
 }
 
-/* TIMELINE RESIZE */
-
-.timeline-height-handle {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 9001;
-  height: 12px;
-  background: transparent;
-  cursor: row-resize;
-  touch-action: none;
-}
-
-.timeline-height-handle::after {
-  content: "";
-  position: absolute;
-  top: 4px;
-  left: 50%;
-  width: 48px;
-  height: 4px;
-  border-radius: 4px;
-  background: #a58be8;
-  transform: translateX(-50%);
-}
-
-.timeline-height-handle:active {
-  background: rgba(165, 139, 232, 0.18);
-}
-
-/* TIMELINE EDIT TOOLS */
+/* 編集ツール */
 
 #timelineEditTools {
-  flex: 0 0 auto;
-  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 8px;
+  border-bottom: 1px solid var(--workspace-border);
 }
 
-#timelineEditTools button,
-#timelineEditTools select {
-  max-width: 100%;
-}
-
-/* TRACKS */
+/* トラック */
 
 .timeline-track,
 .timeline-track-row {
   display: flex;
   align-items: center;
-  min-width: 0;
   gap: 8px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 5px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, .06);
 }
 
 .timeline-track.selected,
-.timeline-track-row.selected {
-  border-color: #a78bfa;
-  opacity: 1;
+.timeline-track-row.selected,
+.timeline-track-row.active {
+  border-color: var(--workspace-accent);
+  background: rgba(128, 101, 197, .14);
 }
 
-.timeline-track:not(.selected),
-.timeline-track-row:not(.selected) {
-  opacity: 0.85;
+/* トラック名 */
+
+.timeline-track-name {
+  flex: 0 0 120px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--workspace-text);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* KEYFRAMES */
+/* キーフレーム */
 
 .timeline-keyframe {
   position: relative;
   flex: 0 0 auto;
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
-  background: #a78bfa;
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--workspace-accent);
+  border-radius: 2px;
+  background: #b69aff;
   transform: rotate(45deg);
 }
 
 .timeline-keyframe.selected {
-  background: #ff7ac3;
-  outline: 2px solid #ffffff;
+  outline: 2px solid #fff;
   outline-offset: 2px;
 }
 
-/* PLAYBACK CONTROLS */
+/* スマートフォン */
 
-.timeline-panel button {
-  touch-action: manipulation;
-}
-
-.timeline-panel button:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-/* SMALL SCREEN */
-
-@media (max-width: 600px) {
+@media (max-width: 820px) {
   .timeline-header {
-    padding: 0 8px;
     gap: 5px;
-  }
-
-  .timeline-header button {
-    min-height: 38px;
-    padding: 6px 8px;
+    padding: 6px 7px;
   }
 
   .timeline-controls {
     gap: 4px;
   }
 
-  .timeline-content {
-    overflow-x: auto;
-    justify-content: flex-start;
+  .timeline-controls button {
+    min-height: 34px;
+    padding: 6px 7px;
+    font-size: 11px;
+  }
+
+  .timeline-track-name {
+    flex-basis: 85px;
+  }
+
+  #timelineEditTools {
+    gap: 5px;
+    padding: 6px;
   }
 }
