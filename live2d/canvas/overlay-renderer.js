@@ -11,6 +11,10 @@ import {
   transformPoint
 } from "../deformers/deformer-transform.js";
 
+import {
+  getDeformedMeshVertices
+} from "../deformers/deformed-geometry.js";
+
 // ========================================
 // メッシュ点の表示
 // ========================================
@@ -31,9 +35,21 @@ export function drawMeshes(state, context) {
     if (!part || !part.visible || !part.image) continue;
     if (state.selectedPartId && part.id !== state.selectedPartId) continue;
     if (!state.selectedPartId) continue;
-    if (getWarpDeformer(state, part.id)) continue;
 
-    const vertices = mesh.vertices || [];
+    let vertices = mesh.vertices || [];
+
+    // ワープデフォーマーの変形をメッシュ表示にも反映
+    const deformer = getWarpDeformer(state, part.id);
+
+    if (deformer) {
+      vertices = getDeformedMeshVertices(
+        state,
+        part,
+        mesh,
+        deformer
+      );
+    }
+
     const triangles = mesh.triangles || [];
 
     context.strokeStyle = "rgba(68,229,255,0.35)";
@@ -63,6 +79,8 @@ export function drawMeshes(state, context) {
     context.stroke();
 
     for (const vertex of vertices) {
+      if (!vertex) continue;
+
       const point = partPointToScreen(
         state,
         part,
@@ -228,7 +246,6 @@ export function drawDeformers(state, context) {
 
     if (!worldTransform) continue;
 
-    // ワープ頂点をワールド座標から画面座標へ変換
     const toScreen = vertex => {
       if (!vertex) return null;
 
@@ -306,7 +323,7 @@ export function drawDeformers(state, context) {
       context.stroke();
     }
 
-    // 白い頂点操作ポイント
+    // 頂点操作ポイント
     for (const vertex of warp.vertices) {
       const point = toScreen(vertex);
       if (!point) continue;
