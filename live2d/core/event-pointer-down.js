@@ -1,0 +1,564 @@
+
+import {
+  getCanvasPoint,
+  getPartSize,
+  getPartCenter,
+  screenToPartLocal,
+  screenToPaintLocal,
+  distance,
+  midpoint
+} from "./event-coordinates.js";
+
+import {
+  findNearestWarpVertex
+} from "./event-deformer.js";
+
+export function handlePointerDown(
+  event,
+  {
+    state,
+    canvas,
+    interaction,
+    render,
+    updateBrushCursor,
+    finishPainting,
+    finishMasking,
+    finishHistoryGesture,
+    beginHistoryGesture,
+    fillPartArea,
+    beginMaskStroke,
+    beginPaintStroke,
+    findVertexAt,
+    selectVertex,
+    selectTriangle,
+    isPointInTriangle,
+    pickPartAt,
+    selectPart
+  }
+) {
+  if (event.button !== 0) return;
+
+  const point = getCanvasPoint(event, canvas);
+
+  updateBrushCursor(point);
+  render();
+
+  interaction.pointers.set(event.pointerId, point);
+
+  try {
+    canvas.setPointerCapture(event.pointerId);
+  } catch {}
+
+  // 2本指ズーム開始
+  if (interaction.pointers.size === 2) {
+    finishPainting();
+    finishMasking();
+    finishHistoryGesture();
+
+    interaction.draggingWarp = false;
+    interaction.warpDeformerId = null;
+    interaction.warpVertexIndex = null;
+
+    if (state.meshEditor) {
+      state.meshEditor.dragging = false;
+    }
+
+    const points = [...interaction.pointers.values()];
+    const middle = midpoint(points[0], points[1]);
+
+    interaction.pinching = true;
+    interaction.dragging = false;
+    interaction.draggingPart = false;
+    interaction.resizingPart = false;
+    interaction.rotatingPart = false;
+    interaction.pointerId = null;
+
+    interaction.pinchStartDistance = Math.max(
+      distance(points[0], points[1]),
+      1
+    );
+
+    interaction.pinchStartZoom = state.zoom || 1;
+
+    interaction.pinchAnchorX =
+      (middle.x - (state.panX || 0)) /
+      interaction.pinchStartZoom;
+
+    interaction.pinchAnchorY =
+      (middle.y - (state.panY || 0)) /
+      interaction.pinchStartZoom;
+
+    return;
+  }
+
+  if (interaction.pointers.size > 1) return;
+
+  const zoom = state.zoom || 1;
+
+  const activeButton = document.querySelector(
+    ".tool-button.active"
+  );
+
+  const brushButton = document.querySelector(
+    '.tool-button[data-tool="brush"]'
+  );
+
+  const tool =
+    state.activeTool === "brush" ||
+    brushButton?.classList.contains("active")
+      ? "brush"
+      : activeButton?.dataset.tool ||
+        state.activeTool ||
+        "select";
+
+  state.activeTool = tool;
+
+  interaction.pointerId = event.pointerId;
+  interaction.lastX = event.clientX;
+  interaction.lastY = event.clientY;
+
+  // バケツ塗りつぶし
+  if (tool === "fill") {
+    event.preventDefault();
+
+    const part = state.parts.find(
+      item => item.id === state.selectedPartId
+    );
+
+    if (
+      !part ||
+      !part.visible ||
+      part.locked ||
+      !part.image
+    ) {
+      interaction.pointerId = null;
+      interaction.dragging = false;
+      return;
+    }
+
+    const local = screenToPaintLocal(point, part, state);
+    const size = getPartSize(part);
+
+    if (
+      local.x < 0 ||
+      local.y < 0 ||
+      local.x >= size.width ||
+      local.y >= size.height
+    ) {
+      interaction.pointerId = null;
+      interaction.dragging = false;
+      return;
+    }
+
+    fillPartArea(
+      state,
+      part.id,
+      local,
+      state.fillTolerance ?? 32
+    );
+
+    interaction.pointerId = null;
+    interaction.dragging = false;
+
+    state.refreshPaintUI?.();
+    render();
+    return;
+  }
+
+  // マスク描画
+  if (tool === "mask") {
+    event.preventDefault();
+
+    const part = state.parts.find(
+      item => item.id === state.selectedPartId
+    );
+
+    if (
+      !part ||
+      !part.visible ||
+      part.locked ||
+      !part.image
+    ) {
+      interaction.pointerId = null;
+      interaction.dragging = false;
+      return;
+    }
+
+    const local = screenToPaintLocal(point, part, state);
+    const size = getPartSize(part);
+
+    if (
+      local.x < 0 ||
+      local.y < 0 ||
+      local.x > size.width ||
+      local.y > size.height
+    ) {
+      interaction.pointerId = null;
+      interaction.dragging = false;
+      return;
+    }
+
+    const started = beginMaskStroke(
+      state,
+      part.id,
+      local
+    );
+
+    if (started) {
+      interaction.masking = true;
+      interaction.maskPartId = part.id;
+      interaction.dragging = true;
+    } else {
+      interaction.pointerId = null;
+      interaction.dragging = false;
+    }
+
+    render();
+    return;
+  }
+
+  // ブラシ描画
+  if (tool === "brush") {
+    event.preventDefault();
+
+    const part = state.parts.find(
+      item => item.id === state.selectedPartId
+    );
+
+    if (
+      !part ||
+      !part.visible ||
+      part.locked ||
+      !part.image
+    ) {
+      interaction.pointerId = null;
+      interaction.dragging = false;
+      return;
+    }
+
+    const local = screenToPaintLocal(point, part, state);
+    const size = getPartSize(part);
+
+    if (
+      local.x < 0 ||
+      local.y < 0 ||
+      local.x > size.width ||
+      local.y > size.height
+    ) {
+      interaction.pointerId = null;
+      interaction.dragging = false;
+      return;
+    }
+
+    const started = beginPaintStroke(
+      state,
+      part.id,
+      {
+        ...local,
+        pressure: event.pressure > 0 ? event.pressure : 1
+      }
+    );
+
+    if (started) {
+      interaction.painting = true;
+      interaction.paintPartId = part.id;
+      interaction.dragging = true;
+    } else {
+      interaction.pointerId = null;
+      interaction.dragging = false;
+    }
+
+    render();
+    return;
+  }
+
+  // デフォーマ頂点選択
+  if (tool === "deform") {
+    const deformer = state.deformers?.find(
+      item =>
+        item.id === state.deformerManager?.selectedDeformerId
+    );
+
+    const part = deformer && state.parts.find(
+      item => item.id === deformer.partId
+    );
+
+    if (
+      !deformer ||
+      !part ||
+      (state.soloLock && part.id !== state.selectedPartId) ||
+      !part.visible ||
+      !deformer.visible ||
+      deformer.locked ||
+      part.locked ||
+      !deformer.warp
+    ) {
+      interaction.pointerId = null;
+      return;
+    }
+
+    const nearestIndex = findNearestWarpVertex(
+      state,
+      deformer,
+      part,
+      point,
+      18
+    );
+
+    if (nearestIndex === -1) {
+      interaction.pointerId = null;
+      return;
+    }
+
+    beginHistoryGesture();
+
+    interaction.draggingWarp = true;
+    interaction.warpDeformerId = deformer.id;
+    interaction.warpVertexIndex = nearestIndex;
+    interaction.dragging = true;
+
+    render();
+    return;
+  }
+
+  // メッシュ編集
+  if (
+    tool === "mesh" &&
+    state.meshEditor?.enabled
+  ) {
+    const mesh = state.meshes?.find(
+      item =>
+        item.id === state.meshManager?.selectedMeshId
+    );
+
+    const part = mesh && state.parts.find(
+      item => item.id === mesh.partId
+    );
+
+    if (
+      mesh &&
+      part &&
+      state.soloLock &&
+      part.id !== state.selectedPartId
+    ) {
+      state.soloLockToast?.(
+        "🔒 選択中パーツのメッシュだけ編集できます"
+      );
+
+      interaction.pointerId = null;
+      return;
+    }
+
+    if (mesh && part) {
+      const local = screenToPartLocal(point, part, state);
+
+      const found = findVertexAt(
+        state,
+        local.x,
+        local.y,
+        22 / zoom
+      );
+
+      if (found) {
+        beginHistoryGesture();
+        selectVertex(state, found.index);
+
+        state.meshEditor.dragging = true;
+        interaction.dragging = true;
+
+        render();
+        return;
+      }
+
+      for (const triangle of mesh.triangles || []) {
+        const [ia, ib, ic] = triangle.vertices;
+
+        const a = mesh.vertices[ia];
+        const b = mesh.vertices[ib];
+        const c = mesh.vertices[ic];
+
+        if (!a || !b || !c) continue;
+
+        if (
+          isPointInTriangle(
+            local.x,
+            local.y,
+            a,
+            b,
+            c
+          )
+        ) {
+          selectTriangle(state, triangle.id);
+          state.meshEditor.selectedVertexIndex = null;
+
+          render();
+          return;
+        }
+      }
+
+      state.meshEditor.selectedTriangleId = null;
+      state.meshEditor.selectedVertexIndex = null;
+
+      render();
+      return;
+    }
+  }
+
+  const selectedPart = state.parts.find(
+    item => item.id === state.selectedPartId
+  );
+
+  // 選択ツールの四隅ハンドル
+  if (
+    tool === "select" &&
+    selectedPart &&
+    selectedPart.visible &&
+    selectedPart.image &&
+    !selectedPart.locked
+  ) {
+    const { width, height } = getPartSize(selectedPart);
+    const center = getPartCenter(selectedPart);
+
+    const angle =
+      (selectedPart.rotation || 0) * Math.PI / 180;
+
+    const corners = [
+      [-width / 2, -height / 2],
+      [width / 2, -height / 2],
+      [-width / 2, height / 2],
+      [width / 2, height / 2]
+    ];
+
+    const handleIndex = corners.findIndex(
+      ([cx, cy]) => {
+        const rx =
+          cx * Math.cos(angle) -
+          cy * Math.sin(angle);
+
+        const ry =
+          cx * Math.sin(angle) +
+          cy * Math.cos(angle);
+
+        const hx =
+          (center.x + rx) * zoom +
+          (state.panX || 0);
+
+        const hy =
+          (center.y + ry) * zoom +
+          (state.panY || 0);
+
+        return (
+          Math.abs(point.x - hx) <= 18 &&
+          Math.abs(point.y - hy) <= 18
+        );
+      }
+    );
+
+    if (handleIndex !== -1) {
+      beginHistoryGesture();
+
+      const opposite = [3, 2, 1, 0][handleIndex];
+      const anchor = corners[opposite];
+
+      const rotatedX =
+        anchor[0] * Math.cos(angle) -
+        anchor[1] * Math.sin(angle);
+
+      const rotatedY =
+        anchor[0] * Math.sin(angle) +
+        anchor[1] * Math.cos(angle);
+
+      interaction.resizeAnchorX = center.x + rotatedX;
+      interaction.resizeAnchorY = center.y + rotatedY;
+
+      interaction.resizingPart = true;
+      interaction.dragging = true;
+
+      return;
+    }
+  }
+
+  // パーツ選択
+  const hitPart = pickPartAt(point, zoom, tool);
+
+  if (hitPart) {
+    const wasSelected =
+      hitPart.id === state.selectedPartId;
+
+    selectPart(state, hitPart.id);
+
+    state.refreshPartList?.();
+    state.onPartSelected?.(hitPart);
+    state.refreshPaintUI?.();
+
+    if (tool === "select") {
+      interaction.dragging = false;
+      render();
+      return;
+    }
+
+    if (hitPart.locked) {
+      interaction.dragging = false;
+      render();
+      return;
+    }
+
+    if (state.soloLock && !wasSelected) {
+      interaction.dragging = false;
+
+      state.soloLockToast?.(
+        `「${hitPart.name || "パーツ"}」を選択しました。もう一度ドラッグで動きます`
+      );
+
+      render();
+      return;
+    }
+
+    // パーツ移動
+    if (tool === "move") {
+      beginHistoryGesture();
+
+      interaction.dragging = true;
+      interaction.draggingPart = true;
+
+      render();
+      return;
+    }
+
+    // パーツ回転
+    if (tool === "rotate") {
+      beginHistoryGesture();
+
+      const center = getPartCenter(hitPart);
+
+      const worldX =
+        (point.x - (state.panX || 0)) / zoom;
+
+      const worldY =
+        (point.y - (state.panY || 0)) / zoom;
+
+      interaction.rotateStartAngle = Math.atan2(
+        worldY - center.y,
+        worldX - center.x
+      );
+
+      interaction.rotateStartValue =
+        hitPart.rotation || 0;
+
+      interaction.rotatingPart = true;
+      interaction.dragging = true;
+
+      render();
+      return;
+    }
+
+    render();
+    return;
+  }
+
+  // 空白部分はキャンバス移動
+  interaction.dragging = true;
+  interaction.draggingPart = false;
+  interaction.resizingPart = false;
+  interaction.rotatingPart = false;
+}
