@@ -1466,3 +1466,28 @@
     white-space: nowrap;
   }
 }
+
+
+/* =========================================
+   MOBILE PANEL DISPLAY FIX
+   パーツ・設定パネルの表示を安定させる
+========================================= */
+
+@media (max-width: 600px) {
+  body.mobile-panel-tools .left-panel {
+    display: block !important;
+    transform: translateY(0) !important;
+    pointer-events: auto !important;
+  }
+
+  body.mobile-panel-properties .right-panel {
+    display: block !important;
+    transform: translateY(0) !important;
+    pointer-events: auto !important;
+  }
+
+  body.mobile-panel-tools .right-panel,
+  body.mobile-panel-properties .left-panel {
+    pointer-events: none;
+  }
+}
