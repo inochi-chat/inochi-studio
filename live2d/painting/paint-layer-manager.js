@@ -22,6 +22,7 @@ function getNextLayerId(layers) {
 
   for (const layer of layers) {
     const match = String(layer.id).match(/^paint_layer_(\d+)$/);
+
     if (match) {
       maxId = Math.max(maxId, Number(match[1]));
     }
@@ -37,15 +38,35 @@ function isValidBlendMode(mode) {
 function normalizeLayer(layer, index) {
   return {
     ...layer,
-    name: String(layer.name || `レイヤー ${index + 1}`).slice(0, 30),
+
+    name: String(
+      layer.name || `レイヤー ${index + 1}`
+    ).slice(0, 30),
+
     visible: layer.visible !== false,
+
     opacity: Number.isFinite(layer.opacity)
       ? Math.max(0, Math.min(1, layer.opacity))
       : 1,
+
     blendMode: isValidBlendMode(layer.blendMode)
       ? layer.blendMode
-      : "source-over"
+      : "source-over",
+
+    clipToBelow: layer.clipToBelow === true,
+
+    maskLayerId:
+      typeof layer.maskLayerId === "string"
+        ? layer.maskLayerId
+        : null,
+
+    maskInverted: layer.maskInverted === true
   };
+}
+
+function refreshLayerUIs(state) {
+  state.refreshPaintLayersUI?.();
+  state.refreshPaintLayerEffectsUI?.();
 }
 
 export function initializePaintLayers(state) {
@@ -55,7 +76,10 @@ export function initializePaintLayers(state) {
       name: "レイヤー 1",
       visible: true,
       opacity: 1,
-      blendMode: "source-over"
+      blendMode: "source-over",
+      clipToBelow: false,
+      maskLayerId: null,
+      maskInverted: false
     }];
   } else {
     state.paintLayers = state.paintLayers.map(normalizeLayer);
@@ -64,9 +88,26 @@ export function initializePaintLayers(state) {
   state.paintLayerNextId = getNextLayerId(state.paintLayers);
 
   state.activePaintLayerId =
-    state.paintLayers.some(layer => layer.id === state.activePaintLayerId)
+    state.paintLayers.some(
+      layer => layer.id === state.activePaintLayerId
+    )
       ? state.activePaintLayerId
       : state.paintLayers[0].id;
+
+  const validIds = new Set(
+    state.paintLayers.map(layer => layer.id)
+  );
+
+  for (const layer of state.paintLayers) {
+    if (
+      !layer.maskLayerId ||
+      layer.maskLayerId === layer.id ||
+      !validIds.has(layer.maskLayerId)
+    ) {
+      layer.maskLayerId = null;
+      layer.maskInverted = false;
+    }
+  }
 
   for (const part of state.parts || []) {
     if (!Array.isArray(part.paintStrokes)) {
@@ -74,14 +115,17 @@ export function initializePaintLayers(state) {
     }
 
     for (const stroke of part.paintStrokes) {
-      if (!stroke.layerId) {
+      if (
+        !stroke.layerId ||
+        !validIds.has(stroke.layerId)
+      ) {
         stroke.layerId = state.paintLayers[0].id;
       }
     }
   }
 
   createPaintLayersUI(state);
-  state.refreshPaintLayersUI?.();
+  refreshLayerUIs(state);
 
   console.log("Paint Layer Manager: Ready");
 }
@@ -94,7 +138,12 @@ export function createPaintLayer(state) {
     name: `レイヤー ${number}`,
     visible: true,
     opacity: 1,
-    blendMode: "source-over"
+    blendMode: "source-over",
+
+    // クリッピング・マスクの初期設定
+    clipToBelow: false,
+    maskLayerId: null,
+    maskInverted: false
   };
 
   recordHistory(state);
@@ -104,7 +153,7 @@ export function createPaintLayer(state) {
 
   recordHistory(state);
 
-  state.refreshPaintLayersUI?.();
+  refreshLayerUIs(state);
   state.requestRender?.();
 
   return layer;
@@ -116,13 +165,17 @@ export function selectPaintLayer(state, layerId) {
   }
 
   state.activePaintLayerId = layerId;
-  state.refreshPaintLayersUI?.();
+
+  refreshLayerUIs(state);
 
   return true;
 }
 
 export function renamePaintLayer(state, layerId, name) {
-  const layer = state.paintLayers?.find(item => item.id === layerId);
+  const layer = state.paintLayers?.find(
+    item => item.id === layerId
+  );
+
   const nextName = String(name || "").trim();
 
   if (!layer || !nextName || nextName === layer.name) {
@@ -130,33 +183,44 @@ export function renamePaintLayer(state, layerId, name) {
   }
 
   recordHistory(state);
+
   layer.name = nextName.slice(0, 30);
+
   recordHistory(state);
 
-  state.refreshPaintLayersUI?.();
+  refreshLayerUIs(state);
   state.requestRender?.();
 
   return true;
 }
 
 export function setPaintLayerVisibility(state, layerId, visible) {
-  const layer = state.paintLayers?.find(item => item.id === layerId);
+  const layer = state.paintLayers?.find(
+    item => item.id === layerId
+  );
+
   if (!layer) return false;
 
-  if (layer.visible === Boolean(visible)) return true;
+  if (layer.visible === Boolean(visible)) {
+    return true;
+  }
 
   recordHistory(state);
+
   layer.visible = Boolean(visible);
+
   recordHistory(state);
 
-  state.refreshPaintLayersUI?.();
+  refreshLayerUIs(state);
   state.requestRender?.();
 
   return true;
 }
 
 export function setPaintLayerOpacity(state, layerId, opacity) {
-  const layer = state.paintLayers?.find(item => item.id === layerId);
+  const layer = state.paintLayers?.find(
+    item => item.id === layerId
+  );
 
   if (!layer || !Number.isFinite(opacity)) {
     return false;
@@ -169,11 +233,14 @@ export function setPaintLayerOpacity(state, layerId, opacity) {
   }
 
   state.requestRender?.();
+
   return true;
 }
 
 export function setPaintLayerBlendMode(state, layerId, blendMode) {
-  const layer = state.paintLayers?.find(item => item.id === layerId);
+  const layer = state.paintLayers?.find(
+    item => item.id === layerId
+  );
 
   if (!layer || !isValidBlendMode(blendMode)) {
     return false;
@@ -184,10 +251,12 @@ export function setPaintLayerBlendMode(state, layerId, blendMode) {
   }
 
   recordHistory(state);
+
   layer.blendMode = blendMode;
+
   recordHistory(state);
 
-  state.refreshPaintLayersUI?.();
+  refreshLayerUIs(state);
   state.requestRender?.();
 
   return true;
@@ -220,7 +289,7 @@ export function movePaintLayer(state, layerId, direction) {
 
   recordHistory(state);
 
-  state.refreshPaintLayersUI?.();
+  refreshLayerUIs(state);
   state.requestRender?.();
 
   return true;
@@ -240,7 +309,9 @@ export function deletePaintLayer(state, layerId) {
 
   const layer = state.paintLayers[index];
 
-  if (!confirm(`「${layer.name}」と、そのレイヤーの塗りを削除しますか？`)) {
+  if (!confirm(
+    `「${layer.name}」と、そのレイヤーの塗りを削除しますか？`
+  )) {
     return false;
   }
 
@@ -254,16 +325,26 @@ export function deletePaintLayer(state, layerId) {
 
   state.paintLayers.splice(index, 1);
 
+  // 削除したレイヤーを参照するマスクを解除
+  for (const otherLayer of state.paintLayers) {
+    if (otherLayer.maskLayerId === layerId) {
+      otherLayer.maskLayerId = null;
+      otherLayer.maskInverted = false;
+    }
+  }
+
   if (state.activePaintLayerId === layerId) {
     state.activePaintLayerId =
       state.paintLayers[Math.max(0, index - 1)].id;
   }
 
-  state.paintLayerNextId = getNextLayerId(state.paintLayers);
+  state.paintLayerNextId = getNextLayerId(
+    state.paintLayers
+  );
 
   recordHistory(state);
 
-  state.refreshPaintLayersUI?.();
+  refreshLayerUIs(state);
   state.requestRender?.();
 
   return true;
@@ -271,11 +352,13 @@ export function deletePaintLayer(state, layerId) {
 
 function createPaintLayersUI(state) {
   const leftPanel = document.querySelector(".left-panel");
+
   if (!leftPanel) return;
 
   document.getElementById("paintLayersPanel")?.remove();
 
   const panel = document.createElement("section");
+
   panel.id = "paintLayersPanel";
   panel.className = "panel-section";
 
@@ -383,12 +466,14 @@ function createPaintLayersUI(state) {
   panel.append(style);
   leftPanel.append(panel);
 
-  panel.querySelector("#addPaintLayer").addEventListener("click", () => {
-    createPaintLayer(state);
-  });
+  panel.querySelector("#addPaintLayer").addEventListener(
+    "click",
+    () => createPaintLayer(state)
+  );
 
   state.refreshPaintLayersUI = () => {
     const list = panel.querySelector("#paintLayerList");
+
     if (!list) return;
 
     list.replaceChildren();
@@ -398,12 +483,17 @@ function createPaintLayersUI(state) {
 
       item.className =
         "paint-layer-item" +
-        (layer.id === state.activePaintLayerId ? " active" : "");
+        (
+          layer.id === state.activePaintLayerId
+            ? " active"
+            : ""
+        );
 
       const top = document.createElement("div");
       top.className = "paint-layer-top";
 
       const visibility = document.createElement("button");
+
       visibility.type = "button";
       visibility.className = "paint-layer-action";
       visibility.textContent = layer.visible ? "👁" : "🚫";
@@ -418,6 +508,7 @@ function createPaintLayersUI(state) {
       });
 
       const name = document.createElement("button");
+
       name.type = "button";
       name.className = "paint-layer-name";
       name.textContent = layer.name;
@@ -427,6 +518,7 @@ function createPaintLayersUI(state) {
       });
 
       const rename = document.createElement("button");
+
       rename.type = "button";
       rename.className = "paint-layer-action";
       rename.textContent = "名前";
@@ -445,17 +537,24 @@ function createPaintLayersUI(state) {
       top.append(visibility, name, rename);
 
       const blendLabel = document.createElement("div");
+
       blendLabel.className = "paint-layer-help";
       blendLabel.textContent = "合成モード";
 
       const blendSelect = document.createElement("select");
+
       blendSelect.className = "paint-layer-blend";
-      blendSelect.setAttribute("aria-label", "合成モード");
+      blendSelect.setAttribute(
+        "aria-label",
+        "合成モード"
+      );
 
       for (const mode of PAINT_BLEND_MODES) {
         const option = document.createElement("option");
+
         option.value = mode.value;
         option.textContent = mode.label;
+
         blendSelect.append(option);
       }
 
@@ -472,11 +571,13 @@ function createPaintLayersUI(state) {
       });
 
       const opacityLabel = document.createElement("div");
+
       opacityLabel.className = "paint-layer-help";
       opacityLabel.textContent =
         `不透明度：${Math.round((layer.opacity ?? 1) * 100)}%`;
 
       const opacity = document.createElement("input");
+
       opacity.type = "range";
       opacity.className = "paint-layer-opacity";
       opacity.min = "0";
@@ -508,9 +609,11 @@ function createPaintLayersUI(state) {
       });
 
       const actions = document.createElement("div");
+
       actions.className = "paint-layer-actions";
 
       const up = document.createElement("button");
+
       up.type = "button";
       up.className = "paint-layer-action";
       up.textContent = "↑ 上へ";
@@ -521,6 +624,7 @@ function createPaintLayersUI(state) {
       });
 
       const down = document.createElement("button");
+
       down.type = "button";
       down.className = "paint-layer-action";
       down.textContent = "↓ 下へ";
@@ -531,6 +635,7 @@ function createPaintLayersUI(state) {
       });
 
       const remove = document.createElement("button");
+
       remove.type = "button";
       remove.className = "paint-layer-action";
       remove.textContent = "削除";
