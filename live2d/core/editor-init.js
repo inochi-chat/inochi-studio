@@ -11,7 +11,7 @@ import { initializeImageImportUI } from "./image-import-ui.js";
 import { initializeEditorToolbar } from "./editor-toolbar.js";
 import { initializeSegmentationUI } from "../ai/segmentation-ui.js?v=4";
 import { initializeSeeThroughUI } from "../ai/see-through-ui.js";
-import { initializeWorkspaceControls } from "./workspace-controls.js";
+import { initializeWorkspaceControls } from "./workspace-controls.js?v=2800";
 import { renderCanvas } from "../canvas/canvas-renderer.js";
 
 import {
