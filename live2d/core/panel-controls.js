@@ -36,6 +36,7 @@ function setTimelineHeight(timeline, height) {
 
 function updateTimelineButton(collapsed) {
   const button = document.getElementById("timelineToggleButton");
+
   if (button) {
     button.textContent = collapsed ? "▼ 開く" : "▲ 閉じる";
   }
@@ -56,8 +57,13 @@ function createHandle(className, parent) {
   handle.style.touchAction = "none";
 
   parent.appendChild(handle);
+
   return handle;
 }
+
+/* =====================================
+   PANEL RESIZER
+===================================== */
 
 export function initializePanelResizer() {
   const leftPanel = document.querySelector(".left-panel");
@@ -92,17 +98,8 @@ export function initializePanelResizer() {
       DESKTOP_DIVIDER_WIDTH -
       MIN_CENTER_WIDTH;
 
-    const safeLeft = clamp(
-      left,
-      190,
-      available - 220
-    );
-
-    const safeRight = clamp(
-      right,
-      220,
-      available - safeLeft
-    );
+    const safeLeft = clamp(left, 190, available - 220);
+    const safeRight = clamp(right, 220, available - safeLeft);
 
     layout.style.gridTemplateColumns =
       `${safeLeft}px minmax(${MIN_CENTER_WIDTH}px, 1fr) ` +
@@ -116,29 +113,21 @@ export function initializePanelResizer() {
     if (isMobileLayout()) {
       layout.style.gridTemplateColumns = "";
 
-      if (Number.isFinite(sizes.leftWidth)) {
-        leftPanel.style.width = `${clamp(
-          sizes.leftWidth,
-          170,
-          window.innerWidth * 0.8
-        )}px`;
-      }
+      leftPanel.style.width = "";
+      rightPanel.style.width = "";
 
-      if (Number.isFinite(sizes.rightWidth)) {
-        rightPanel.style.width = `${clamp(
-          sizes.rightWidth,
-          190,
-          window.innerWidth * 0.85
-        )}px`;
-      }
+      leftHandle.style.display = "none";
+      rightHandle.style.display = "none";
 
       if (Number.isFinite(sizes.timelineHeight)) {
-        const height = clamp(
-          sizes.timelineHeight,
-          48,
-          window.innerHeight * 0.55
+        setTimelineHeight(
+          timeline,
+          clamp(
+            sizes.timelineHeight,
+            48,
+            window.innerHeight * 0.55
+          )
         );
-        setTimelineHeight(timeline, height);
       }
 
       if (sizes.timelineCollapsed === true) {
@@ -150,6 +139,9 @@ export function initializePanelResizer() {
         updateTimelineButton(false);
       }
     } else {
+      leftHandle.style.display = "";
+      rightHandle.style.display = "";
+
       leftPanel.style.width = "";
       rightPanel.style.width = "";
 
@@ -170,17 +162,23 @@ export function initializePanelResizer() {
       setDesktopColumns(left, right);
 
       if (Number.isFinite(sizes.timelineHeight)) {
-        const height = clamp(
-          sizes.timelineHeight,
-          90,
-          window.innerHeight * 0.6
+        setTimelineHeight(
+          timeline,
+          clamp(
+            sizes.timelineHeight,
+            90,
+            window.innerHeight * 0.6
+          )
         );
-        setTimelineHeight(timeline, height);
       }
     }
   }
 
   restoreSizes();
+
+  /* =====================================
+     POINTER RESIZE
+  ===================================== */
 
   function setupResize(handle, callback) {
     let activePointerId = null;
@@ -216,7 +214,7 @@ export function initializePanelResizer() {
           handle.releasePointerCapture(event.pointerId);
         }
       } catch {
-        // 既に解放されている場合
+        // 解放済みの場合
       }
 
       activePointerId = null;
@@ -230,57 +228,51 @@ export function initializePanelResizer() {
     });
   }
 
+  /* =====================================
+     LEFT PANEL
+  ===================================== */
+
   setupResize(leftHandle, event => {
-    if (isMobileLayout()) {
-      const width = clamp(
-        event.clientX,
-        170,
-        window.innerWidth * 0.8
-      );
+    if (isMobileLayout()) return;
 
-      leftPanel.style.width = `${width}px`;
-      sizes.leftWidth = width;
-    } else {
-      const rect = layout.getBoundingClientRect();
+    const rect = layout.getBoundingClientRect();
 
-      const right = Number.isFinite(sizes.rightWidth)
-        ? sizes.rightWidth
-        : 280;
+    const right = Number.isFinite(sizes.rightWidth)
+      ? sizes.rightWidth
+      : 280;
 
-      const width = event.clientX - rect.left;
+    const width = event.clientX - rect.left;
 
-      setDesktopColumns(width, right);
-    }
+    setDesktopColumns(width, right);
 
     savePanelSizes(sizes);
     window.dispatchEvent(new Event("resize"));
   });
+
+  /* =====================================
+     RIGHT PANEL
+  ===================================== */
 
   setupResize(rightHandle, event => {
-    if (isMobileLayout()) {
-      const width = clamp(
-        window.innerWidth - event.clientX,
-        190,
-        window.innerWidth * 0.85
-      );
+    if (isMobileLayout()) return;
 
-      rightPanel.style.width = `${width}px`;
-      sizes.rightWidth = width;
-    } else {
-      const rect = layout.getBoundingClientRect();
+    const rect = layout.getBoundingClientRect();
 
-      const left = Number.isFinite(sizes.leftWidth)
-        ? sizes.leftWidth
-        : 240;
+    const left = Number.isFinite(sizes.leftWidth)
+      ? sizes.leftWidth
+      : 240;
 
-      const width = rect.right - event.clientX;
+    const width = rect.right - event.clientX;
 
-      setDesktopColumns(left, width);
-    }
+    setDesktopColumns(left, width);
 
     savePanelSizes(sizes);
     window.dispatchEvent(new Event("resize"));
   });
+
+  /* =====================================
+     TIMELINE HEIGHT
+  ===================================== */
 
   setupResize(timelineHandle, event => {
     const height = isMobileLayout()
@@ -296,6 +288,7 @@ export function initializePanelResizer() {
         );
 
     timeline.classList.remove("collapsed");
+
     setTimelineHeight(timeline, height);
 
     sizes.timelineHeight = height;
@@ -307,9 +300,37 @@ export function initializePanelResizer() {
     window.dispatchEvent(new Event("resize"));
   });
 
+  /* =====================================
+     RESET EVENT
+  ===================================== */
+
+  window.addEventListener("inochi:reset-panel-sizes", () => {
+    delete sizes.leftWidth;
+    delete sizes.rightWidth;
+    delete sizes.timelineHeight;
+
+    sizes.timelineCollapsed = isMobileLayout();
+
+    leftPanel.style.width = "";
+    rightPanel.style.width = "";
+    layout.style.gridTemplateColumns = "";
+
+    timeline.style.flex = "";
+    timeline.style.height = "";
+
+    restoreSizes();
+    savePanelSizes(sizes);
+
+    window.dispatchEvent(new Event("resize"));
+  });
+
   window.addEventListener("resize", restoreSizes);
   window.addEventListener("orientationchange", restoreSizes);
 }
+
+/* =====================================
+   TIMELINE TOGGLE
+===================================== */
 
 export function initializeTimelineToggle() {
   const timeline = document.querySelector(".timeline-panel");
@@ -338,6 +359,7 @@ export function initializeTimelineToggle() {
     }
 
     sizes.timelineCollapsed = collapsed;
+
     savePanelSizes(sizes);
     updateTimelineButton(collapsed);
 
@@ -359,12 +381,17 @@ export function initializeTimelineToggle() {
   });
 }
 
+/* =====================================
+   PANEL RESET BUTTON
+===================================== */
+
 export function initializePanelReset() {
   const toolbar = document.querySelector(".canvas-controls");
 
   if (!toolbar || document.getElementById("panelResetButton")) return;
 
   const button = document.createElement("button");
+
   button.id = "panelResetButton";
   button.type = "button";
   button.className = "workspace-control-button";
@@ -377,28 +404,9 @@ export function initializePanelReset() {
       console.warn("保存データを初期化できませんでした", error);
     }
 
-    const leftPanel = document.querySelector(".left-panel");
-    const rightPanel = document.querySelector(".right-panel");
-    const timeline = document.querySelector(".timeline-panel");
-    const layout = document.querySelector(".editor-layout");
-
-    if (leftPanel) leftPanel.style.width = "";
-    if (rightPanel) rightPanel.style.width = "";
-
-    if (layout) {
-      layout.style.gridTemplateColumns = "";
-    }
-
-    if (timeline) {
-      timeline.style.flex = "";
-      timeline.style.height = "";
-
-      const collapsed = isMobileLayout();
-      timeline.classList.toggle("collapsed", collapsed);
-      updateTimelineButton(collapsed);
-    }
-
-    window.dispatchEvent(new Event("resize"));
+    window.dispatchEvent(
+      new Event("inochi:reset-panel-sizes")
+    );
   });
 
   toolbar.appendChild(button);
