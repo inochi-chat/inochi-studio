@@ -1,9 +1,9 @@
 
 import { createEditorState } from "./core/editor-state.js";
-import { initializeEditor } from "./core/editor-init.js?v=3000";
-import { renderCanvas } from "./canvas/canvas-renderer.js?v=3000";
+import { initializeEditor } from "./core/editor-init.js?v=3100";
+import { renderCanvas } from "./canvas/canvas-renderer.js?v=3100";
 
-import { initializePhysicsManager } from "./physics/physics-manager.js?v=3000";
+import { initializePhysicsManager } from "./physics/physics-manager.js?v=3100";
 import { initializePhysicsUI } from "./physics/physics-ui.js";
 import { initializePartGroups } from "./parts/part-groups.js";
 
@@ -38,8 +38,8 @@ import { initializeEditorMenu } from "./ui/editor-menu.js";
 import { initializeChatLink } from "./core/chat-link.js?v=2500";
 
 // スマホUIはキャッシュを更新
-import { initializeMobileUsability } from "./ui/mobile-usability.js?v=3000";
-import { initializeTopBar } from "./ui/topbar.js?v=3000";
+import { initializeMobileUsability } from "./ui/mobile-usability.js?v=3100";
+import { initializeTopBar } from "./ui/topbar.js?v=3100";
 
 import { initializeFeaturePack } from "./ui/feature-pack.js?v=2500";
 import { initializeFeaturesAll } from "./ui/features-all.js?v=2500";
@@ -59,7 +59,7 @@ import { initializeSoloLock } from "./ui/solo-lock.js?v=2500";
 
 import { initializeLightExport } from "./ui/light-export.js?v=2500";
 
-import { initializeSettingsOrganizer } from "./ui/settings-organizer.js";
+import { initializeSettingsOrganizer } from "./ui/settings-organizer.js?v=3100";
 import { initializeSettingsPanelLayout } from "./ui/settings-panel-layout.js";
 
 const state = createEditorState();
