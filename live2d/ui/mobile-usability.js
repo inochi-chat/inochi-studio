@@ -220,6 +220,10 @@ export function initializeMobileUsability(state) {
 
     if (name === "timeline") {
       document.body.classList.add("mobile-panel-timeline");
+      // 折りたたみ状態のまま出てこないよう、開くときは必ず展開する
+      document.querySelector(".timeline-panel")
+        ?.classList.remove("collapsed");
+      document.dispatchEvent(new CustomEvent("inochi:timeline-expanded"));
     }
 
     currentTab = name;
