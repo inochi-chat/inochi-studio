@@ -27,6 +27,10 @@ import {
 } from "../painting/brush-presets.js";
 
 import {
+  initializePaintLayers
+} from "../painting/paint-layer-manager.js";
+
+import {
   initializeMaskManager
 } from "../painting/mask-manager.js";
 
@@ -58,6 +62,7 @@ export function initializeEditor(state) {
   // ペイント機能
   initializePaintUI(state);
   initializePaintManager(state);
+  initializePaintLayers(state);
   initializeBrushPresets(state);
 
   // マスク機能
