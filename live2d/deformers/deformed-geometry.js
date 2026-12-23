@@ -37,35 +37,18 @@ function interpolateGrid(warp, u, v) {
   const index = (x, y) =>
     y * (columns + 1) + x;
 
-  const topLeft = warp.vertices[index(x0, y0)];
-  const topRight = warp.vertices[index(x1, y0)];
-  const bottomLeft = warp.vertices[index(x0, y1)];
-  const bottomRight = warp.vertices[index(x1, y1)];
+  const tl = warp.vertices[index(x0, y0)];
+  const tr = warp.vertices[index(x1, y0)];
+  const bl = warp.vertices[index(x0, y1)];
+  const br = warp.vertices[index(x1, y1)];
 
-  if (
-    !topLeft ||
-    !topRight ||
-    !bottomLeft ||
-    !bottomRight
-  ) {
-    return null;
-  }
+  if (!tl || !tr || !bl || !br) return null;
 
-  const topX =
-    topLeft.x * (1 - tx) +
-    topRight.x * tx;
+  const topX = tl.x * (1 - tx) + tr.x * tx;
+  const topY = tl.y * (1 - tx) + tr.y * tx;
 
-  const topY =
-    topLeft.y * (1 - tx) +
-    topRight.y * tx;
-
-  const bottomX =
-    bottomLeft.x * (1 - tx) +
-    bottomRight.x * tx;
-
-  const bottomY =
-    bottomLeft.y * (1 - tx) +
-    bottomRight.y * tx;
+  const bottomX = bl.x * (1 - tx) + br.x * tx;
+  const bottomY = bl.y * (1 - tx) + br.y * tx;
 
   return {
     x: topX * (1 - ty) + bottomX * ty,
@@ -86,10 +69,7 @@ export function getDeformedPartPoint(
     deformer || getPartWarpDeformer(state, part.id);
 
   if (!activeDeformer) {
-    return {
-      x: point.x,
-      y: point.y
-    };
+    return { x: point.x, y: point.y };
   }
 
   const warp = activeDeformer.warp;
@@ -104,10 +84,7 @@ export function getDeformedPartPoint(
     warp.vertices.length !==
       (warp.columns + 1) * (warp.rows + 1)
   ) {
-    return {
-      x: point.x,
-      y: point.y
-    };
+    return { x: point.x, y: point.y };
   }
 
   const partWidth =
@@ -123,61 +100,32 @@ export function getDeformedPartPoint(
     warp.height;
 
   if (!partWidth || !partHeight) {
-    return {
-      x: point.x,
-      y: point.y
-    };
+    return { x: point.x, y: point.y };
   }
 
-  const u = Math.max(
-    0,
-    Math.min(1, point.x / partWidth)
-  );
-
-  const v = Math.max(
-    0,
-    Math.min(1, point.y / partHeight)
-  );
+  const u = Math.max(0, Math.min(1, point.x / partWidth));
+  const v = Math.max(0, Math.min(1, point.y / partHeight));
 
   const warpPoint = interpolateGrid(warp, u, v);
 
-  if (!warpPoint) {
-    return {
-      x: point.x,
-      y: point.y
-    };
-  }
+  if (!warpPoint) return { x: point.x, y: point.y };
 
   const transform = getWorldTransform(
     state,
     activeDeformer.id
   );
 
-  if (!transform) {
-    return {
-      x: point.x,
-      y: point.y
-    };
-  }
+  if (!transform) return { x: point.x, y: point.y };
 
-  const worldPoint = transformPoint(
-    warpPoint,
-    transform
-  );
+  const worldPoint = transformPoint(warpPoint, transform);
 
-  if (!worldPoint) {
-    return {
-      x: point.x,
-      y: point.y
-    };
-  }
+  if (!worldPoint) return { x: point.x, y: point.y };
 
   return {
     x: worldPoint.x - (part.x || 0),
     y: worldPoint.y - (part.y || 0)
   };
 }
-
 
 // 変形後の座標から元のパーツ座標を復元
 export function getOriginalPartPointFromDeformed(
@@ -210,12 +158,16 @@ export function getOriginalPartPointFromDeformed(
   }
 
   const partWidth =
-    part.width || part.image?.naturalWidth ||
-    part.image?.width || warp.width;
+    part.width ||
+    part.image?.naturalWidth ||
+    part.image?.width ||
+    warp.width;
 
   const partHeight =
-    part.height || part.image?.naturalHeight ||
-    part.image?.height || warp.height;
+    part.height ||
+    part.image?.naturalHeight ||
+    part.image?.height ||
+    warp.height;
 
   if (!partWidth || !partHeight) return null;
 
@@ -270,12 +222,14 @@ export function getOriginalPartPointFromDeformed(
     }
 
     return {
-      x: source[0].x * wa +
-         source[1].x * wb +
-         source[2].x * wc,
-      y: source[0].y * wa +
-         source[1].y * wb +
-         source[2].y * wc
+      x:
+        source[0].x * wa +
+        source[1].x * wb +
+        source[2].x * wc,
+      y:
+        source[0].y * wa +
+        source[1].y * wb +
+        source[2].y * wc
     };
   };
 
@@ -327,7 +281,6 @@ export function getOriginalPartPointFromDeformed(
   return null;
 }
 
-
 // メッシュ全頂点にワープ変形を適用
 export function getDeformedMeshVertices(
   state,
@@ -335,7 +288,11 @@ export function getDeformedMeshVertices(
   mesh,
   deformer = null
 ) {
-  if (!mesh || !Array.isArray(mesh.vertices)) {
+  if (
+    !part ||
+    !mesh ||
+    !Array.isArray(mesh.vertices)
+  ) {
     return [];
   }
 
@@ -346,6 +303,10 @@ export function getDeformedMeshVertices(
       vertex,
       deformer
     );
+
+    if (!point) {
+      return { ...vertex };
+    }
 
     return {
       ...vertex,
