@@ -46,6 +46,8 @@ function createSnapshot(state) {
     parameters: cloneValue(state.parameters || []),
     bindings: cloneValue(state.bindings || []),
     animations: cloneValue(state.animations || []),
+
+    // レイヤーの全設定を保存
     paintLayers: cloneValue(state.paintLayers || []),
     activePaintLayerId: state.activePaintLayerId,
 
@@ -192,6 +194,87 @@ function restoreAnimationManager(state, snapshot) {
   }
 }
 
+// ペイントレイヤーの設定を正規化
+function normalizePaintLayers(layers) {
+  const source = Array.isArray(layers)
+    ? cloneValue(layers)
+    : [];
+
+  const usedIds = new Set();
+
+  const result = source
+    .filter(layer => {
+      if (
+        !layer ||
+        typeof layer.id !== "string" ||
+        !layer.id.trim() ||
+        usedIds.has(layer.id)
+      ) {
+        return false;
+      }
+
+      usedIds.add(layer.id);
+      return true;
+    })
+    .map((layer, index) => ({
+      ...layer,
+
+      id: layer.id,
+      name: String(
+        layer.name || `レイヤー ${index + 1}`
+      ).slice(0, 30),
+
+      visible: layer.visible !== false,
+
+      opacity: Number.isFinite(layer.opacity)
+        ? Math.max(0, Math.min(1, layer.opacity))
+        : 1,
+
+      blendMode: typeof layer.blendMode === "string"
+        ? layer.blendMode
+        : "source-over",
+
+      clipToBelow: layer.clipToBelow === true,
+
+      maskLayerId:
+        typeof layer.maskLayerId === "string"
+          ? layer.maskLayerId
+          : null,
+
+      maskInverted: layer.maskInverted === true
+    }));
+
+  if (result.length === 0) {
+    result.push({
+      id: "paint_layer_1",
+      name: "レイヤー 1",
+      visible: true,
+      opacity: 1,
+      blendMode: "source-over",
+      clipToBelow: false,
+      maskLayerId: null,
+      maskInverted: false
+    });
+  }
+
+  const validIds = new Set(
+    result.map(layer => layer.id)
+  );
+
+  for (const layer of result) {
+    if (
+      !layer.maskLayerId ||
+      layer.maskLayerId === layer.id ||
+      !validIds.has(layer.maskLayerId)
+    ) {
+      layer.maskLayerId = null;
+      layer.maskInverted = false;
+    }
+  }
+
+  return result;
+}
+
 // 保存状態を復元
 function restoreSnapshot(state, snapshot) {
   stopPlayback(state);
@@ -205,43 +288,41 @@ function restoreSnapshot(state, snapshot) {
   state.animations = cloneValue(snapshot.animations);
 
   // ペイントレイヤーを復元
-state.paintLayers = cloneValue(
-  snapshot.paintLayers?.length
-    ? snapshot.paintLayers
-    : [{
-        id: "paint_layer_1",
-        name: "レイヤー 1",
-        visible: true,
-        opacity: 1
-      }]
-);
+  state.paintLayers = normalizePaintLayers(
+    snapshot.paintLayers
+  );
 
-state.activePaintLayerId =
-  state.paintLayers.some(
-    layer => layer.id === snapshot.activePaintLayerId
-  )
-    ? snapshot.activePaintLayerId
-    : state.paintLayers[0].id;
+  const validLayerIds = new Set(
+    state.paintLayers.map(layer => layer.id)
+  );
 
-let maxPaintLayerId = 0;
+  state.activePaintLayerId =
+    validLayerIds.has(snapshot.activePaintLayerId)
+      ? snapshot.activePaintLayerId
+      : state.paintLayers[0].id;
 
-for (const layer of state.paintLayers) {
-  const match = String(layer.id).match(/^paint_layer_(\d+)$/);
+  let maxPaintLayerId = 0;
 
-  if (match) {
-    maxPaintLayerId = Math.max(
-      maxPaintLayerId,
-      Number(match[1])
+  for (const layer of state.paintLayers) {
+    const match = String(layer.id).match(
+      /^paint_layer_(\d+)$/
     );
+
+    if (match) {
+      maxPaintLayerId = Math.max(
+        maxPaintLayerId,
+        Number(match[1])
+      );
+    }
   }
-}
 
-state.paintLayerNextId = maxPaintLayerId + 1;
+  state.paintLayerNextId = maxPaintLayerId + 1;
 
-// 古い描画キャッシュを破棄
-state.paintLayerCache?.clear();
+  // 古い描画キャッシュを破棄
+  state.paintLayerCache?.clear();
 
-state.refreshPaintLayersUI?.();
+  state.refreshPaintLayersUI?.();
+  state.refreshPaintLayerEffectsUI?.();
 
   state.selectedPartId = snapshot.selectedPartId;
 
@@ -266,7 +347,6 @@ state.refreshPaintLayersUI?.();
       getNextId(state.parts, "part_");
   }
 
-  
   // ペイント管理
   if (state.paintManager) {
     let maxPaintId = 0;
@@ -292,7 +372,6 @@ state.refreshPaintLayersUI?.();
     state.refreshPaintUI?.();
   }
 
-  
   // メッシュ管理
   if (state.meshManager) {
     state.meshManager.nextId =
