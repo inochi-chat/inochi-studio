@@ -27,6 +27,10 @@ import {
   isPointInTriangle
 } from "./event-part-utils.js";
 
+import {
+  initializeRotationInteraction
+} from "./rotation-interaction.js";
+
 import { handlePointerDown } from "./event-pointer-down.js";
 import { handlePointerMove } from "./event-pointer-move.js";
 import { handlePointerEnd } from "./event-pointer-end.js";
@@ -101,6 +105,14 @@ export function initializeEditorEvents(state) {
     interaction.historyGesture = false;
   }
 
+    initializeRotationInteraction(
+    state,
+    canvas,
+    beginHistoryGesture,
+    finishHistoryGesture,
+    render
+  );
+  
   function finishPainting() {
     if (!interaction.painting) return;
 
