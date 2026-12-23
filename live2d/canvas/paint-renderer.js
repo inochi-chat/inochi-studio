@@ -8,22 +8,26 @@ import {
 // ペイントレイヤー
 // ========================================
 
-function getPaintLayer(state, part, width, height) {
+function getPaintLayer(state, part, layerId, width, height) {
   if (!state.paintLayerCache) {
     state.paintLayerCache = new Map();
   }
 
-  let layer = state.paintLayerCache.get(part.id);
+  const cacheKey = `${part.id}:${layerId}`;
+  let layer = state.paintLayerCache.get(cacheKey);
 
   if (!layer) {
     layer = document.createElement("canvas");
-    state.paintLayerCache.set(part.id, layer);
+    state.paintLayerCache.set(cacheKey, layer);
   }
 
   const targetWidth = Math.max(1, Math.ceil(width));
   const targetHeight = Math.max(1, Math.ceil(height));
 
-  if (layer.width !== targetWidth || layer.height !== targetHeight) {
+  if (
+    layer.width !== targetWidth ||
+    layer.height !== targetHeight
+  ) {
     layer.width = targetWidth;
     layer.height = targetHeight;
   }
@@ -41,9 +45,9 @@ function drawTaperedPaintStroke(context, stroke) {
 
   const size = Math.max(1, stroke.size || 1);
   const taper = Math.max(0, Math.min(1, stroke.taper ?? 0));
-  const brushShape = stroke.brushShape === "square" ? "square" : "round";
+  const brushShape =
+    stroke.brushShape === "square" ? "square" : "round";
 
-  // 0なら筆圧を無効、1なら入力された筆圧をそのまま反映
   const pressureSensitivity = Math.max(
     0,
     Math.min(1, stroke.pressureSensitivity ?? 1)
@@ -51,8 +55,10 @@ function drawTaperedPaintStroke(context, stroke) {
 
   context.strokeStyle = stroke.color || "#ff6699";
   context.fillStyle = stroke.color || "#ff6699";
-  context.lineCap = brushShape === "square" ? "square" : "round";
-  context.lineJoin = brushShape === "square" ? "bevel" : "round";
+  context.lineCap =
+    brushShape === "square" ? "square" : "round";
+  context.lineJoin =
+    brushShape === "square" ? "bevel" : "round";
 
   function pressureFactor(point) {
     const rawPressure = Math.max(
@@ -67,7 +73,10 @@ function drawTaperedPaintStroke(context, stroke) {
   }
 
   function drawSinglePoint(point) {
-    const diameter = Math.max(1, size * pressureFactor(point));
+    const diameter = Math.max(
+      1,
+      size * pressureFactor(point)
+    );
 
     if (brushShape === "square") {
       context.fillRect(
@@ -160,7 +169,12 @@ function drawTaperedPaintStroke(context, stroke) {
 // 対称ペイント描画
 // ========================================
 
-function drawSymmetricPaintStroke(context, stroke, width, height) {
+function drawSymmetricPaintStroke(
+  context,
+  stroke,
+  width,
+  height
+) {
   const symmetry = stroke.symmetry;
 
   if (!symmetry) {
@@ -177,7 +191,7 @@ function drawSymmetricPaintStroke(context, stroke, width, height) {
   const variants = [{ x: 1, y: 1 }];
 
   if (horizontal) variants.push({ x: -1, y: 1 });
-  if (vertical) variants.push({ x: 1, y: -1 });
+  if (vertical) variants.push({ x: 1, y: -1);
 
   if (horizontal && vertical) {
     variants.push({ x: -1, y: -1 });
@@ -241,7 +255,8 @@ function applyLocalMaskStrokesToPaintLayer(
     state.localMaskCanvasCache = new Map();
   }
 
-  let maskCanvas = state.localMaskCanvasCache.get(part.id);
+  let maskCanvas =
+    state.localMaskCanvasCache.get(part.id);
 
   if (!maskCanvas) {
     maskCanvas = document.createElement("canvas");
@@ -259,9 +274,20 @@ function applyLocalMaskStrokesToPaintLayer(
   const ctx = maskCanvas.getContext("2d");
   if (!ctx) return;
 
-  ctx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+  ctx.clearRect(
+    0,
+    0,
+    maskCanvas.width,
+    maskCanvas.height
+  );
+
   ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, maskCanvas.width, maskCanvas.height);
+  ctx.fillRect(
+    0,
+    0,
+    maskCanvas.width,
+    maskCanvas.height
+  );
 
   for (const stroke of strokes) {
     const points = stroke.points || [];
@@ -270,7 +296,9 @@ function applyLocalMaskStrokesToPaintLayer(
     ctx.save();
 
     ctx.globalCompositeOperation =
-      stroke.mode === "reveal" ? "source-over" : "destination-out";
+      stroke.mode === "reveal"
+        ? "source-over"
+        : "destination-out";
 
     ctx.strokeStyle = "#ffffff";
     ctx.fillStyle = "#ffffff";
@@ -303,6 +331,7 @@ function applyLocalMaskStrokesToPaintLayer(
   }
 
   const targetContext = targetCanvas.getContext("2d");
+
   targetContext.save();
   targetContext.globalCompositeOperation = "destination-in";
   targetContext.drawImage(maskCanvas, 0, 0);
@@ -314,6 +343,17 @@ function applyLocalMaskStrokesToPaintLayer(
 // ========================================
 
 export function drawPaintStrokes(state, context) {
+  const paintLayers =
+    Array.isArray(state.paintLayers) &&
+    state.paintLayers.length
+      ? state.paintLayers
+      : [{
+          id: "paint_layer_1",
+          name: "レイヤー 1",
+          visible: true,
+          opacity: 1
+        }];
+
   for (const part of state.parts || []) {
     if (!part.visible || !part.image) continue;
 
@@ -323,103 +363,152 @@ export function drawPaintStrokes(state, context) {
     const { width, height } = getPartSize(part);
     if (!width || !height) continue;
 
-    const layer = getPaintLayer(state, part, width, height);
-    const paintContext = layer.getContext("2d");
-    if (!paintContext) continue;
+    // 配列の先頭が最前面
+    // 下のレイヤーから先に描画する
+    for (const paintLayer of [...paintLayers].reverse()) {
+      if (paintLayer.visible === false) continue;
 
-    paintContext.imageSmoothingEnabled = true;
-    paintContext.imageSmoothingQuality = "high";
-    paintContext.clearRect(0, 0, layer.width, layer.height);
-
-    for (const stroke of strokes) {
-      paintContext.save();
-
-      paintContext.globalAlpha = Math.max(
-        0,
-        Math.min(1, stroke.opacity ?? 1)
+      const layerStrokes = strokes.filter(stroke =>
+        (stroke.layerId || paintLayers[0].id) ===
+        paintLayer.id
       );
 
-      paintContext.globalCompositeOperation =
-        stroke.eraser ? "destination-out" : "source-over";
+      if (!layerStrokes.length) continue;
 
-      if (stroke.type === "fill") {
-        drawFillPaint(paintContext, stroke);
-      } else {
-        drawSymmetricPaintStroke(
-          paintContext,
-          stroke,
-          width,
-          height
+      const layer = getPaintLayer(
+        state,
+        part,
+        paintLayer.id,
+        width,
+        height
+      );
+
+      const paintContext = layer.getContext("2d");
+      if (!paintContext) continue;
+
+      paintContext.imageSmoothingEnabled = true;
+      paintContext.imageSmoothingQuality = "high";
+
+      paintContext.clearRect(
+        0,
+        0,
+        layer.width,
+        layer.height
+      );
+
+      for (const stroke of layerStrokes) {
+        paintContext.save();
+
+        paintContext.globalAlpha = Math.max(
+          0,
+          Math.min(1, stroke.opacity ?? 1)
+        );
+
+        paintContext.globalCompositeOperation =
+          stroke.eraser
+            ? "destination-out"
+            : "source-over";
+
+        if (stroke.type === "fill") {
+          drawFillPaint(paintContext, stroke);
+        } else {
+          drawSymmetricPaintStroke(
+            paintContext,
+            stroke,
+            width,
+            height
+          );
+        }
+
+        paintContext.restore();
+      }
+
+      // 元画像の透明部分には塗らない
+      paintContext.save();
+
+      paintContext.globalCompositeOperation =
+        "destination-in";
+
+      paintContext.drawImage(
+        part.image,
+        0,
+        0,
+        layer.width,
+        layer.height
+      );
+
+      paintContext.restore();
+
+      // マスクを適用
+      if (part.maskStrokes?.length) {
+        applyLocalMaskStrokesToPaintLayer(
+          state,
+          layer,
+          part,
+          part.maskStrokes
         );
       }
 
-      paintContext.restore();
-    }
+      const scale = state.zoom || 1;
 
-    // 元画像の透明部分には塗らない
-    paintContext.save();
-    paintContext.globalCompositeOperation = "destination-in";
-    paintContext.drawImage(part.image, 0, 0, layer.width, layer.height);
-    paintContext.restore();
+      const centerX =
+        ((part.x || 0) + width / 2) * scale +
+        (state.panX || 0);
 
-    // マスクを塗装レイヤーにも適用
-    if (part.maskStrokes?.length) {
-      applyLocalMaskStrokesToPaintLayer(
-        state,
-        layer,
-        part,
-        part.maskStrokes
+      const centerY =
+        ((part.y || 0) + height / 2) * scale +
+        (state.panY || 0);
+
+      context.save();
+
+      context.globalAlpha =
+        Math.max(0, Math.min(1, part.opacity ?? 1)) *
+        Math.max(
+          0,
+          Math.min(1, paintLayer.opacity ?? 1)
+        );
+
+      context.translate(centerX, centerY);
+
+      context.rotate(
+        ((part.rotation || 0) +
+          (part.physicsRotation || 0)) *
+        Math.PI / 180
       );
+
+      context.scale(
+        part.scaleX ?? 1,
+        part.scaleY ?? 1
+      );
+
+      context.filter = getColorAdjustmentFilter(part);
+
+      context.drawImage(
+        layer,
+        -width * scale / 2,
+        -height * scale / 2,
+        width * scale,
+        height * scale
+      );
+
+      context.filter = "none";
+      context.restore();
     }
-
-    const scale = state.zoom || 1;
-
-    const centerX =
-      ((part.x || 0) + width / 2) * scale +
-      (state.panX || 0);
-
-    const centerY =
-      ((part.y || 0) + height / 2) * scale +
-      (state.panY || 0);
-
-    context.save();
-
-    context.globalAlpha = Math.max(
-      0,
-      Math.min(1, part.opacity ?? 1)
-    );
-
-    context.translate(centerX, centerY);
-
-    context.rotate(
-      ((part.rotation || 0) + (part.physicsRotation || 0)) *
-      Math.PI / 180
-    );
-
-    context.scale(part.scaleX ?? 1, part.scaleY ?? 1);
-    context.filter = getColorAdjustmentFilter(part);
-
-    context.drawImage(
-      layer,
-      -width * scale / 2,
-      -height * scale / 2,
-      width * scale,
-      height * scale
-    );
-
-    context.filter = "none";
-    context.restore();
   }
 
   // 削除されたパーツのキャッシュを整理
   if (state.paintLayerCache) {
-    const activeIds = new Set(
-      (state.parts || []).map(part => part.id)
+    const activePrefixes = (state.parts || []).map(
+      part => `${part.id}:`
     );
 
-    for (const partId of state.paintLayerCache.keys()) {
-      if (!activeIds.has(partId)) {
-        state.paintLayerCache.delete(partId);
+    for (const cacheKey of state.paintLayerCache.keys()) {
+      if (
+        !activePrefixes.some(prefix =>
+          cacheKey.startsWith(prefix)
+        )
+      ) {
+        state.paintLayerCache.delete(cacheKey);
       }
     }
   }
