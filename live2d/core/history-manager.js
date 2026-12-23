@@ -46,6 +46,8 @@ function createSnapshot(state) {
     parameters: cloneValue(state.parameters || []),
     bindings: cloneValue(state.bindings || []),
     animations: cloneValue(state.animations || []),
+    paintLayers: cloneValue(state.paintLayers || []),
+    activePaintLayerId: state.activePaintLayerId,
 
     selectedPartId: state.selectedPartId,
     selectedParameterId:
