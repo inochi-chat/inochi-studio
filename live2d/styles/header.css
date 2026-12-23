@@ -1,0 +1,86 @@
+
+/* =====================================
+   INOCHI STUDIO - HEADER
+   ヘッダー・メニュー専用
+===================================== */
+
+/* HEADER */
+
+.editor-header {
+  background: #191a25;
+  border-bottom: 1px solid #30313e;
+}
+
+.editor-logo {
+  font-size: 14px;
+  font-weight: bold;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+
+.editor-mode {
+  padding: 5px 9px;
+  border-radius: 5px;
+  background: #5540a0;
+  font-size: 11px;
+  font-weight: bold;
+}
+
+.back-button {
+  color: #bda9ff;
+  text-decoration: none;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.header-center {
+  color: #b9b9c8;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* HEADER BUTTONS */
+
+.editor-header button,
+.editor-menu button,
+.canvas-controls button,
+.timeline-header button {
+  min-height: 34px;
+  padding: 7px 12px;
+  border: 1px solid #393a49;
+  border-radius: 7px;
+  background: #252633;
+  color: #eeeef7;
+}
+
+.editor-header button:hover,
+.editor-menu button:hover,
+.canvas-controls button:hover,
+.timeline-header button:hover {
+  background: #39334f;
+}
+
+/* MENU */
+
+.editor-menu {
+  background: #1d1e29;
+  border-bottom: 1px solid #30313e;
+  scrollbar-width: none;
+}
+
+.editor-menu::-webkit-scrollbar {
+  display: none;
+}
+
+.editor-menu button {
+  border: none;
+  background: transparent;
+  font-size: 12px;
+}
+
+.menu-dropdown {
+  z-index: 100;
+  position: relative;
+}
