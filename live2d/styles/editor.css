@@ -20,12 +20,6 @@
   font-family: Arial, "Noto Sans JP", sans-serif;
 }
 
-.live2d-editor button {
-  font-family: inherit;
-  touch-action: manipulation;
-  cursor: pointer;
-}
-
 /* =====================================
    HEADER
 ===================================== */
