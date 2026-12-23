@@ -120,7 +120,12 @@ export function initializeTopBar(state) {
   }
 
   function defaultTop() {
-    return Math.round(bar.getBoundingClientRect().bottom + 6);
+    // 下部ナビ（bar）の下ではなく、ヘッダー＋メニュー行の下に出す
+    const menu = document.querySelector(".editor-menu");
+    const header = document.querySelector(".editor-header");
+    const anchor = menu && menu.offsetParent !== null ? menu : header;
+    const bottom = anchor ? anchor.getBoundingClientRect().bottom : 110;
+    return Math.round(bottom + 6);
   }
 
   // =====================================
@@ -137,14 +142,13 @@ export function initializeTopBar(state) {
       boxState.h = clamp(boxState.h, 120, vh - 8);
     }
 
-    boxState.x = clamp(
-      boxState.x,
-      0,
-      vw - Math.min(64, boxState.w)
-    );
+    boxState.x = clamp(boxState.x, 0, vw - boxState.w);
 
     if (boxState.y !== null) {
-      boxState.y = clamp(boxState.y, 0, vh - 56);
+      // 下部ナビの上に、ツールが押せる高さを残して収める
+      const maxTop = Math.max(0, vh - 76 - 180);
+      if (boxState.y > maxTop) boxState.y = null;
+      else boxState.y = clamp(boxState.y, 0, maxTop);
     }
   }
 
@@ -229,6 +233,10 @@ export function initializeTopBar(state) {
   function showToolBox() {
     boxState.hidden = false;
     boxState.collapsed = false;
+    // 画面外に保存された位置は初期位置に戻す
+    if (boxState.y !== null && boxState.y > window.innerHeight - 256) {
+      boxState.y = null;
+    }
 
     state.setMobileTab?.("canvas");
 
