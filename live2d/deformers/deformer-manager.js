@@ -150,8 +150,17 @@ export function createDeformer(state, options = {}) {
 
   const id = `deformer_${manager.nextId++}`;
 
-  const x = options.x ?? part?.x ?? 0;
-  const y = options.y ?? part?.y ?? 0;
+    const x = options.x ?? (
+    type === "rotation" && part
+      ? (part.x || 0) + width / 2
+      : part?.x ?? 0
+  );
+
+  const y = options.y ?? (
+    type === "rotation" && part
+      ? (part.y || 0) + height / 2
+      : part?.y ?? 0
+  );
 
   let deformationData = {};
 
