@@ -2,7 +2,6 @@
 import {
   getCanvasPoint,
   getPartCenter,
-  screenToPartLocal,
   screenToPaintLocal,
   distance,
   midpoint
@@ -11,6 +10,10 @@ import {
 import {
   moveWarpVertexFromScreen
 } from "./event-deformer.js";
+
+import {
+  getOriginalPartPointFromDeformed
+} from "../deformers/deformed-geometry.js";
 
 import {
   moveSelectedVertex
@@ -56,21 +59,12 @@ export function handlePointerMove(
       return;
     }
 
-    interaction.pointers.set(
-      event.pointerId,
-      point
-    );
+    interaction.pointers.set(event.pointerId, point);
 
     if (interaction.pointers.size < 2) return;
 
-    const points = [
-      ...interaction.pointers.values()
-    ];
-
-    const middle = midpoint(
-      points[0],
-      points[1]
-    );
+    const points = [...interaction.pointers.values()];
+    const middle = midpoint(points[0], points[1]);
 
     const ratio =
       distance(points[0], points[1]) /
@@ -198,17 +192,25 @@ export function handlePointerMove(
     );
 
     if (part) {
-      const local = screenToPartLocal(
+      const paintLocal = screenToPaintLocal(
         point,
         part,
         state
       );
 
-      moveSelectedVertex(
+      const local = getOriginalPartPointFromDeformed(
         state,
-        local.x,
-        local.y
+        part,
+        paintLocal
       );
+
+      if (local) {
+        moveSelectedVertex(
+          state,
+          local.x,
+          local.y
+        );
+      }
     }
 
     render();
