@@ -11,13 +11,10 @@
   <link rel="stylesheet" href="./styles/editor.css?v=2604">
   <link rel="stylesheet" href="./styles/workspace-layout.css?v=2604">
   <link rel="stylesheet" href="./styles/mobile.css?v=2605">
-
 </head>
 <body class="live2d-editor">
 
-  <!-- ヘッダー -->
   <header class="editor-header">
-
     <div class="header-left">
       <a href="../index.html" class="back-button">← HOME</a>
       <div class="editor-logo">INOCHI STUDIO</div>
@@ -34,30 +31,25 @@
       <button id="saveButton">保存</button>
       <button id="exportButton">書き出し</button>
     </div>
-
   </header>
 
-  <!-- メインメニュー -->
   <nav class="editor-menu">
-  <button data-menu="file">ファイル</button>
-  <button data-menu="edit">編集</button>
-  <button data-menu="view">表示</button>
-  <button data-menu="model">モデル</button>
-  <button data-menu="mesh">メッシュ</button>
-  <button data-menu="animation">アニメーション</button>
-  <button data-menu="help">ヘルプ</button>
+    <button data-menu="file">ファイル</button>
+    <button data-menu="edit">編集</button>
+    <button data-menu="view">表示</button>
+    <button data-menu="model">モデル</button>
+    <button data-menu="mesh">メッシュ</button>
+    <button data-menu="animation">アニメーション</button>
+    <button data-menu="help">ヘルプ</button>
   </nav>
 
-<div id="menuDropdown" class="menu-dropdown" hidden></div>
+  <div id="menuDropdown" class="menu-dropdown" hidden></div>
 
-  <!-- エディター全体 -->
   <main class="editor-layout">
 
-    <!-- 左パネル -->
     <aside class="left-panel">
 
       <section class="panel-section">
-
         <div class="panel-title">ツール</div>
 
         <div class="tool-grid">
@@ -94,8 +86,11 @@
             🪣<span>バケツ</span>
           </button>
 
-        </div>
+          <button class="tool-button" data-tool="eyedropper">
+            💧<span>スポイト</span>
+          </button>
 
+        </div>
       </section>
 
       <section class="panel-section parts-section">
@@ -126,11 +121,9 @@
 
     </aside>
 
-    <!-- 中央キャンバス -->
     <section class="canvas-area">
 
       <div class="canvas-toolbar">
-
         <span>MODEL VIEW</span>
 
         <div class="canvas-controls">
@@ -139,7 +132,6 @@
           <button id="zoomInButton">＋</button>
           <button id="fitCanvasButton">全体表示</button>
         </div>
-
       </div>
 
       <div class="canvas-wrapper">
@@ -164,15 +156,13 @@
 
     </section>
 
-    <!-- 右パネル -->
     <div id="panelResizeHandle" class="panel-resize-handle">
       <span></span>
     </div>
 
     <aside class="right-panel">
-      
-      <section class="panel-section">
 
+      <section class="panel-section">
         <div class="panel-title">プロパティ</div>
 
         <div id="propertyContent">
@@ -180,11 +170,9 @@
             パーツを選択してください
           </div>
         </div>
-
       </section>
 
       <section class="panel-section">
-
         <div class="panel-heading">
           <span>パラメータ</span>
           <button id="addParameterButton">＋</button>
@@ -195,11 +183,9 @@
             パラメータはまだありません
           </div>
         </div>
-
       </section>
 
       <section class="panel-section">
-
         <div class="panel-heading">
           <span>デフォーマ</span>
           <button id="addDeformerButton">＋</button>
@@ -210,26 +196,24 @@
             デフォーマはまだありません
           </div>
         </div>
-
       </section>
 
     </aside>
 
   </main>
 
-  <!-- タイムライン -->
   <section class="timeline-panel">
 
-<div class="timeline-header">
-  <span>タイムライン</span>
+    <div class="timeline-header">
+      <span>タイムライン</span>
 
-  <div class="timeline-controls">
-    <button id="timelineToggleButton">▲ 閉じる</button>
-    <button id="playButton">▶</button>
-    <button id="stopButton">■</button>
-    <button id="addKeyframeButton">＋ キーフレーム</button>
-  </div>
-</div>
+      <div class="timeline-controls">
+        <button id="timelineToggleButton">▲ 閉じる</button>
+        <button id="playButton">▶</button>
+        <button id="stopButton">■</button>
+        <button id="addKeyframeButton">＋ キーフレーム</button>
+      </div>
+    </div>
 
     <div class="timeline-content">
       <canvas id="timelineCanvas"></canvas>
