@@ -7,7 +7,9 @@ const DEFAULT_SETTINGS = {
   opacity: 1,
   eraser: false,
   smoothing: 0.35,
-  taper: 0.35
+  taper: 0.35,
+  brushShape: "round",
+  pressureSensitivity: 1
 };
 
 function clamp(value, min, max) {
@@ -56,24 +58,18 @@ export function initializePaintManager(state) {
     3
   );
 
-  state.symmetryHorizontal =
-    Boolean(state.symmetryHorizontal);
+  state.symmetryHorizontal = Boolean(state.symmetryHorizontal);
+  state.symmetryVertical = Boolean(state.symmetryVertical);
 
-  state.symmetryVertical =
-    Boolean(state.symmetryVertical);
+  state.symmetryCenterX = Number.isFinite(state.symmetryCenterX)
+    ? state.symmetryCenterX
+    : 0;
 
-  state.symmetryCenterX =
-    Number.isFinite(state.symmetryCenterX)
-      ? state.symmetryCenterX
-      : 0;
+  state.symmetryCenterY = Number.isFinite(state.symmetryCenterY)
+    ? state.symmetryCenterY
+    : 0;
 
-  state.symmetryCenterY =
-    Number.isFinite(state.symmetryCenterY)
-      ? state.symmetryCenterY
-      : 0;
-
-  state.showSymmetryGuides =
-    state.showSymmetryGuides !== false;
+  state.showSymmetryGuides = state.showSymmetryGuides !== false;
 
   state.parts.forEach(part => {
     if (!Array.isArray(part.paintStrokes)) {
@@ -113,6 +109,21 @@ export function setPaintSettings(state, settings = {}) {
 
   if (Number.isFinite(settings.taper)) {
     manager.taper = clamp(settings.taper, 0, 1);
+  }
+
+  if (
+    settings.brushShape === "round" ||
+    settings.brushShape === "square"
+  ) {
+    manager.brushShape = settings.brushShape;
+  }
+
+  if (Number.isFinite(settings.pressureSensitivity)) {
+    manager.pressureSensitivity = clamp(
+      settings.pressureSensitivity,
+      0,
+      1
+    );
   }
 
   state.refreshPaintUI?.();
@@ -193,7 +204,6 @@ export function beginPaintStroke(state, partId, point) {
   recordHistory(state);
 
   const firstPoint = createStrokePoint(point);
-
   const symmetry = getSymmetrySettings(state);
 
   const stroke = {
@@ -204,6 +214,8 @@ export function beginPaintStroke(state, partId, point) {
     eraser: manager.eraser,
     smoothing: manager.smoothing ?? 0.35,
     taper: manager.taper ?? 0.35,
+    brushShape: manager.brushShape || "round",
+    pressureSensitivity: manager.pressureSensitivity ?? 1,
     symmetry,
     points: [firstPoint]
   };
@@ -400,9 +412,7 @@ export function clearPartPaint(state, partId) {
   }
 
   recordHistory(state);
-
   part.paintStrokes = [];
-
   recordHistory(state);
 
   state.project.modified = true;
@@ -419,7 +429,10 @@ export function getPartPaintStrokes(state, partId) {
   return [...(part?.paintStrokes || [])];
 }
 
+// ========================================
 // 塗りつぶし（バケツ）
+// ========================================
+
 export function fillPartArea(
   state,
   partId,
