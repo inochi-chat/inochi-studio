@@ -16,6 +16,10 @@ import {
   getOriginalPartPointFromDeformed
 } from "../deformers/deformed-geometry.js";
 
+import {
+  setPaintSettings
+} from "../painting/paint-manager.js";
+
 export function handlePointerDown(
   event,
   {
@@ -119,6 +123,104 @@ export function handlePointerDown(
   interaction.pointerId = event.pointerId;
   interaction.lastX = event.clientX;
   interaction.lastY = event.clientY;
+
+  // スポイト
+  if (tool === "eyedropper") {
+    event.preventDefault();
+
+    const rect = canvas.getBoundingClientRect();
+
+    const pixelX = Math.floor(
+      point.x * canvas.width / rect.width
+    );
+
+    const pixelY = Math.floor(
+      point.y * canvas.height / rect.height
+    );
+
+    if (
+      pixelX < 0 ||
+      pixelY < 0 ||
+      pixelX >= canvas.width ||
+      pixelY >= canvas.height
+    ) {
+      interaction.pointerId = null;
+      interaction.dragging = false;
+      return;
+    }
+
+    try {
+      const context = state.context ||
+        canvas.getContext("2d", {
+          willReadFrequently: true
+        });
+
+      if (!context) {
+        throw new Error("Canvas context not found");
+      }
+
+      const pixel = context.getImageData(
+        pixelX,
+        pixelY,
+        1,
+        1
+      ).data;
+
+      if (pixel[3] === 0) {
+        state.editorStatus &&
+          (state.editorStatus.textContent =
+            "透明な場所からは色を取得できません");
+
+        interaction.pointerId = null;
+        interaction.dragging = false;
+        return;
+      }
+
+      const hex = "#" +
+        [pixel[0], pixel[1], pixel[2]]
+          .map(value =>
+            value.toString(16).padStart(2, "0")
+          )
+          .join("");
+
+      setPaintSettings(state, {
+        color: hex,
+        eraser: false
+      });
+
+      // スポイト後はブラシへ戻す
+      state.activeTool = "brush";
+
+      document.querySelectorAll(".tool-button").forEach(button => {
+        button.classList.toggle(
+          "active",
+          button.dataset.tool === "brush"
+        );
+      });
+
+      state.refreshPaintUI?.();
+      state.refreshPaletteUI?.();
+
+      if (state.editorStatus) {
+        state.editorStatus.textContent =
+          `スポイトで ${hex} を取得しました`;
+      }
+
+    } catch (error) {
+      console.error("スポイトで色を取得できませんでした:", error);
+
+      if (state.editorStatus) {
+        state.editorStatus.textContent =
+          "色を取得できませんでした";
+      }
+    }
+
+    interaction.pointerId = null;
+    interaction.dragging = false;
+
+    render();
+    return;
+  }
 
   // バケツ塗りつぶし
   if (tool === "fill") {
