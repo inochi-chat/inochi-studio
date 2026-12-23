@@ -1,6 +1,22 @@
 
 import { recordHistory } from "../core/history-manager.js";
 
+export const PAINT_BLEND_MODES = [
+  { value: "source-over", label: "通常" },
+  { value: "multiply", label: "乗算" },
+  { value: "screen", label: "スクリーン" },
+  { value: "overlay", label: "オーバーレイ" },
+  { value: "darken", label: "比較（暗）" },
+  { value: "lighten", label: "比較（明）" },
+  { value: "color-dodge", label: "覆い焼きカラー" },
+  { value: "color-burn", label: "焼き込みカラー" },
+  { value: "hard-light", label: "ハードライト" },
+  { value: "soft-light", label: "ソフトライト" },
+  { value: "difference", label: "差の絶対値" },
+  { value: "exclusion", label: "除外" },
+  { value: "lighter", label: "加算" }
+];
+
 function getNextLayerId(layers) {
   let maxId = 0;
 
@@ -14,14 +30,35 @@ function getNextLayerId(layers) {
   return maxId + 1;
 }
 
+function isValidBlendMode(mode) {
+  return PAINT_BLEND_MODES.some(item => item.value === mode);
+}
+
+function normalizeLayer(layer, index) {
+  return {
+    ...layer,
+    name: String(layer.name || `レイヤー ${index + 1}`).slice(0, 30),
+    visible: layer.visible !== false,
+    opacity: Number.isFinite(layer.opacity)
+      ? Math.max(0, Math.min(1, layer.opacity))
+      : 1,
+    blendMode: isValidBlendMode(layer.blendMode)
+      ? layer.blendMode
+      : "source-over"
+  };
+}
+
 export function initializePaintLayers(state) {
   if (!Array.isArray(state.paintLayers) || !state.paintLayers.length) {
     state.paintLayers = [{
       id: "paint_layer_1",
       name: "レイヤー 1",
       visible: true,
-      opacity: 1
+      opacity: 1,
+      blendMode: "source-over"
     }];
+  } else {
+    state.paintLayers = state.paintLayers.map(normalizeLayer);
   }
 
   state.paintLayerNextId = getNextLayerId(state.paintLayers);
@@ -56,7 +93,8 @@ export function createPaintLayer(state) {
     id: `paint_layer_${number}`,
     name: `レイヤー ${number}`,
     visible: true,
-    opacity: 1
+    opacity: 1,
+    blendMode: "source-over"
   };
 
   recordHistory(state);
@@ -92,9 +130,7 @@ export function renamePaintLayer(state, layerId, name) {
   }
 
   recordHistory(state);
-
   layer.name = nextName.slice(0, 30);
-
   recordHistory(state);
 
   state.refreshPaintLayersUI?.();
@@ -110,9 +146,7 @@ export function setPaintLayerVisibility(state, layerId, visible) {
   if (layer.visible === Boolean(visible)) return true;
 
   recordHistory(state);
-
   layer.visible = Boolean(visible);
-
   recordHistory(state);
 
   state.refreshPaintLayersUI?.();
@@ -134,7 +168,26 @@ export function setPaintLayerOpacity(state, layerId, opacity) {
     state.project.modified = true;
   }
 
-  // スライダー操作中はパネルを作り直さない
+  state.requestRender?.();
+  return true;
+}
+
+export function setPaintLayerBlendMode(state, layerId, blendMode) {
+  const layer = state.paintLayers?.find(item => item.id === layerId);
+
+  if (!layer || !isValidBlendMode(blendMode)) {
+    return false;
+  }
+
+  if (layer.blendMode === blendMode) {
+    return true;
+  }
+
+  recordHistory(state);
+  layer.blendMode = blendMode;
+  recordHistory(state);
+
+  state.refreshPaintLayersUI?.();
   state.requestRender?.();
 
   return true;
@@ -312,6 +365,19 @@ function createPaintLayersUI(state) {
       font-size: 11px;
       line-height: 1.5;
     }
+
+    #paintLayersPanel .paint-layer-blend {
+      display: block;
+      width: 100%;
+      min-height: 36px;
+      margin-top: 9px;
+      padding: 6px 8px;
+      border: 1px solid #55536e;
+      border-radius: 7px;
+      background: #29283b;
+      color: white;
+      font-size: 12px;
+    }
   `;
 
   panel.append(style);
@@ -378,6 +444,33 @@ function createPaintLayersUI(state) {
 
       top.append(visibility, name, rename);
 
+      const blendLabel = document.createElement("div");
+      blendLabel.className = "paint-layer-help";
+      blendLabel.textContent = "合成モード";
+
+      const blendSelect = document.createElement("select");
+      blendSelect.className = "paint-layer-blend";
+      blendSelect.setAttribute("aria-label", "合成モード");
+
+      for (const mode of PAINT_BLEND_MODES) {
+        const option = document.createElement("option");
+        option.value = mode.value;
+        option.textContent = mode.label;
+        blendSelect.append(option);
+      }
+
+      blendSelect.value = isValidBlendMode(layer.blendMode)
+        ? layer.blendMode
+        : "source-over";
+
+      blendSelect.addEventListener("change", () => {
+        setPaintLayerBlendMode(
+          state,
+          layer.id,
+          blendSelect.value
+        );
+      });
+
       const opacityLabel = document.createElement("div");
       opacityLabel.className = "paint-layer-help";
       opacityLabel.textContent =
@@ -393,7 +486,6 @@ function createPaintLayersUI(state) {
         Math.round((layer.opacity ?? 1) * 100)
       );
 
-      // 操作開始前の状態を履歴に保存
       opacity.addEventListener("focus", () => {
         recordHistory(state);
       });
@@ -411,7 +503,6 @@ function createPaintLayersUI(state) {
           `不透明度：${value}%`;
       });
 
-      // 操作終了後の状態を履歴に保存
       opacity.addEventListener("change", () => {
         recordHistory(state);
       });
@@ -450,7 +541,16 @@ function createPaintLayersUI(state) {
       });
 
       actions.append(up, down, remove);
-      item.append(top, opacityLabel, opacity, actions);
+
+      item.append(
+        top,
+        blendLabel,
+        blendSelect,
+        opacityLabel,
+        opacity,
+        actions
+      );
+
       list.append(item);
     });
   };
