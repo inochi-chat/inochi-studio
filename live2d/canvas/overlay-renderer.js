@@ -368,12 +368,13 @@ export function drawRotationDeformers(state, context) {
   const { width, height } = getPartSize(part);
 
   // 回転中心はデフォーマーの座標を使用
-  const center = partPointToScreen(
-    state,
-    part,
-    (deformer.x || 0) - (part.x || 0),
-    (deformer.y || 0) - (part.y || 0)
-  );
+  const center = {
+    x: (deformer.x || 0) * (state.zoom || 1) +
+      (state.panX || 0),
+
+    y: (deformer.y || 0) * (state.zoom || 1) +
+      (state.panY || 0)
+  };
 
   const zoom = Math.max(0.1, state.zoom || 1);
 
