@@ -59,6 +59,9 @@ import { initializeSoloLock } from "./ui/solo-lock.js?v=2500";
 
 import { initializeLightExport } from "./ui/light-export.js?v=2500";
 
+// 設定画面の整理
+import { initializeSettingsOrganizer } from "./ui/settings-organizer.js";
+
 // =====================================
 // エディター状態
 // =====================================
@@ -72,70 +75,43 @@ window.inochiLive2D = state;
 // =====================================
 
 function startEditor() {
-
-  // -------------------------------------
-  // 基本エディター
-  // -------------------------------------
-
   initializeEditor(state);
   initializePartGroups(state);
 
-  // -------------------------------------
   // 編集履歴
-  // -------------------------------------
-
   initializeHistory(state);
   initializeHistoryControls(state);
 
-  // -------------------------------------
   // デフォーマ
-  // -------------------------------------
-
   initializeDeformerManager(state);
   initializeDeformerUI(state);
 
-  // -------------------------------------
   // メッシュ
-  // -------------------------------------
-
   initializeMeshManager(state);
   initializeMeshEditor(state);
   initializeMeshControls(state);
 
-  // -------------------------------------
   // パネル操作
-  // -------------------------------------
-
   initializePanelResizer();
   initializeTimelineToggle();
   initializePanelReset();
 
-  // -------------------------------------
   // キャンバス空状態表示
-  // -------------------------------------
-
   const syncCanvasEmpty = () => {
     const empty = document.getElementById("canvasEmpty");
-
     if (!empty) return;
 
     const hasParts = (state.parts || []).length > 0;
-
     empty.style.display = hasParts ? "none" : "";
     empty.style.pointerEvents = hasParts ? "none" : "";
   };
 
   state.syncCanvasEmpty = syncCanvasEmpty;
 
-  // -------------------------------------
   // 描画更新
-  // -------------------------------------
-
   state.requestRender = () => {
     syncCanvasEmpty();
-
     renderCanvas(state);
-
     state.requestTimelineRender?.();
   };
 
@@ -144,100 +120,64 @@ function startEditor() {
 
   setInterval(syncCanvasEmpty, 500);
 
-  // -------------------------------------
   // 物理演算
-  // -------------------------------------
-
   initializePhysicsManager(state);
   initializePhysicsUI(state);
 
-  // -------------------------------------
   // パラメータ
-  // -------------------------------------
-
   initializeParameterControls(state);
 
-  // -------------------------------------
   // まばたき
-  // -------------------------------------
-
   initializeAutoBlink(state);
   initializeSimpleBlinkSetup(state);
 
-  // -------------------------------------
   // アニメーション
-  // -------------------------------------
-
   initializeKeyframeEditor(state);
   initializeAnimationControls(state);
 
-  // -------------------------------------
   // タイムライン
-  // -------------------------------------
-
   initializeTimelineUI(state);
 
-  // -------------------------------------
   // プロジェクト
-  // -------------------------------------
-
   initializeProjectControls(
     state,
     renderParameterUI,
     initializeHistory
   );
 
-  // -------------------------------------
   // メニュー
-  // -------------------------------------
-
   initializeEditorMenu();
 
-  // -------------------------------------
   // モバイルUI
-  // -------------------------------------
-
   initializeMobileUsability(state);
   initializeTopBar(state);
 
-  // -------------------------------------
   // チャット連携
-  // -------------------------------------
-
   initializeChatLink(state);
 
-  // -------------------------------------
   // 機能パック
-  // -------------------------------------
-
   initializeFeaturePack(state);
   initializeFeaturesAll(state);
 
-  // -------------------------------------
   // AI画像編集
-  // -------------------------------------
-
   initializeAiCutout(state);
   initializeSheetSlicer(state);
   initializeSheetPartsImport(state);
   initializeInpaint(state);
 
-  // -------------------------------------
   // 選択・操作ツール
-  // -------------------------------------
-
   initializeSelectTools(state);
   initializePartSelect(state);
   initializeScaleTool(state);
   initializeMeshPoints(state);
   initializeSoloLock(state);
 
-  // -------------------------------------
   // 書き出し
-  // -------------------------------------
-
   initializePartExport(state);
   initializeLightExport(state);
+
+  // すべての設定UIを作成したあとで整理する
+  initializeSettingsOrganizer();
 
   console.log("Inochi Studio 起動処理完了");
 }
