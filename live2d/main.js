@@ -1,9 +1,9 @@
 
 import { createEditorState } from "./core/editor-state.js";
-import { initializeEditor } from "./core/editor-init.js?v=2900";
-import { renderCanvas } from "./canvas/canvas-renderer.js?v=2900";
+import { initializeEditor } from "./core/editor-init.js?v=3000";
+import { renderCanvas } from "./canvas/canvas-renderer.js?v=3000";
 
-import { initializePhysicsManager } from "./physics/physics-manager.js";
+import { initializePhysicsManager } from "./physics/physics-manager.js?v=3000";
 import { initializePhysicsUI } from "./physics/physics-ui.js";
 import { initializePartGroups } from "./parts/part-groups.js";
 
@@ -38,8 +38,8 @@ import { initializeEditorMenu } from "./ui/editor-menu.js";
 import { initializeChatLink } from "./core/chat-link.js?v=2500";
 
 // スマホUIはキャッシュを更新
-import { initializeMobileUsability } from "./ui/mobile-usability.js?v=2900";
-import { initializeTopBar } from "./ui/topbar.js?v=2900";
+import { initializeMobileUsability } from "./ui/mobile-usability.js?v=3000";
+import { initializeTopBar } from "./ui/topbar.js?v=3000";
 
 import { initializeFeaturePack } from "./ui/feature-pack.js?v=2500";
 import { initializeFeaturesAll } from "./ui/features-all.js?v=2500";
@@ -140,10 +140,18 @@ function startEditor() {
     // 描画処理
     // =====================================
 
+    let renderQueued = false;
+
     state.requestRender = () => {
-      syncCanvasEmpty();
-      renderCanvas(state);
-      state.requestTimelineRender?.();
+      if (renderQueued) return;
+      renderQueued = true;
+
+      requestAnimationFrame(() => {
+        renderQueued = false;
+        syncCanvasEmpty();
+        renderCanvas(state);
+        state.requestTimelineRender?.();
+      });
     };
 
     renderCanvas(state);
