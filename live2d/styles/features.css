@@ -19,9 +19,9 @@
   border-radius: 10px;
   background: var(--workspace-panel-inner);
   color: var(--workspace-text);
-}
   cursor: pointer;
   touch-action: manipulation;
+}
 
 /* モーダル */
 
