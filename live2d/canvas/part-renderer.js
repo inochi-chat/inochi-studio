@@ -99,7 +99,7 @@ function drawSinglePart(state, context, part, width, height, scale) {
     Math.min(1, part.opacity ?? 1)
   );
 
-  // 回転デフォーマーをパーツ中心に適用
+   // 回転デフォーマーを指定中心で適用
   const rotationDeformer = getRotationDeformer(
     state,
     part.id
@@ -107,11 +107,11 @@ function drawSinglePart(state, context, part, width, height, scale) {
 
   if (rotationDeformer) {
     const centerX =
-      ((part.x || 0) + width / 2) * scale +
+      (rotationDeformer.x || 0) * scale +
       (state.panX || 0);
 
     const centerY =
-      ((part.y || 0) + height / 2) * scale +
+      (rotationDeformer.y || 0) * scale +
       (state.panY || 0);
 
     const rotation =
