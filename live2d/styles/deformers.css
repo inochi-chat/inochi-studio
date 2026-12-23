@@ -1,0 +1,188 @@
+
+/* =====================================
+   INOCHI STUDIO - DEFORMERS
+   デフォーマー専用スタイル
+===================================== */
+
+/* DEFORMER PANEL */
+
+#deformerList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* DEFORMER TYPE SELECTOR */
+
+#deformerTypeSelector {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  margin-bottom: 8px;
+  padding: 9px;
+  color: #ffffff;
+  background: #20202d;
+  border: 1px solid #666;
+  border-radius: 7px;
+  font-size: 13px;
+}
+
+/* DEFORMER ITEM */
+
+.deformer-item {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  margin-bottom: 7px;
+  padding: 8px;
+  border: 1px solid #555;
+  border-radius: 8px;
+  background: #292938;
+}
+
+.deformer-item.selected {
+  background: #454568;
+  border-color: #a78bfa;
+}
+
+/* DEFORMER TITLE */
+
+.deformer-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.deformer-tree-label {
+  flex: 0 0 auto;
+  color: #aaa;
+  font-size: 12px;
+}
+
+.deformer-select-button {
+  flex: 1;
+  min-width: 0;
+  padding: 7px;
+  color: #ffffff;
+  background: #303044;
+  border: 1px solid #555;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: bold;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* DEFORMER INFO */
+
+.deformer-info {
+  color: #bbb;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.deformer-parent-label {
+  color: #ccc;
+  font-size: 11px;
+}
+
+.deformer-parent-select {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px;
+  color: #ffffff;
+  background: #20202d;
+  border: 1px solid #555;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+/* ROTATION CONTROL */
+
+.deformer-rotation-control {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 8px;
+  background: #20202d;
+  border-radius: 7px;
+}
+
+.deformer-rotation-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: #ddd;
+  font-size: 12px;
+}
+
+.deformer-rotation-control input[type="range"] {
+  width: 100%;
+  min-width: 0;
+  accent-color: #a78bfa;
+}
+
+/* DEFORMER ACTIONS */
+
+.deformer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.deformer-actions button {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px;
+  color: #ffffff;
+  background: #303044;
+  border: 1px solid #555;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.deformer-actions button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.deformer-actions .deformer-delete-button {
+  background: #633c4b;
+  border-color: #966070;
+}
+
+.deformer-actions .deformer-lock-button.active {
+  background: #514078;
+  border-color: #a78bfa;
+}
+
+/* DEFORMER EMPTY STATE */
+
+#deformerList .empty-message {
+  padding: 18px 8px;
+  color: #9292a5;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+/* SMALL SCREEN */
+
+@media (max-width: 600px) {
+  .deformer-actions button {
+    min-height: 40px;
+  }
+
+  .deformer-rotation-control input[type="range"] {
+    min-height: 36px;
+  }
+}
