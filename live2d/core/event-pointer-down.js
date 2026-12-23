@@ -270,9 +270,33 @@ export function handlePointerDown(
     return;
   }
 
-  // マスク描画
+    // マスク描画
   if (tool === "mask") {
     event.preventDefault();
+
+    // まずタップ位置のパーツを調べる
+    const hitPart = pickPartAt(point, zoom, tool);
+
+    // 別のパーツをタップした場合は選択だけ行う
+    // 描画は次の操作から開始する
+    if (
+      hitPart &&
+      hitPart.id !== state.selectedPartId
+    ) {
+      selectPart(state, hitPart.id);
+
+      state.refreshPartList?.();
+      state.onPartSelected?.(hitPart);
+      state.refreshPaintUI?.();
+      state.refreshMaskUI?.();
+
+      interaction.pointerId = null;
+      interaction.dragging = false;
+      interaction.masking = false;
+
+      render();
+      return;
+    }
 
     const part = state.parts.find(
       item => item.id === state.selectedPartId
