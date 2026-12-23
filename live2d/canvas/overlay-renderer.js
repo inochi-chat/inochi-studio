@@ -169,11 +169,6 @@ export function drawResizeHandles(state, context) {
   const part = state.parts.find(
     item => item.id === state.selectedPartId
   );
-  
-export function drawResizeHandles(state, context) {
-  const part = state.parts.find(
-    item => item.id === state.selectedPartId
-  );
 
   if (!part || !part.image) return;
 
