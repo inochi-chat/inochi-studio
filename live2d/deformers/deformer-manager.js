@@ -1,6 +1,7 @@
 
 import { recordHistory } from "../core/history-manager.js";
 import { createWarpDeformer } from "./warp-deformer.js";
+import { createRotationDeformer } from "./rotation-deformer.js";
 
 function getNextId(deformers) {
   let maxId = 0;
@@ -30,9 +31,10 @@ function ensureManager(state) {
 
   const manager = state.deformerManager;
 
-  if (!Number.isFinite(manager.nextId)) {
-    manager.nextId = getNextId(state.deformers);
-  }
+  manager.nextId = Math.max(
+    Number(manager.nextId) || 1,
+    getNextId(state.deformers)
+  );
 
   if (
     manager.selectedDeformerId &&
@@ -57,7 +59,6 @@ function notifyChanges(state) {
   state.refreshDeformerList?.();
 }
 
-// パーツの実際の画像サイズを取得
 function getPartDimensions(part) {
   const imageWidth =
     part.image?.naturalWidth ||
@@ -143,23 +144,51 @@ export function createDeformer(state, options = {}) {
     Math.min(30, Math.floor(options.rows ?? 2))
   );
 
-  const warp = createWarpDeformer({
-    width,
-    height,
-    columns,
-    rows
-  });
+  const type = options.type === "rotation"
+    ? "rotation"
+    : "warp";
 
   const id = `deformer_${manager.nextId++}`;
 
+  const x = options.x ?? part?.x ?? 0;
+  const y = options.y ?? part?.y ?? 0;
+
+  let deformationData = {};
+
+  if (type === "rotation") {
+    deformationData = createRotationDeformer({
+      x,
+      y,
+      rotation: options.rotation ?? 0,
+      minRotation: options.minRotation ?? -180,
+      maxRotation: options.maxRotation ?? 180,
+      scaleX: options.scaleX ?? 1,
+      scaleY: options.scaleY ?? 1,
+      locked: options.locked ?? false
+    });
+  } else {
+    deformationData = {
+      warp: createWarpDeformer({
+        width,
+        height,
+        columns,
+        rows
+      })
+    };
+  }
+
   const deformer = {
     id,
-    name: options.name?.trim() || "新しいデフォーマー",
-    type: options.type || "warp",
+    name: options.name?.trim() ||
+      (type === "rotation"
+        ? "新しい回転デフォーマー"
+        : "新しいワープデフォーマー"),
+
+    type,
     partId: options.partId || null,
 
-    x: options.x ?? part?.x ?? 0,
-    y: options.y ?? part?.y ?? 0,
+    x,
+    y,
 
     width,
     height,
@@ -174,12 +203,11 @@ export function createDeformer(state, options = {}) {
     visible: options.visible ?? true,
     locked: options.locked ?? false,
 
-    warp,
+    ...deformationData,
 
     createdAt: Date.now()
   };
 
-  // 親IDが指定されている場合は存在を確認
   if (deformer.parentId) {
     const parent = getDeformerById(
       state,
@@ -289,7 +317,6 @@ export function removeDeformer(state, deformerId) {
 
   recordHistory(state);
 
-  // 親から自分を取り除く
   if (deformer.parentId) {
     const parent = getDeformerById(
       state,
@@ -303,7 +330,6 @@ export function removeDeformer(state, deformerId) {
     }
   }
 
-  // 子デフォーマーの親を解除
   for (const child of state.deformers) {
     if (child.parentId === deformerId) {
       child.parentId = null;
@@ -314,10 +340,8 @@ export function removeDeformer(state, deformerId) {
     );
   }
 
-  // デフォーマーを削除
   state.deformers.splice(index, 1);
 
-  // パーツとの関連付けを解除
   for (const part of state.parts || []) {
     part.deformerIds = (
       part.deformerIds || []
