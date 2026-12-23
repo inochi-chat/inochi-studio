@@ -107,6 +107,11 @@ body.live2d-editor *::after {
   font-weight: bold;
 }
 
+.panel-title {
+  letter-spacing: .08em;
+  opacity: .92;
+}
+
 /* =====================================
    PARTS AND GROUPS
 ===================================== */
