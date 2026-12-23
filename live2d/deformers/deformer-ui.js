@@ -15,6 +15,10 @@ import {
   isDeformerDescendant
 } from "./deformer-hierarchy.js";
 
+import {
+  setDeformerRotation
+} from "./deformer-transform.js";
+
 export function initializeDeformerUI(state) {
   const list = document.getElementById("deformerList");
   const addButton = document.getElementById("addDeformerButton");
@@ -26,6 +30,39 @@ export function initializeDeformerUI(state) {
 
   if (state.deformerUIInitialized) return;
   state.deformerUIInitialized = true;
+
+  // デフォーマーの種類選択
+  const typeSelector = document.createElement("select");
+
+  typeSelector.id = "deformerTypeSelector";
+
+  Object.assign(typeSelector.style, {
+    width: "100%",
+    padding: "9px",
+    marginBottom: "8px",
+    borderRadius: "7px",
+    background: "#20202d",
+    color: "#fff",
+    border: "1px solid #666",
+    fontSize: "13px"
+  });
+
+  const typeOptions = [
+    { value: "warp", label: "ワープデフォーマー" },
+    { value: "rotation", label: "回転デフォーマー" }
+  ];
+
+  for (const item of typeOptions) {
+    const option = document.createElement("option");
+    option.value = item.value;
+    option.textContent = item.label;
+    typeSelector.appendChild(option);
+  }
+
+  addButton.parentNode.insertBefore(
+    typeSelector,
+    addButton
+  );
 
   function makeButton(label, action) {
     const button = document.createElement("button");
@@ -72,7 +109,6 @@ export function initializeDeformerUI(state) {
     for (const candidate of deformers) {
       if (candidate.id === deformer.id) continue;
 
-      // 自分の子孫を親にすることは禁止
       if (
         isDeformerDescendant(
           state,
@@ -95,12 +131,10 @@ export function initializeDeformerUI(state) {
     select.value = deformer.parentId || "";
 
     select.addEventListener("change", () => {
-      const parentId = select.value || null;
-
       const success = setDeformerParent(
         state,
         deformer.id,
-        parentId
+        select.value || null
       );
 
       if (!success) {
@@ -112,6 +146,72 @@ export function initializeDeformerUI(state) {
     });
 
     return select;
+  }
+
+  function makeRotationControl(deformer) {
+    const container = document.createElement("div");
+
+    Object.assign(container.style, {
+      display: "flex",
+      flexDirection: "column",
+      gap: "5px",
+      padding: "8px",
+      borderRadius: "7px",
+      background: "#20202d"
+    });
+
+    const heading = document.createElement("div");
+
+    Object.assign(heading.style, {
+      display: "flex",
+      justifyContent: "space-between",
+      fontSize: "12px",
+      color: "#ddd"
+    });
+
+    const label = document.createElement("span");
+    label.textContent = "回転角度";
+
+    const valueLabel = document.createElement("span");
+
+    const slider = document.createElement("input");
+
+    slider.type = "range";
+    slider.min = "-180";
+    slider.max = "180";
+    slider.step = "1";
+    slider.value = String(deformer.rotation || 0);
+    slider.disabled = Boolean(deformer.locked);
+
+    slider.style.width = "100%";
+    slider.style.accentColor = "#a78bfa";
+
+    function updateLabel() {
+      valueLabel.textContent =
+        `${Number(slider.value)}°`;
+    }
+
+    updateLabel();
+
+    slider.addEventListener("input", () => {
+      const success = setDeformerRotation(
+        state,
+        deformer.id,
+        Number(slider.value)
+      );
+
+      if (!success) {
+        slider.value = String(deformer.rotation || 0);
+      }
+
+      updateLabel();
+      state.requestRender?.();
+    });
+
+    heading.append(label, valueLabel);
+    container.append(heading, slider);
+
+    return container;
   }
 
   function getDepth(deformer) {
@@ -136,10 +236,9 @@ export function initializeDeformerUI(state) {
       return;
     }
 
-    // 親が先に表示されるよう階層順に並べる
-    const sorted = [...deformers].sort((a, b) => {
-      return getDepth(a) - getDepth(b);
-    });
+    const sorted = [...deformers].sort(
+      (a, b) => getDepth(a) - getDepth(b)
+    );
 
     for (const deformer of sorted) {
       const depth = getDepth(deformer);
@@ -171,9 +270,7 @@ export function initializeDeformerUI(state) {
 
       const treeLabel = document.createElement("span");
 
-      treeLabel.textContent =
-        depth > 0 ? "└" : "◆";
-
+      treeLabel.textContent = depth > 0 ? "└" : "◆";
       treeLabel.style.color = "#aaa";
       treeLabel.style.fontSize = "12px";
 
@@ -196,7 +293,8 @@ export function initializeDeformerUI(state) {
       const info = document.createElement("div");
 
       info.textContent =
-        `${deformer.type} / ${deformer.width} × ${deformer.height}`;
+        `${deformer.type === "rotation" ? "回転" : "ワープ"} / ` +
+        `${deformer.width} × ${deformer.height}`;
 
       Object.assign(info.style, {
         fontSize: "11px",
@@ -213,6 +311,8 @@ export function initializeDeformerUI(state) {
       });
 
       const parentSelector = makeParentSelector(deformer);
+
+      const rotationControl = makeRotationControl(deformer);
 
       const actions = document.createElement("div");
 
@@ -292,6 +392,7 @@ export function initializeDeformerUI(state) {
         info,
         parentLabel,
         parentSelector,
+        rotationControl,
         actions
       );
 
@@ -309,9 +410,15 @@ export function initializeDeformerUI(state) {
       return;
     }
 
+    const type = typeSelector.value;
+
     const deformer = createDeformer(state, {
       partId: part.id,
-      name: `${part.name || "パーツ"}のデフォーマー`,
+      name:
+        type === "rotation"
+          ? `${part.name || "パーツ"}の回転デフォーマー`
+          : `${part.name || "パーツ"}のワープデフォーマー`,
+      type,
       columns: 2,
       rows: 2
     });
