@@ -1,5 +1,5 @@
 
-import { initializeCanvas } from "../canvas/canvas-manager.js";
+import { initializeCanvas } from "../canvas/canvas-manager.js?v=3000";
 import { initializePartManager } from "../parts/part-manager.js";
 import { initializePartList } from "../parts/part-list.js";
 import { initializePartTransformUI } from "../parts/part-transform-ui.js";
