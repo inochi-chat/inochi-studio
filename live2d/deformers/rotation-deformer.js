@@ -1,21 +1,64 @@
 
+function isFiniteNumber(value) {
+  return Number.isFinite(Number(value));
+}
+
+function getNumber(value, fallback = 0) {
+  return isFiniteNumber(value)
+    ? Number(value)
+    : fallback;
+}
+
+function clampRotation(deformer, rotation) {
+  const min = getNumber(deformer.minRotation, -180);
+  const max = getNumber(deformer.maxRotation, 180);
+
+  return Math.max(
+    min,
+    Math.min(max, rotation)
+  );
+}
+
 export function createRotationDeformer(options = {}) {
-  return {
+  const minRotation = getNumber(
+    options.minRotation,
+    -180
+  );
+
+  const maxRotation = Math.max(
+    minRotation,
+    getNumber(options.maxRotation, 180)
+  );
+
+  const deformer = {
     type: "rotation",
 
-    x: options.x ?? 0,
-    y: options.y ?? 0,
+    x: getNumber(options.x),
+    y: getNumber(options.y),
 
-    rotation: options.rotation ?? 0,
+    rotation: 0,
 
-    minRotation: options.minRotation ?? -180,
-    maxRotation: options.maxRotation ?? 180,
+    minRotation,
+    maxRotation,
 
-    scaleX: options.scaleX ?? 1,
-    scaleY: options.scaleY ?? 1,
+    scaleX: getNumber(options.scaleX, 1),
+    scaleY: getNumber(options.scaleY, 1),
 
-    locked: false
+    locked: Boolean(options.locked),
+
+    originalX: getNumber(options.x),
+    originalY: getNumber(options.y),
+    originalRotation: 0
   };
+
+  deformer.rotation = clampRotation(
+    deformer,
+    getNumber(options.rotation)
+  );
+
+  deformer.originalRotation = deformer.rotation;
+
+  return deformer;
 }
 
 export function setRotation(deformer, rotation) {
@@ -27,22 +70,26 @@ export function setRotation(deformer, rotation) {
     return false;
   }
 
-  deformer.rotation = Math.max(
-    deformer.minRotation,
-    Math.min(deformer.maxRotation, rotation)
+  deformer.rotation = clampRotation(
+    deformer,
+    rotation
   );
 
   return true;
 }
 
 export function rotateBy(deformer, delta) {
-  if (!deformer || !Number.isFinite(delta)) {
+  if (
+    !deformer ||
+    deformer.locked ||
+    !Number.isFinite(delta)
+  ) {
     return false;
   }
 
   return setRotation(
     deformer,
-    deformer.rotation + delta
+    getNumber(deformer.rotation) + delta
   );
 }
 
@@ -62,6 +109,23 @@ export function setRotationCenter(deformer, x, y) {
   return true;
 }
 
+export function moveRotationCenterBy(deformer, dx, dy) {
+  if (
+    !deformer ||
+    deformer.locked ||
+    !Number.isFinite(dx) ||
+    !Number.isFinite(dy)
+  ) {
+    return false;
+  }
+
+  return setRotationCenter(
+    deformer,
+    getNumber(deformer.x) + dx,
+    getNumber(deformer.y) + dy
+  );
+}
+
 export function setRotationLimits(
   deformer,
   minRotation,
@@ -79,9 +143,9 @@ export function setRotationLimits(
   deformer.minRotation = minRotation;
   deformer.maxRotation = maxRotation;
 
-  deformer.rotation = Math.max(
-    minRotation,
-    Math.min(maxRotation, deformer.rotation)
+  deformer.rotation = clampRotation(
+    deformer,
+    getNumber(deformer.rotation)
   );
 
   return true;
@@ -92,7 +156,37 @@ export function resetRotation(deformer) {
     return false;
   }
 
-  deformer.rotation = 0;
+  const originalRotation = getNumber(
+    deformer.originalRotation,
+    0
+  );
+
+  deformer.rotation = clampRotation(
+    deformer,
+    originalRotation
+  );
+
+  return true;
+}
+
+export function resetRotationCenter(deformer) {
+  if (!deformer || deformer.locked) {
+    return false;
+  }
+
+  deformer.x = getNumber(deformer.originalX);
+  deformer.y = getNumber(deformer.originalY);
+
+  return true;
+}
+
+export function resetRotationDeformer(deformer) {
+  if (!deformer || deformer.locked) {
+    return false;
+  }
+
+  resetRotation(deformer);
+  resetRotationCenter(deformer);
 
   return true;
 }
@@ -112,7 +206,8 @@ export function getRotationMatrix(deformer) {
     return null;
   }
 
-  const radians = deformer.rotation * Math.PI / 180;
+  const radians =
+    getNumber(deformer.rotation) * Math.PI / 180;
 
   const cos = Math.cos(radians);
   const sin = Math.sin(radians);
@@ -122,26 +217,80 @@ export function getRotationMatrix(deformer) {
     b: sin,
     c: -sin,
     d: cos,
-    e: deformer.x,
-    f: deformer.y
+    e: getNumber(deformer.x),
+    f: getNumber(deformer.y)
   };
 }
 
 export function rotatePoint(point, deformer) {
-  if (!point || !deformer) {
+  if (
+    !point ||
+    !deformer ||
+    !isFiniteNumber(point.x) ||
+    !isFiniteNumber(point.y)
+  ) {
     return null;
   }
 
-  const radians = deformer.rotation * Math.PI / 180;
+  const radians =
+    getNumber(deformer.rotation) * Math.PI / 180;
 
   const cos = Math.cos(radians);
   const sin = Math.sin(radians);
 
-  const deltaX = point.x - deformer.x;
-  const deltaY = point.y - deformer.y;
+  const centerX = getNumber(deformer.x);
+  const centerY = getNumber(deformer.y);
+
+  const deltaX = Number(point.x) - centerX;
+  const deltaY = Number(point.y) - centerY;
 
   return {
-    x: deformer.x + deltaX * cos - deltaY * sin,
-    y: deformer.y + deltaX * sin + deltaY * cos
+    x: centerX + deltaX * cos - deltaY * sin,
+    y: centerY + deltaX * sin + deltaY * cos
+  };
+}
+
+export function inverseRotatePoint(point, deformer) {
+  if (
+    !point ||
+    !deformer ||
+    !isFiniteNumber(point.x) ||
+    !isFiniteNumber(point.y)
+  ) {
+    return null;
+  }
+
+  const radians =
+    -getNumber(deformer.rotation) * Math.PI / 180;
+
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+
+  const centerX = getNumber(deformer.x);
+  const centerY = getNumber(deformer.y);
+
+  const deltaX = Number(point.x) - centerX;
+  const deltaY = Number(point.y) - centerY;
+
+  return {
+    x: centerX + deltaX * cos - deltaY * sin,
+    y: centerY + deltaX * sin + deltaY * cos
+  };
+}
+
+export function getRotationInfo(deformer) {
+  if (!deformer) {
+    return null;
+  }
+
+  return {
+    x: getNumber(deformer.x),
+    y: getNumber(deformer.y),
+    rotation: getNumber(deformer.rotation),
+    minRotation: getNumber(deformer.minRotation, -180),
+    maxRotation: getNumber(deformer.maxRotation, 180),
+    locked: Boolean(deformer.locked),
+    scaleX: getNumber(deformer.scaleX, 1),
+    scaleY: getNumber(deformer.scaleY, 1)
   };
 }
