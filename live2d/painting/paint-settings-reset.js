@@ -69,11 +69,13 @@ export function initializePaintSettingsReset(state) {
       const width =
         image?.naturalWidth ||
         image?.width ||
+        state.canvas?.width ||
         0;
 
       const height =
         image?.naturalHeight ||
         image?.height ||
+        state.canvas?.height ||
         0;
 
       // 対称編集設定
