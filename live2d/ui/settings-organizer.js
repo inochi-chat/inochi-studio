@@ -308,10 +308,15 @@ function preparePanel(panel, panelName, favorites) {
 
     toggle.setAttribute("aria-controls", content.id);
 
-    while (section.firstChild) {
+    // 見出しは種類によらず必ず取り除く。
+    // 以前は panel-heading 以外の見出し（h2/h3等）が残り続け、
+    // while ループが無限に回って画面が固まっていた。
+    let guard = 0;
+    while (section.firstChild && guard++ < 10000) {
       const child = section.firstChild;
 
       if (child === heading) {
+        heading.remove();
         if (heading.classList.contains("panel-heading")) {
           heading.querySelector("span")?.remove();
 
