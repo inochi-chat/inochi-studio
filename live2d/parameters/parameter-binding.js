@@ -4,57 +4,34 @@ import { getDeformerById } from "../deformers/deformer-manager.js";
 import { getMeshById } from "../mesh/mesh-manager.js";
 import { getPartById } from "../parts/part-manager.js";
 
-const TARGET_TYPES = [
-  "deformer",
-  "mesh",
-  "part"
-];
+const TARGET_TYPES = ["deformer", "mesh", "part"];
 
 const DEFORMER_PROPERTIES = [
-  "x",
-  "y",
-  "rotation",
-  "scaleX",
-  "scaleY",
-  "width",
-  "height"
+  "x", "y", "rotation",
+  "scaleX", "scaleY", "width", "height"
 ];
 
 const PART_PROPERTIES = [
-  "x",
-  "y",
-  "rotation",
-  "scaleX",
-  "scaleY",
-  "opacity"
+  "x", "y", "rotation",
+  "scaleX", "scaleY", "opacity"
 ];
 
-const MESH_PROPERTIES = [
-  "x",
-  "y"
-];
+const MESH_PROPERTIES = ["x", "y"];
 
-// IDの次の番号を取得
 function getNextBindingId(bindings) {
   let maxId = 0;
 
   for (const binding of bindings || []) {
-    const match = String(binding.id).match(
-      /^binding_(\d+)$/
-    );
+    const match = String(binding.id).match(/^binding_(\d+)$/);
 
     if (match) {
-      maxId = Math.max(
-        maxId,
-        Number(match[1])
-      );
+      maxId = Math.max(maxId, Number(match[1]));
     }
   }
 
   return maxId + 1;
 }
 
-// 初期化
 export function initializeParameterBinding(state) {
   if (!Array.isArray(state.bindings)) {
     state.bindings = [];
@@ -67,7 +44,6 @@ export function initializeParameterBinding(state) {
   console.log("Parameter Binding: Ready");
 }
 
-// バインディングを作成
 export function createBinding(state, options = {}) {
   if (!Array.isArray(state.bindings)) {
     state.bindings = [];
@@ -77,10 +53,7 @@ export function createBinding(state, options = {}) {
     initializeParameterBinding(state);
   }
 
-  const parameter = getParameterById(
-    state,
-    options.parameterId
-  );
+  const parameter = getParameterById(state, options.parameterId);
 
   if (!parameter) {
     throw new Error("パラメータが見つかりません");
@@ -98,11 +71,7 @@ export function createBinding(state, options = {}) {
     throw new Error("連動先が指定されていません");
   }
 
-  const target = getTarget(
-    state,
-    targetType,
-    targetId
-  );
+  const target = getTarget(state, targetType, targetId);
 
   if (!target) {
     throw new Error("連動先が見つかりません");
@@ -120,12 +89,7 @@ export function createBinding(state, options = {}) {
   const outputMax = options.outputMax ?? 100;
 
   if (
-    ![
-      inputMin,
-      inputMax,
-      outputMin,
-      outputMax
-    ].every(Number.isFinite) ||
+    ![inputMin, inputMax, outputMin, outputMax].every(Number.isFinite) ||
     inputMin >= inputMax
   ) {
     throw new Error("連動範囲が正しくありません");
@@ -133,33 +97,32 @@ export function createBinding(state, options = {}) {
 
   const binding = {
     id: `binding_${state.bindingManager.nextId++}`,
-
     parameterId: parameter.id,
-
     targetType,
     targetId,
-
     property,
-
     inputMin,
     inputMax,
-
     outputMin,
     outputMax,
-
     enabled: true,
-
     createdAt: Date.now()
   };
 
-  state.bindings.push(binding);
+  // メッシュは元の形を保つため、連動開始時の値を保存
+  if (targetType === "mesh") {
+    binding.meshBaseValue = calculateBindingValue(
+      binding,
+      parameter.value
+    );
+  }
 
+  state.bindings.push(binding);
   markModified(state);
 
   return binding;
 }
 
-// 連動先を取得
 function getTarget(state, targetType, targetId) {
   if (targetType === "deformer") {
     return getDeformerById(state, targetId);
@@ -176,7 +139,6 @@ function getTarget(state, targetType, targetId) {
   return null;
 }
 
-// 使用可能なプロパティか確認
 function isAllowedProperty(targetType, property) {
   if (targetType === "deformer") {
     return DEFORMER_PROPERTIES.includes(property);
@@ -193,31 +155,24 @@ function isAllowedProperty(targetType, property) {
   return false;
 }
 
-// バインディングを取得
 export function getBindingById(state, bindingId) {
   return (state.bindings || []).find(
     binding => binding.id === bindingId
   ) || null;
 }
 
-// パラメータに紐づくバインディングを取得
-export function getBindingsByParameter(
-  state,
-  parameterId
-) {
+export function getBindingsByParameter(state, parameterId) {
   return (state.bindings || []).filter(
     binding => binding.parameterId === parameterId
   );
 }
 
-// 連動先に紐づくバインディングを取得
 export function getBindingsByTarget(state, targetId) {
   return (state.bindings || []).filter(
     binding => binding.targetId === targetId
   );
 }
 
-// バインディングを削除
 export function removeBinding(state, bindingId) {
   if (!Array.isArray(state.bindings)) {
     return false;
@@ -227,40 +182,25 @@ export function removeBinding(state, bindingId) {
     binding => binding.id === bindingId
   );
 
-  if (index === -1) {
-    return false;
-  }
+  if (index === -1) return false;
 
   state.bindings.splice(index, 1);
-
   markModified(state);
 
   return true;
 }
 
-// バインディングの有効・無効を設定
-export function setBindingEnabled(
-  state,
-  bindingId,
-  enabled
-) {
-  const binding = getBindingById(
-    state,
-    bindingId
-  );
+export function setBindingEnabled(state, bindingId, enabled) {
+  const binding = getBindingById(state, bindingId);
 
-  if (!binding) {
-    return false;
-  }
+  if (!binding) return false;
 
   binding.enabled = Boolean(enabled);
-
   markModified(state);
 
   return true;
 }
 
-// バインディングの範囲を設定
 export function setBindingRange(
   state,
   bindingId,
@@ -269,19 +209,11 @@ export function setBindingRange(
   outputMin,
   outputMax
 ) {
-  const binding = getBindingById(
-    state,
-    bindingId
-  );
+  const binding = getBindingById(state, bindingId);
 
   if (
     !binding ||
-    ![
-      inputMin,
-      inputMax,
-      outputMin,
-      outputMax
-    ].every(Number.isFinite) ||
+    ![inputMin, inputMax, outputMin, outputMax].every(Number.isFinite) ||
     inputMin >= inputMax
   ) {
     return false;
@@ -292,40 +224,45 @@ export function setBindingRange(
   binding.outputMin = outputMin;
   binding.outputMax = outputMax;
 
+  if (binding.targetType === "mesh") {
+    const parameter = getParameterById(
+      state,
+      binding.parameterId
+    );
+
+    binding.meshBaseValue = parameter
+      ? calculateBindingValue(binding, parameter.value)
+      : outputMin;
+  }
+
   markModified(state);
 
   return true;
 }
 
-// パラメータ値から連動値を計算
-export function calculateBindingValue(
-  binding,
-  parameterValue
-) {
+export function calculateBindingValue(binding, parameterValue) {
   if (
     !binding ||
     !Number.isFinite(parameterValue) ||
-    !Number.isFinite(binding.inputMin) ||
-    !Number.isFinite(binding.inputMax) ||
-    !Number.isFinite(binding.outputMin) ||
-    !Number.isFinite(binding.outputMax)
+    ![
+      binding.inputMin,
+      binding.inputMax,
+      binding.outputMin,
+      binding.outputMax
+    ].every(Number.isFinite)
   ) {
     return null;
   }
 
-  const inputRange =
-    binding.inputMax - binding.inputMin;
+  const inputRange = binding.inputMax - binding.inputMin;
 
-  if (inputRange <= 0) {
-    return null;
-  }
+  if (inputRange <= 0) return null;
 
   const ratio = Math.max(
     0,
     Math.min(
       1,
-      (parameterValue - binding.inputMin) /
-      inputRange
+      (parameterValue - binding.inputMin) / inputRange
     )
   );
 
@@ -336,33 +273,24 @@ export function calculateBindingValue(
   return Number.isFinite(value) ? value : null;
 }
 
-// soloLockで連動可能な対象か確認
 function canApplyWithSoloLock(state, binding, target) {
-  if (!state.soloLock) {
-    return true;
-  }
+  if (!state.soloLock) return true;
 
-  const ownerPartId =
-    binding.targetType === "part"
-      ? target.id
-      : target.partId;
+  const ownerPartId = binding.targetType === "part"
+    ? target.id
+    : target.partId;
 
   return ownerPartId === state.selectedPartId;
 }
 
-// デフォーマーに連動値を適用
 function applyDeformerBinding(target, binding, value) {
-  if (target.locked) {
-    return false;
-  }
+  if (target.locked) return false;
 
   if (!DEFORMER_PROPERTIES.includes(binding.property)) {
     return false;
   }
 
-  if (
-    typeof target[binding.property] !== "number"
-  ) {
+  if (typeof target[binding.property] !== "number") {
     return false;
   }
 
@@ -371,46 +299,54 @@ function applyDeformerBinding(target, binding, value) {
   return true;
 }
 
-// メッシュに連動値を適用
+// 元の頂点間隔を維持したままメッシュ全体を移動
 function applyMeshBinding(target, binding, value) {
-  if (!MESH_PROPERTIES.includes(binding.property)) {
+  if (
+    target.locked ||
+    !MESH_PROPERTIES.includes(binding.property) ||
+    !Array.isArray(target.vertices) ||
+    target.vertices.length === 0
+  ) {
     return false;
   }
 
-  if (!Array.isArray(target.vertices) || !target.vertices.length) {
-    return false;
+  if (!Number.isFinite(binding.meshBaseValue)) {
+    binding.meshBaseValue = binding.outputMin;
   }
 
-  const originalProperty =
-    `original${binding.property.toUpperCase()}`;
+  const property = binding.property;
+  const originalKey = property === "x"
+    ? "originalX"
+    : "originalY";
+
+  const offset = value - binding.meshBaseValue;
 
   let changed = false;
 
   for (const vertex of target.vertices) {
-    if (!vertex || vertex.locked) {
-      continue;
-    }
+    if (!vertex || vertex.locked) continue;
 
-    vertex[originalProperty] = value;
+    const originalValue = Number.isFinite(vertex[originalKey])
+      ? vertex[originalKey]
+      : vertex[property];
+
+    if (!Number.isFinite(originalValue)) continue;
+
+    vertex[property] = originalValue + offset;
     changed = true;
   }
 
   return changed;
 }
 
-// パーツに連動値を適用
 function applyPartBinding(target, binding, value) {
-  if (target.locked) {
-    return false;
-  }
+  if (target.locked) return false;
 
   if (!PART_PROPERTIES.includes(binding.property)) {
     return false;
   }
 
-  if (
-    typeof target[binding.property] !== "number"
-  ) {
+  if (typeof target[binding.property] !== "number") {
     return false;
   }
 
@@ -419,25 +355,17 @@ function applyPartBinding(target, binding, value) {
   return true;
 }
 
-// 個別バインディングを適用
 export function applyBinding(state, bindingId) {
-  const binding = getBindingById(
-    state,
-    bindingId
-  );
+  const binding = getBindingById(state, bindingId);
 
-  if (!binding || !binding.enabled) {
-    return false;
-  }
+  if (!binding || !binding.enabled) return false;
 
   const parameter = getParameterById(
     state,
     binding.parameterId
   );
 
-  if (!parameter) {
-    return false;
-  }
+  if (!parameter) return false;
 
   const target = getTarget(
     state,
@@ -445,17 +373,9 @@ export function applyBinding(state, bindingId) {
     binding.targetId
   );
 
-  if (!target) {
-    return false;
-  }
+  if (!target) return false;
 
-  if (
-    !canApplyWithSoloLock(
-      state,
-      binding,
-      target
-    )
-  ) {
+  if (!canApplyWithSoloLock(state, binding, target)) {
     return false;
   }
 
@@ -464,30 +384,16 @@ export function applyBinding(state, bindingId) {
     parameter.value
   );
 
-  if (value === null) {
-    return false;
-  }
+  if (value === null) return false;
 
   let success = false;
 
   if (binding.targetType === "deformer") {
-    success = applyDeformerBinding(
-      target,
-      binding,
-      value
-    );
+    success = applyDeformerBinding(target, binding, value);
   } else if (binding.targetType === "mesh") {
-    success = applyMeshBinding(
-      target,
-      binding,
-      value
-    );
+    success = applyMeshBinding(target, binding, value);
   } else if (binding.targetType === "part") {
-    success = applyPartBinding(
-      target,
-      binding,
-      value
-    );
+    success = applyPartBinding(target, binding, value);
   }
 
   if (success) {
@@ -497,11 +403,7 @@ export function applyBinding(state, bindingId) {
   return success;
 }
 
-// パラメータに紐づく連動をすべて適用
-export function applyParameterBindings(
-  state,
-  parameterId
-) {
+export function applyParameterBindings(state, parameterId) {
   const bindings = getBindingsByParameter(
     state,
     parameterId
@@ -522,7 +424,6 @@ export function applyParameterBindings(
   return appliedCount;
 }
 
-// プロジェクトの変更状態を更新
 function markModified(state) {
   if (state.project) {
     state.project.modified = true;
