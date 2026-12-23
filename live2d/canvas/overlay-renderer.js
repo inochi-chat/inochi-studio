@@ -163,6 +163,14 @@ export function drawSelection(state, context) {
 // ========================================
 
 export function drawResizeHandles(state, context) {
+  // マスクツール中はリサイズハンドルを表示しない
+  if (state.activeTool === "mask") return;
+
+  const part = state.parts.find(
+    item => item.id === state.selectedPartId
+  );
+  
+export function drawResizeHandles(state, context) {
   const part = state.parts.find(
     item => item.id === state.selectedPartId
   );
