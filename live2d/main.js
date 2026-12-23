@@ -1,6 +1,6 @@
 
 import { createEditorState } from "./core/editor-state.js";
-import { initializeEditor } from "./core/editor-init.js";
+import { initializeEditor } from "./core/editor-init.js?v=2800";
 import { renderCanvas } from "./canvas/canvas-renderer.js?v=2500";
 
 import { initializePhysicsManager } from "./physics/physics-manager.js";
@@ -38,8 +38,8 @@ import { initializeEditorMenu } from "./ui/editor-menu.js";
 import { initializeChatLink } from "./core/chat-link.js?v=2500";
 
 // スマホUIはキャッシュを更新
-import { initializeMobileUsability } from "./ui/mobile-usability.js?v=2702";
-import { initializeTopBar } from "./ui/topbar.js?v=2702";
+import { initializeMobileUsability } from "./ui/mobile-usability.js?v=2800";
+import { initializeTopBar } from "./ui/topbar.js?v=2800";
 
 import { initializeFeaturePack } from "./ui/feature-pack.js?v=2500";
 import { initializeFeaturesAll } from "./ui/features-all.js?v=2500";
@@ -72,46 +72,52 @@ function startEditor() {
   if (editorStarted) return;
   editorStarted = true;
 
-  try {
-    // ① 先にエディター本体を初期化
-    initializeEditor(state);
+  const safe = (label, fn) => {
+    try { fn(); } catch (error) {
+      console.error(`初期化エラー（${label}）:`, error);
+    }
+  };
+  state.safeInit = safe;
 
-    // ② その後にスマホUIを初期化
-    initializeMobileUsability(state);
-    initializeTopBar(state);
+  try {
+    // スマホUIを先に初期化（本体で失敗してもタブを残す）
+    safe("スマホUI", () => initializeMobileUsability(state));
+    safe("タブバー", () => initializeTopBar(state));
+
+    safe("エディター本体", () => initializeEditor(state));
 
     // この下は今のコードをそのまま残す
     // =====================================
     // パーツ・履歴
     // =====================================
 
-    initializePartGroups(state);
+    safe("initializePartGroups(sta", () => initializePartGroups(state));
 
-    initializeHistory(state);
-    initializeHistoryControls(state);
+    safe("initializeHistory(state)", () => initializeHistory(state));
+    safe("initializeHistoryControl", () => initializeHistoryControls(state));
 
     // =====================================
     // デフォーマ
     // =====================================
 
-    initializeDeformerManager(state);
-    initializeDeformerUI(state);
+    safe("initializeDeformerManage", () => initializeDeformerManager(state));
+    safe("initializeDeformerUI(sta", () => initializeDeformerUI(state));
 
     // =====================================
     // メッシュ
     // =====================================
 
-    initializeMeshManager(state);
-    initializeMeshEditor(state);
-    initializeMeshControls(state);
+    safe("initializeMeshManager(st", () => initializeMeshManager(state));
+    safe("init", () => initializeMeshEditor(state));
+    safe("initializeMeshControls(s", () => initializeMeshControls(state));
 
     // =====================================
     // パネル操作
     // =====================================
 
-    initializePanelResizer();
-    initializeTimelineToggle();
-    initializePanelReset();
+    safe("initializePanelResizer()", () => initializePanelResizer());
+    safe("initializeTimelineToggle", () => initializeTimelineToggle());
+    safe("initializePanelReset();", () => initializePanelReset());
 
     // =====================================
     // キャンバス空表示制御
@@ -149,96 +155,96 @@ function startEditor() {
     // 物理演算
     // =====================================
 
-    initializePhysicsManager(state);
-    initializePhysicsUI(state);
+    safe("initializePhysicsManager", () => initializePhysicsManager(state));
+    safe("initializePhysicsUI(stat", () => initializePhysicsUI(state));
 
     // =====================================
     // パラメータ
     // =====================================
 
-    initializeParameterControls(state);
+    safe("initializeParameterContr", () => initializeParameterControls(state));
 
     // =====================================
     // まばたき
     // =====================================
 
-    initializeAutoBlink(state);
-    initializeSimpleBlinkSetup(state);
+    safe("initializeAutoBlink(stat", () => initializeAutoBlink(state));
+    safe("initializeSimpleBlinkSet", () => initializeSimpleBlinkSetup(state));
 
     // =====================================
     // アニメーション・タイムライン
     // =====================================
 
-    initializeKeyframeEditor(state);
-    initializeAnimationControls(state);
-    initializeTimelineUI(state);
+    safe("init", () => initializeKeyframeEditor(state));
+    safe("initializeAnimationContr", () => initializeAnimationControls(state));
+    safe("initializeTimelineUI(sta", () => initializeTimelineUI(state));
 
     // =====================================
     // プロジェクト操作
     // =====================================
 
-    initializeProjectControls(
+    safe("プロジェクト操作", () => initializeProjectControls(
       state,
       renderParameterUI,
       initializeHistory
-    );
+    ));
 
     // =====================================
     // エディターメニュー
     // =====================================
 
-    initializeEditorMenu();
+    safe("initializeEditorMenu();", () => initializeEditorMenu());
 
     // =====================================
     // チャット連携
     // =====================================
 
-    initializeChatLink(state);
+    safe("initializeChatLink(state", () => initializeChatLink(state));
 
     // =====================================
     // 機能パック
     // =====================================
 
-    initializeFeaturePack(state);
-    initializeFeaturesAll(state);
+    safe("initializeFeaturePack(st", () => initializeFeaturePack(state));
+    safe("initializeFeaturesAll(st", () => initializeFeaturesAll(state));
 
     // =====================================
     // AI画像編集
     // =====================================
 
-    initializeAiCutout(state);
-    initializeSheetSlicer(state);
-    initializeSheetPartsImport(state);
-    initializeInpaint(state);
+    safe("initializeAiCutout(state", () => initializeAiCutout(state));
+    safe("initializeSheetSlicer(st", () => initializeSheetSlicer(state));
+    safe("initializeSheetPartsImpo", () => initializeSheetPartsImport(state));
+    safe("initializeInpaint(state)", () => initializeInpaint(state));
 
     // =====================================
     // 選択・編集ツール
     // =====================================
 
-    initializeSelectTools(state);
-    initializePartSelect(state);
-    initializeScaleTool(state);
+    safe("initializeSelectTools(st", () => initializeSelectTools(state));
+    safe("initializePartSelect(sta", () => initializePartSelect(state));
+    safe("initializeScaleTool(stat", () => initializeScaleTool(state));
 
     // =====================================
     // メッシュ補助
     // =====================================
 
-    initializeMeshPoints(state);
-    initializeSoloLock(state);
+    safe("initializeMeshPoints(sta", () => initializeMeshPoints(state));
+    safe("initializeSoloLock(state", () => initializeSoloLock(state));
 
     // =====================================
     // 書き出し
     // =====================================
 
-    initializePartExport(state);
-    initializeLightExport(state);
+    safe("initializePartExport(sta", () => initializePartExport(state));
+    safe("initializeLightExport(st", () => initializeLightExport(state));
 
     // =====================================
     // 設定パネル
     // =====================================
 
-    initializeSettingsOrganizer();
-    initializeSettingsPanelLayout();
+    safe("initializeSettingsOrgani", () => initializeSettingsOrganizer());
+    safe("initializeSettingsPanelL", () => initializeSettingsPanelLayout());
 
     // =====================================
     // 起動完了
@@ -251,10 +257,7 @@ function startEditor() {
 
     console.error("Inochi Studio 起動エラー:", error);
 
-    alert(
-      "起動エラー:\n" +
-      (error?.stack || error?.message || String(error))
-    );
+    console.error(error);
   }
 }
 
