@@ -1,0 +1,217 @@
+
+/* =====================================
+   INOCHI STUDIO - PARTS
+   パーツ一覧・階層・グループ
+===================================== */
+
+/* PARTS SECTION */
+
+.parts-section {
+  min-height: 180px;
+}
+
+.parts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 80px;
+  min-width: 0;
+}
+
+.empty-message {
+  padding: 18px 8px;
+  color: #9292a5;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+/* PART FILTER */
+
+.part-category-filter {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px;
+  color: #ffffff;
+  background: #34364b;
+  border: 1px solid #65519b;
+  border-radius: 9px;
+  font-size: 13px;
+}
+
+.part-search-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 8px;
+  color: #eeeeff;
+  background: #1c1d2a;
+  border: 1px solid #45465e;
+  border-radius: 7px;
+}
+
+/* PART GROUPS */
+
+.part-group-section {
+  margin-bottom: 10px;
+  border: 1px solid #555;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.part-group-section > header {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px;
+  background: #34364b;
+}
+
+.part-group-section .group-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.part-group-section button {
+  min-width: 0;
+  cursor: pointer;
+}
+
+.part-group-create {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.part-group-create input {
+  flex: 1;
+  min-width: 0;
+}
+
+.part-ungrouped-title {
+  display: block;
+  padding: 8px;
+}
+
+/* PART CARDS */
+
+.part-list-item {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  padding: 11px;
+  background: #242536;
+  border: 1px solid #45465e;
+  border-radius: 11px;
+  transition: border-color 0.15s;
+}
+
+.part-list-item.active {
+  background: #302943;
+  border: 2px solid #a98bff;
+  box-shadow: 0 0 10px rgba(169, 139, 255, 0.18);
+}
+
+.part-thumb {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.part-name {
+  display: block;
+  padding: 8px;
+  color: #ffffff;
+  background: #39334f;
+  border-radius: 7px;
+  font-size: 14px;
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+
+/* PART SELECTS */
+
+.part-category-select,
+.part-parent-select,
+.part-group-select {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 7px;
+  color: #eeeeff;
+  background: #1c1d2a;
+  border: 1px solid #45465e;
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+/* PART CONTROLS */
+
+.part-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 7px;
+  border-top: 1px solid #45465e;
+}
+
+.part-controls button {
+  min-width: 0;
+  min-height: 36px;
+  padding: 5px 3px;
+  color: #eeeeff;
+  background: #39334f;
+  border: 1px solid #62558a;
+  border-radius: 7px;
+  font-size: 11px;
+}
+
+.part-controls button:active {
+  background: #65519b;
+}
+
+.part-controls button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.part-controls .delete-button {
+  color: #ffdce4;
+  background: #633c4b;
+  border-color: #966070;
+}
+
+.part-controls .visibility-button {
+  background: #354b46;
+  border-color: #52786c;
+}
+
+.part-controls .lock-button {
+  background: #393d50;
+}
+
+/* PART OPACITY */
+
+.part-opacity-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.part-opacity-control input {
+  flex: 1;
+  min-width: 0;
+}
+
+.part-opacity-control label {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.part-opacity-control output {
+  min-width: 38px;
+  text-align: right;
+  font-size: 12px;
+}
