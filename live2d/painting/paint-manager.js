@@ -635,6 +635,7 @@ export function fillPartArea(
     recordHistory(state);
 
     part.paintStrokes.push({
+      layerId: state.activePaintLayerId || state.paintLayers?.[0]?.id || "paint_layer_1",
       id: `paint_${manager.nextId++}`,
       type: "fill",
       color: manager.color,
