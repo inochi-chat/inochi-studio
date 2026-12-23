@@ -93,7 +93,13 @@ export function createProjectData(state) {
 
   const paintLayers = (state.paintLayers || []).map(layer => ({
     ...cloneData(layer),
-    blendMode: normalizeBlendMode(layer.blendMode)
+    blendMode: normalizeBlendMode(layer.blendMode),
+    clipToBelow: layer.clipToBelow === true,
+    maskLayerId:
+      typeof layer.maskLayerId === "string"
+        ? layer.maskLayerId
+        : null,
+    maskInverted: layer.maskInverted === true
   }));
 
   return {
@@ -207,7 +213,13 @@ function restorePaintLayers(state, data) {
       opacity: Number.isFinite(layer.opacity)
         ? Math.max(0, Math.min(1, layer.opacity))
         : 1,
-      blendMode: normalizeBlendMode(layer.blendMode)
+      blendMode: normalizeBlendMode(layer.blendMode),
+      clipToBelow: layer.clipToBelow === true,
+      maskLayerId:
+        typeof layer.maskLayerId === "string"
+          ? layer.maskLayerId
+          : null,
+      maskInverted: layer.maskInverted === true
     }));
 
   if (!state.paintLayers.length) {
@@ -216,16 +228,32 @@ function restorePaintLayers(state, data) {
       name: "レイヤー 1",
       visible: true,
       opacity: 1,
-      blendMode: "source-over"
+      blendMode: "source-over",
+      clipToBelow: false,
+      maskLayerId: null,
+      maskInverted: false
     }];
+  }
+
+  const validLayerIds = new Set(
+    state.paintLayers.map(layer => layer.id)
+  );
+
+  for (const layer of state.paintLayers) {
+    if (
+      !layer.maskLayerId ||
+      layer.maskLayerId === layer.id ||
+      !validLayerIds.has(layer.maskLayerId)
+    ) {
+      layer.maskLayerId = null;
+      layer.maskInverted = false;
+    }
   }
 
   const firstLayerId = state.paintLayers[0].id;
 
   state.activePaintLayerId =
-    state.paintLayers.some(
-      layer => layer.id === data.activePaintLayerId
-    )
+    validLayerIds.has(data.activePaintLayerId)
       ? data.activePaintLayerId
       : firstLayerId;
 
@@ -252,9 +280,7 @@ function restorePaintLayers(state, data) {
     }
 
     for (const stroke of part.paintStrokes) {
-      const exists = state.paintLayers.some(
-        layer => layer.id === stroke.layerId
-      );
+      const exists = validLayerIds.has(stroke.layerId);
 
       if (!stroke.layerId || !exists) {
         stroke.layerId = firstLayerId;
@@ -264,6 +290,7 @@ function restorePaintLayers(state, data) {
 
   state.paintLayerCache?.clear();
   state.refreshPaintLayersUI?.();
+  state.refreshPaintLayerEffectsUI?.();
 }
 
 export async function restoreProjectData(state, data) {
@@ -454,6 +481,7 @@ export async function restoreProjectData(state, data) {
   state.refreshPartList?.();
   state.refreshPaintUI?.();
   state.refreshPaintLayersUI?.();
+  state.refreshPaintLayerEffectsUI?.();
   state.requestRender?.();
   state.requestTimelineRender?.();
 
