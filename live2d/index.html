@@ -7,12 +7,31 @@
 
   <title>Inochi Studio - Live2D Editor</title>
 
+  <!-- 共通ホームCSS -->
   <link rel="stylesheet" href="../shared/home.css">
+
+  <!-- 既存CSS：機能を維持するため残す -->
   <link rel="stylesheet" href="./styles/editor.css?v=2604">
   <link rel="stylesheet" href="./styles/workspace-layout.css?v=2604">
-  <link rel="stylesheet" href="./styles/mobile.css?v=2605">
-  <link rel="stylesheet" href="./styles/painting.css?v=2601">
+
+  <!-- 分割CSS -->
+  <link rel="stylesheet" href="./styles/base.css?v=2701">
+  <link rel="stylesheet" href="./styles/header.css?v=2701">
+  <link rel="stylesheet" href="./styles/panels.css?v=2701">
+  <link rel="stylesheet" href="./styles/canvas.css?v=2701">
+  <link rel="stylesheet" href="./styles/tools.css?v=2701">
+  <link rel="stylesheet" href="./styles/parts.css?v=2701">
+  <link rel="stylesheet" href="./styles/painting.css?v=2701">
+  <link rel="stylesheet" href="./styles/parameters.css?v=2701">
+  <link rel="stylesheet" href="./styles/deformers.css?v=2701">
+  <link rel="stylesheet" href="./styles/timeline.css?v=2701">
+  <link rel="stylesheet" href="./styles/physics.css?v=2701">
+  <link rel="stylesheet" href="./styles/features.css?v=2701">
+
+  <!-- モバイルCSSは最後 -->
+  <link rel="stylesheet" href="./styles/mobile.css?v=2701">
 </head>
+
 <body class="live2d-editor">
 
   <header class="editor-header">
@@ -54,7 +73,6 @@
         <div class="panel-title">ツール</div>
 
         <div class="tool-grid">
-
           <button class="tool-button active" data-tool="select">
             ↖<span>選択</span>
           </button>
@@ -90,12 +108,10 @@
           <button class="tool-button" data-tool="eyedropper">
             💧<span>スポイト</span>
           </button>
-
         </div>
       </section>
 
       <section class="panel-section parts-section">
-
         <div class="panel-heading">
           <span>パーツ一覧</span>
           <button id="addPartButton">＋</button>
@@ -117,7 +133,6 @@
         <button id="importImageButton" class="wide-button">
           ＋ 画像を読み込む
         </button>
-
       </section>
 
     </aside>
@@ -136,7 +151,6 @@
       </div>
 
       <div class="canvas-wrapper">
-
         <canvas id="live2dCanvas"></canvas>
 
         <div id="canvasEmpty" class="canvas-empty">
@@ -147,7 +161,6 @@
             画像を読み込む
           </button>
         </div>
-
       </div>
 
       <div class="canvas-status">
@@ -222,6 +235,7 @@
 
   </section>
 
+  <!-- メインJavaScript -->
   <script type="module" src="./main.js?v=2604"></script>
 
 </body>
