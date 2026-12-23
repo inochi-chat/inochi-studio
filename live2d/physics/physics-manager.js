@@ -134,6 +134,8 @@ export function createPhysicsManager(state) {
 
     elapsedTime += dt;
 
+    let hasPhysicsPart = false;
+
     for (const part of state.parts || []) {
       if (!part.physics) continue;
 
@@ -143,6 +145,8 @@ export function createPhysicsManager(state) {
         part.physicsRotation = 0;
         continue;
       }
+
+      hasPhysicsPart = true;
 
       const wave = Math.sin(
         elapsedTime * physics.speed +
@@ -178,7 +182,10 @@ export function createPhysicsManager(state) {
       part.physicsRotation = physics.angle;
     }
 
-    state.requestRender?.();
+    // 物理パーツが無いのに毎フレーム全体再描画しない
+    if (hasPhysicsPart) {
+      state.requestRender?.();
+    }
   }
 
   function enable() {
