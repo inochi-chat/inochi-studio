@@ -81,9 +81,6 @@
 .feature-modal button {
   cursor: pointer;
   touch-action: manipulation;
-}
-
-.feature-modal button {
   min-height: 36px;
   padding: 7px 12px;
   border: 1px solid var(--btn-border);
