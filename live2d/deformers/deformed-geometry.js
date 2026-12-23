@@ -178,6 +178,156 @@ export function getDeformedPartPoint(
   };
 }
 
+
+// 変形後の座標から元のパーツ座標を復元
+export function getOriginalPartPointFromDeformed(
+  state,
+  part,
+  point,
+  deformer = null
+) {
+  if (!part || !point) return null;
+
+  const activeDeformer =
+    deformer || getPartWarpDeformer(state, part.id);
+
+  if (!activeDeformer?.warp) {
+    return { x: point.x, y: point.y };
+  }
+
+  const warp = activeDeformer.warp;
+  const { columns, rows, vertices } = warp;
+
+  if (
+    !Array.isArray(vertices) ||
+    !Number.isInteger(columns) ||
+    !Number.isInteger(rows) ||
+    columns < 1 ||
+    rows < 1 ||
+    vertices.length !== (columns + 1) * (rows + 1)
+  ) {
+    return null;
+  }
+
+  const partWidth =
+    part.width || part.image?.naturalWidth ||
+    part.image?.width || warp.width;
+
+  const partHeight =
+    part.height || part.image?.naturalHeight ||
+    part.image?.height || warp.height;
+
+  if (!partWidth || !partHeight) return null;
+
+  const transform = getWorldTransform(
+    state,
+    activeDeformer.id
+  );
+
+  if (!transform) return null;
+
+  const worldPoint = {
+    x: point.x + (part.x || 0),
+    y: point.y + (part.y || 0)
+  };
+
+  const localPoint = inverseTransformPoint(
+    worldPoint,
+    transform
+  );
+
+  if (!localPoint) return null;
+
+  const index = (x, y) =>
+    y * (columns + 1) + x;
+
+  const cross = (a, b, p) =>
+    (b.x - a.x) * (p.y - a.y) -
+    (b.y - a.y) * (p.x - a.x);
+
+  const interpolateTriangle = (a, b, c, p, source) => {
+    const denominator = cross(a, b, c);
+
+    if (Math.abs(denominator) < 0.000001) {
+      return null;
+    }
+
+    const wa = cross(b, c, p) / denominator;
+    const wb = cross(c, a, p) / denominator;
+    const wc = cross(a, b, p) / denominator;
+
+    const epsilon = 0.0001;
+
+    if (
+      wa < -epsilon ||
+      wb < -epsilon ||
+      wc < -epsilon ||
+      wa > 1 + epsilon ||
+      wb > 1 + epsilon ||
+      wc > 1 + epsilon
+    ) {
+      return null;
+    }
+
+    return {
+      x: source[0].x * wa +
+         source[1].x * wb +
+         source[2].x * wc,
+      y: source[0].y * wa +
+         source[1].y * wb +
+         source[2].y * wc
+    };
+  };
+
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < columns; x++) {
+      const tl = vertices[index(x, y)];
+      const tr = vertices[index(x + 1, y)];
+      const bl = vertices[index(x, y + 1)];
+      const br = vertices[index(x + 1, y + 1)];
+
+      if (!tl || !tr || !bl || !br) continue;
+
+      const sourceTL = {
+        x: (x / columns) * partWidth,
+        y: (y / rows) * partHeight
+      };
+
+      const sourceTR = {
+        x: ((x + 1) / columns) * partWidth,
+        y: (y / rows) * partHeight
+      };
+
+      const sourceBL = {
+        x: (x / columns) * partWidth,
+        y: ((y + 1) / rows) * partHeight
+      };
+
+      const sourceBR = {
+        x: ((x + 1) / columns) * partWidth,
+        y: ((y + 1) / rows) * partHeight
+      };
+
+      const first = interpolateTriangle(
+        tl, tr, br, localPoint,
+        [sourceTL, sourceTR, sourceBR]
+      );
+
+      if (first) return first;
+
+      const second = interpolateTriangle(
+        tl, br, bl, localPoint,
+        [sourceTL, sourceBR, sourceBL]
+      );
+
+      if (second) return second;
+    }
+  }
+
+  return null;
+}
+
+
 // メッシュ全頂点にワープ変形を適用
 export function getDeformedMeshVertices(
   state,
