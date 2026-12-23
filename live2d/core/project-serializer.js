@@ -3,6 +3,28 @@ function cloneData(value) {
   return JSON.parse(JSON.stringify(value ?? null));
 }
 
+const VALID_BLEND_MODES = new Set([
+  "source-over",
+  "multiply",
+  "screen",
+  "overlay",
+  "darken",
+  "lighten",
+  "color-dodge",
+  "color-burn",
+  "hard-light",
+  "soft-light",
+  "difference",
+  "exclusion",
+  "lighter"
+]);
+
+function normalizeBlendMode(mode) {
+  return VALID_BLEND_MODES.has(mode)
+    ? mode
+    : "source-over";
+}
+
 function getImageData(image) {
   if (!image) return null;
 
@@ -21,9 +43,7 @@ function getImageData(image) {
     const context = canvas.getContext("2d");
 
     if (!context) {
-      throw new Error(
-        "画像保存用キャンバスを作成できません"
-      );
+      throw new Error("画像保存用キャンバスを作成できません");
     }
 
     context.drawImage(image, 0, 0);
@@ -71,6 +91,11 @@ export function createProjectData(state) {
     assetIndex: registerAsset(part.image)
   }));
 
+  const paintLayers = (state.paintLayers || []).map(layer => ({
+    ...cloneData(layer),
+    blendMode: normalizeBlendMode(layer.blendMode)
+  }));
+
   return {
     format: "inochi-live2d",
     version: 1,
@@ -81,11 +106,9 @@ export function createProjectData(state) {
     images,
     parts,
 
-    // ペイントレイヤー
-    paintLayers: cloneData(state.paintLayers || []),
+    paintLayers,
     activePaintLayerId: state.activePaintLayerId || null,
 
-    // ペイント設定
     paintSettings: state.paintManager ? {
       color: state.paintManager.color,
       size: state.paintManager.size,
@@ -120,9 +143,7 @@ function loadImage(dataUrl) {
     image.onload = () => resolve(image);
 
     image.onerror = () => reject(
-      new Error(
-        "保存データ内の画像を読み込めませんでした"
-      )
+      new Error("保存データ内の画像を読み込めませんでした")
     );
 
     image.src = dataUrl;
@@ -149,10 +170,7 @@ function getNextId(items, prefix) {
     );
 
     if (match) {
-      maxId = Math.max(
-        maxId,
-        Number(match[1])
-      );
+      maxId = Math.max(maxId, Number(match[1]));
     }
   }
 
@@ -188,16 +206,17 @@ function restorePaintLayers(state, data) {
       visible: layer.visible !== false,
       opacity: Number.isFinite(layer.opacity)
         ? Math.max(0, Math.min(1, layer.opacity))
-        : 1
+        : 1,
+      blendMode: normalizeBlendMode(layer.blendMode)
     }));
 
-  // 古いプロジェクトにも対応
   if (!state.paintLayers.length) {
     state.paintLayers = [{
       id: "paint_layer_1",
       name: "レイヤー 1",
       visible: true,
-      opacity: 1
+      opacity: 1,
+      blendMode: "source-over"
     }];
   }
 
@@ -210,7 +229,6 @@ function restorePaintLayers(state, data) {
       ? data.activePaintLayerId
       : firstLayerId;
 
-  // 次のレイヤーID
   let maxLayerId = 0;
 
   for (const layer of state.paintLayers) {
@@ -228,7 +246,6 @@ function restorePaintLayers(state, data) {
 
   state.paintLayerNextId = maxLayerId + 1;
 
-  // 古い塗りデータや不明なレイヤーIDを補正
   for (const part of state.parts || []) {
     if (!Array.isArray(part.paintStrokes)) {
       part.paintStrokes = [];
@@ -245,9 +262,7 @@ function restorePaintLayers(state, data) {
     }
   }
 
-  // 古い描画キャッシュを破棄
   state.paintLayerCache?.clear();
-
   state.refreshPaintLayersUI?.();
 }
 
@@ -257,9 +272,7 @@ export async function restoreProjectData(state, data) {
     data.format !== "inochi-live2d" ||
     !Array.isArray(data.assets)
   ) {
-    throw new Error(
-      "対応していないプロジェクトファイルです"
-    );
+    throw new Error("対応していないプロジェクトファイルです");
   }
 
   const loadedAssets = await Promise.all(
@@ -268,9 +281,7 @@ export async function restoreProjectData(state, data) {
         !asset ||
         typeof asset.data !== "string"
       ) {
-        throw new Error(
-          "画像データが正しくありません"
-        );
+        throw new Error("画像データが正しくありません");
       }
 
       return loadImage(asset.data);
@@ -285,10 +296,7 @@ export async function restoreProjectData(state, data) {
 
     return {
       ...properties,
-      image: restoreAsset(
-        assetIndex,
-        loadedAssets
-      )
+      image: restoreAsset(assetIndex, loadedAssets)
     };
   });
 
@@ -300,20 +308,15 @@ export async function restoreProjectData(state, data) {
 
     return {
       ...properties,
-      image: restoreAsset(
-        assetIndex,
-        loadedAssets
-      )
+      image: restoreAsset(assetIndex, loadedAssets)
     };
   });
 
   state.images = images;
   state.parts = parts;
 
-  // ペイントレイヤーを復元
   restorePaintLayers(state, data);
 
-  // ペイント管理のIDと設定を復元
   if (state.paintManager) {
     let maxPaintId = 0;
 
@@ -390,14 +393,12 @@ export async function restoreProjectData(state, data) {
 
   state.selectedPartId = null;
 
-  // パーツ管理
   state.partManager.selectedPartId = null;
   state.partManager.nextId = getNextId(
     state.parts,
     "part_"
   );
 
-  // メッシュ管理
   state.meshManager.nextId = getNextId(
     state.meshes,
     "mesh_"
@@ -407,7 +408,6 @@ export async function restoreProjectData(state, data) {
     state.meshEditor.selectedVertexIndex = null;
   }
 
-  // デフォーマ管理
   if (state.deformerManager) {
     state.deformerManager.nextId = getNextId(
       state.deformers,
@@ -417,19 +417,16 @@ export async function restoreProjectData(state, data) {
     state.deformerManager.selectedDeformerId = null;
   }
 
-  // パラメータ管理
   state.parameterManager.nextId = getNextId(
     state.parameters,
     "parameter_"
   );
 
-  // 連動管理
   state.bindingManager.nextId = getNextId(
     state.bindings,
     "binding_"
   );
 
-  // アニメーション管理
   state.animationManager.nextId = getNextId(
     state.animations,
     "animation_"
@@ -441,7 +438,6 @@ export async function restoreProjectData(state, data) {
   state.currentAnimationId =
     state.animations[0]?.id || null;
 
-  // 画像管理
   state.imageManager.nextId = getNextId(
     state.images,
     "image_"
@@ -450,11 +446,9 @@ export async function restoreProjectData(state, data) {
   state.imageManager.selectedImageId =
     state.images[0]?.id || null;
 
-  // 編集履歴をリセット
   state.history = [];
   state.historyIndex = -1;
 
-  // プロジェクト状態
   state.project.modified = false;
 
   state.refreshPartList?.();
@@ -509,9 +503,7 @@ export function downloadProjectFile(state) {
 
 export async function readProjectFile(state, file) {
   if (!file) {
-    throw new Error(
-      "ファイルが選択されていません"
-    );
+    throw new Error("ファイルが選択されていません");
   }
 
   let data;
@@ -519,9 +511,7 @@ export async function readProjectFile(state, file) {
   try {
     data = JSON.parse(await file.text());
   } catch {
-    throw new Error(
-      "プロジェクトファイルの形式が正しくありません"
-    );
+    throw new Error("プロジェクトファイルの形式が正しくありません");
   }
 
   return restoreProjectData(state, data);
