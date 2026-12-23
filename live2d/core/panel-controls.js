@@ -43,16 +43,22 @@ function updateTimelineButton(collapsed) {
   button.setAttribute("aria-expanded", collapsed ? "false" : "true");
 }
 
-function updateTimelineVisibility(timeline, collapsed) {
+function updateTimelineVisibility(timeline, collapsed, state, syncTab = false) {
   if (!isMobileLayout()) {
     document.body.classList.remove("mobile-panel-timeline");
     return;
   }
 
-  document.body.classList.toggle(
-    "mobile-panel-timeline",
-    !collapsed
-  );
+  // 表示/非表示はタブ側（mobile-usability）が一元管理する。
+  // ここで body クラスを直接触るとタブ状態と食い違うため、
+  // 開閉ボタンのときだけタブ経由で同期する。
+  if (!syncTab) return;
+
+  if (!collapsed) {
+    state?.setMobileTab?.("timeline");
+  } else if (state?.getMobileTab?.() === "timeline") {
+    state?.setMobileTab?.("canvas");
+  }
 }
 
 function createHandle(className, parent) {
@@ -78,7 +84,7 @@ function createHandle(className, parent) {
    PANEL RESIZER
 ===================================== */
 
-export function initializePanelResizer() {
+export function initializePanelResizer(state) {
   const leftPanel = document.querySelector(".left-panel");
   const rightPanel = document.querySelector(".right-panel");
   const timeline = document.querySelector(".timeline-panel");
@@ -123,6 +129,8 @@ export function initializePanelResizer() {
   }
 
   function restoreSizes() {
+    Object.assign(sizes, loadPanelSizes());
+
     if (isMobileLayout()) {
       layout.style.gridTemplateColumns = "";
 
@@ -147,14 +155,11 @@ export function initializePanelResizer() {
         setTimelineHeight(timeline, 48);
         timeline.classList.add("collapsed");
         updateTimelineButton(true);
-        updateTimelineVisibility(timeline, true);
       } else if (sizes.timelineCollapsed === false) {
         timeline.classList.remove("collapsed");
         updateTimelineButton(false);
-        updateTimelineVisibility(timeline, false);
       } else {
-        updateTimelineVisibility(
-          timeline,
+        updateTimelineButton(
           timeline.classList.contains("collapsed")
         );
       }
@@ -317,7 +322,7 @@ export function initializePanelResizer() {
     sizes.timelineCollapsed = false;
 
     updateTimelineButton(false);
-    updateTimelineVisibility(timeline, false);
+    updateTimelineVisibility(timeline, false, state, true);
 
     savePanelSizes(sizes);
 
@@ -356,7 +361,7 @@ export function initializePanelResizer() {
    TIMELINE TOGGLE
 ===================================== */
 
-export function initializeTimelineToggle() {
+export function initializeTimelineToggle(state) {
   const timeline = document.querySelector(".timeline-panel");
   const button = document.getElementById("timelineToggleButton");
 
@@ -364,7 +369,8 @@ export function initializeTimelineToggle() {
 
   const sizes = loadPanelSizes();
 
-  function setCollapsed(collapsed) {
+  function setCollapsed(collapsed, syncTab = true) {
+    Object.assign(sizes, loadPanelSizes());
     timeline.classList.toggle("collapsed", collapsed);
 
     if (collapsed) {
@@ -384,22 +390,29 @@ export function initializeTimelineToggle() {
 
     sizes.timelineCollapsed = collapsed;
 
-    updateTimelineVisibility(timeline, collapsed);
     updateTimelineButton(collapsed);
-
     savePanelSizes(sizes);
+    updateTimelineVisibility(timeline, collapsed, state, syncTab);
 
     window.dispatchEvent(new Event("resize"));
   }
 
+  // 下部タブで開かれたら、折りたたみを解除して状態を合わせる
+  document.addEventListener("inochi:timeline-expanded", () => {
+    if (timeline.classList.contains("collapsed")) {
+      setCollapsed(false, false);
+    } else {
+      Object.assign(sizes, loadPanelSizes());
+      sizes.timelineCollapsed = false;
+      savePanelSizes(sizes);
+      updateTimelineButton(false);
+    }
+  });
+
   if (isMobileLayout() && sizes.timelineCollapsed !== false) {
-    setCollapsed(true);
+    setCollapsed(true, false);
   } else {
     updateTimelineButton(timeline.classList.contains("collapsed"));
-    updateTimelineVisibility(
-      timeline,
-      timeline.classList.contains("collapsed")
-    );
   }
 
   if (button.dataset.panelToggleInitialized === "true") return;
