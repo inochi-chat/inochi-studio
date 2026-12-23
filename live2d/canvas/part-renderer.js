@@ -99,6 +99,12 @@ function drawSinglePart(state, context, part, width, height, scale) {
     Math.min(1, part.opacity ?? 1)
   );
 
+  // 物理演算による横・縦方向の移動
+context.translate(
+  (part.physicsOffsetX || 0) * (state.zoom || 1),
+  (part.physicsOffsetY || 0) * (state.zoom || 1)
+);
+
    // 回転デフォーマーを指定中心で適用
   const rotationDeformer = getRotationDeformer(
     state,
