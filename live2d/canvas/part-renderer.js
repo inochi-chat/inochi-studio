@@ -6,6 +6,11 @@ import {
   getWarpDeformer
 } from "./render-utils.js";
 
+import {
+  getWorldTransform,
+  transformPoint
+} from "../deformers/deformer-transform.js";
+
 // ========================================
 // パーツ描画
 // ========================================
@@ -34,6 +39,8 @@ export function drawParts(state, context) {
     );
 
     const layerContext = layer.getContext("2d");
+    if (!layerContext) continue;
+
     layerContext.clearRect(0, 0, layer.width, layer.height);
 
     drawSinglePart(
@@ -50,7 +57,6 @@ export function drawParts(state, context) {
     context.drawImage(layer, 0, 0);
   }
 
-  // 削除されたパーツの色調補正キャッシュを整理
   if (state.colorAdjustmentCache) {
     const activeIds = new Set(
       (state.parts || []).map(part => part.id)
@@ -258,6 +264,8 @@ function applyMaskStrokes(state, targetCanvas, part, strokes) {
   }
 
   const targetContext = targetCanvas.getContext("2d");
+  if (!targetContext) return;
+
   targetContext.save();
   targetContext.globalCompositeOperation = "destination-in";
   targetContext.drawImage(maskCanvas, 0, 0);
@@ -313,12 +321,20 @@ function drawWarpedImage(
   sourceImage = part.image
 ) {
   const warp = deformer.warp;
+
+  if (!warp) {
+    drawFallbackPart(state, context, part, sourceImage);
+    return;
+  }
+
   const columns = warp.columns;
   const rows = warp.rows;
 
   if (
-    !columns ||
-    !rows ||
+    !Number.isInteger(columns) ||
+    !Number.isInteger(rows) ||
+    columns < 1 ||
+    rows < 1 ||
     !Array.isArray(warp.vertices) ||
     warp.vertices.length !== (columns + 1) * (rows + 1)
   ) {
@@ -334,11 +350,37 @@ function drawWarpedImage(
 
   if (!sourceWidth || !sourceHeight) return;
 
-  const offsetX =
-    (deformer.x || 0) - (part.x || 0);
+  // 親子関係を含めたワールド変換を取得
+  const worldTransform = getWorldTransform(
+    state,
+    deformer.id
+  );
 
-  const offsetY =
-    (deformer.y || 0) - (part.y || 0);
+  if (!worldTransform) {
+    drawFallbackPart(state, context, part, sourceImage);
+    return;
+  }
+
+  // デフォーマーのローカル頂点を
+  // パーツのローカル座標に変換する
+  function getDeformedPoint(vertex) {
+    if (!vertex) return null;
+
+    const worldPoint = transformPoint(
+      {
+        x: vertex.x,
+        y: vertex.y
+      },
+      worldTransform
+    );
+
+    if (!worldPoint) return null;
+
+    return {
+      x: worldPoint.x - (part.x || 0),
+      y: worldPoint.y - (part.y || 0)
+    };
+  }
 
   function getVertex(column, row) {
     return warp.vertices[
@@ -355,30 +397,49 @@ function drawWarpedImage(
 
       if (!tl || !tr || !bl || !br) continue;
 
-      const sx1 = column / columns * sourceWidth;
-      const sx2 = (column + 1) / columns * sourceWidth;
-      const sy1 = row / rows * sourceHeight;
-      const sy2 = (row + 1) / rows * sourceHeight;
+      const sourceTL = {
+        x: column / columns * sourceWidth,
+        y: row / rows * sourceHeight
+      };
 
-      const sourceTL = { x: sx1, y: sy1 };
-      const sourceTR = { x: sx2, y: sy1 };
-      const sourceBL = { x: sx1, y: sy2 };
-      const sourceBR = { x: sx2, y: sy2 };
+      const sourceTR = {
+        x: (column + 1) / columns * sourceWidth,
+        y: row / rows * sourceHeight
+      };
+
+      const sourceBL = {
+        x: column / columns * sourceWidth,
+        y: (row + 1) / rows * sourceHeight
+      };
+
+      const sourceBR = {
+        x: (column + 1) / columns * sourceWidth,
+        y: (row + 1) / rows * sourceHeight
+      };
+
+      const localTL = getDeformedPoint(tl);
+      const localTR = getDeformedPoint(tr);
+      const localBL = getDeformedPoint(bl);
+      const localBR = getDeformedPoint(br);
+
+      if (!localTL || !localTR || !localBL || !localBR) {
+        continue;
+      }
 
       const destTL = partPointToScreen(
-        state, part, offsetX + tl.x, offsetY + tl.y
+        state, part, localTL.x, localTL.y
       );
 
       const destTR = partPointToScreen(
-        state, part, offsetX + tr.x, offsetY + tr.y
+        state, part, localTR.x, localTR.y
       );
 
       const destBL = partPointToScreen(
-        state, part, offsetX + bl.x, offsetY + bl.y
+        state, part, localBL.x, localBL.y
       );
 
       const destBR = partPointToScreen(
-        state, part, offsetX + br.x, offsetY + br.y
+        state, part, localBR.x, localBR.y
       );
 
       drawImageTriangle(
@@ -397,6 +458,10 @@ function drawWarpedImage(
     }
   }
 }
+
+// ========================================
+// 通常描画へのフォールバック
+// ========================================
 
 function drawFallbackPart(
   state,
@@ -452,6 +517,8 @@ function drawMeshImage(
 
   const sourceHeight =
     sourceImage.naturalHeight || sourceImage.height;
+
+  if (!sourceWidth || !sourceHeight) return;
 
   for (const triangle of mesh.triangles) {
     const indices = triangle.vertices;
