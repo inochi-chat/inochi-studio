@@ -50,12 +50,6 @@ body.live2d-editor {
   font-family: Arial, "Noto Sans JP", sans-serif;
 }
 
-.live2d-editor button {
-  font-family: inherit;
-  touch-action: manipulation;
-  cursor: pointer;
-}
-
 /* 共通ボタン */
 
 .live2d-editor button {
