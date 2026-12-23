@@ -105,6 +105,9 @@ export function drawMeshes(state, context) {
 // ========================================
 
 export function drawSelection(state, context) {
+  // マスクツール中は選択枠を表示しない
+  if (state.activeTool === "mask") return;
+
   const part = state.parts.find(
     item => item.id === state.selectedPartId
   );
