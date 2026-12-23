@@ -1,0 +1,46 @@
+
+/* =====================================
+   INOCHI STUDIO - BASE
+   共通カラー・基本設定
+===================================== */
+
+:root {
+  --workspace-bg: #11121a;
+  --workspace-panel: #191a25;
+  --workspace-panel-inner: #222330;
+  --workspace-border: #363747;
+  --workspace-accent: #8065c5;
+  --workspace-text: #ededf5;
+  --workspace-muted: #9999ad;
+
+  --btn-radius: 14px;
+  --btn-font: 14px;
+  --btn-primary: linear-gradient(135deg, #ff5fd2, #7a5cff);
+  --btn-surface: rgba(255, 255, 255, .08);
+  --btn-border: rgba(255, 255, 255, .18);
+  --btn-text: #ffffff;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+.live2d-editor {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: hidden;
+  background: var(--workspace-bg);
+  color: var(--workspace-text);
+  font-family: Arial, "Noto Sans JP", sans-serif;
+}
+
+.live2d-editor button {
+  font-family: inherit;
+  touch-action: manipulation;
+  cursor: pointer;
+}
