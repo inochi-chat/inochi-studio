@@ -27,7 +27,6 @@ function getImageData(image) {
     }
 
     context.drawImage(image, 0, 0);
-
     return canvas.toDataURL("image/png");
   } finally {
     canvas.width = 1;
@@ -53,7 +52,6 @@ export function createProjectData(state) {
     });
 
     imageIndexes.set(image, index);
-
     return index;
   }
 
@@ -83,6 +81,11 @@ export function createProjectData(state) {
     images,
     parts,
 
+    // ペイントレイヤー
+    paintLayers: cloneData(state.paintLayers || []),
+    activePaintLayerId: state.activePaintLayerId || null,
+
+    // ペイント設定
     paintSettings: state.paintManager ? {
       color: state.paintManager.color,
       size: state.paintManager.size,
@@ -98,7 +101,9 @@ export function createProjectData(state) {
     bindings: cloneData(state.bindings || []),
     animations: cloneData(state.animations || []),
 
-    chat: state.chat ? cloneData(state.chat) : undefined,
+    chat: state.chat
+      ? cloneData(state.chat)
+      : undefined,
 
     view: {
       zoom: state.zoom,
@@ -115,7 +120,9 @@ function loadImage(dataUrl) {
     image.onload = () => resolve(image);
 
     image.onerror = () => reject(
-      new Error("保存データ内の画像を読み込めませんでした")
+      new Error(
+        "保存データ内の画像を読み込めませんでした"
+      )
     );
 
     image.src = dataUrl;
@@ -133,19 +140,137 @@ function restoreAsset(assetIndex, loadedAssets) {
   return loadedAssets[assetIndex] || null;
 }
 
+function getNextId(items, prefix) {
+  let maxId = 0;
+
+  for (const item of items || []) {
+    const match = String(item.id).match(
+      new RegExp(`^${prefix}(\\d+)$`)
+    );
+
+    if (match) {
+      maxId = Math.max(
+        maxId,
+        Number(match[1])
+      );
+    }
+  }
+
+  return maxId + 1;
+}
+
+function restorePaintLayers(state, data) {
+  const savedLayers = Array.isArray(data.paintLayers)
+    ? data.paintLayers
+    : [];
+
+  const usedIds = new Set();
+
+  state.paintLayers = savedLayers
+    .filter(layer => {
+      if (
+        !layer ||
+        typeof layer.id !== "string" ||
+        !layer.id.trim() ||
+        usedIds.has(layer.id)
+      ) {
+        return false;
+      }
+
+      usedIds.add(layer.id);
+      return true;
+    })
+    .map((layer, index) => ({
+      id: layer.id,
+      name: String(
+        layer.name || `レイヤー ${index + 1}`
+      ).slice(0, 30),
+      visible: layer.visible !== false,
+      opacity: Number.isFinite(layer.opacity)
+        ? Math.max(0, Math.min(1, layer.opacity))
+        : 1
+    }));
+
+  // 古いプロジェクトにも対応
+  if (!state.paintLayers.length) {
+    state.paintLayers = [{
+      id: "paint_layer_1",
+      name: "レイヤー 1",
+      visible: true,
+      opacity: 1
+    }];
+  }
+
+  const firstLayerId = state.paintLayers[0].id;
+
+  state.activePaintLayerId =
+    state.paintLayers.some(
+      layer => layer.id === data.activePaintLayerId
+    )
+      ? data.activePaintLayerId
+      : firstLayerId;
+
+  // 次のレイヤーID
+  let maxLayerId = 0;
+
+  for (const layer of state.paintLayers) {
+    const match = String(layer.id).match(
+      /^paint_layer_(\d+)$/
+    );
+
+    if (match) {
+      maxLayerId = Math.max(
+        maxLayerId,
+        Number(match[1])
+      );
+    }
+  }
+
+  state.paintLayerNextId = maxLayerId + 1;
+
+  // 古い塗りデータや不明なレイヤーIDを補正
+  for (const part of state.parts || []) {
+    if (!Array.isArray(part.paintStrokes)) {
+      part.paintStrokes = [];
+    }
+
+    for (const stroke of part.paintStrokes) {
+      const exists = state.paintLayers.some(
+        layer => layer.id === stroke.layerId
+      );
+
+      if (!stroke.layerId || !exists) {
+        stroke.layerId = firstLayerId;
+      }
+    }
+  }
+
+  // 古い描画キャッシュを破棄
+  state.paintLayerCache?.clear();
+
+  state.refreshPaintLayersUI?.();
+}
+
 export async function restoreProjectData(state, data) {
   if (
     !data ||
     data.format !== "inochi-live2d" ||
     !Array.isArray(data.assets)
   ) {
-    throw new Error("対応していないプロジェクトファイルです");
+    throw new Error(
+      "対応していないプロジェクトファイルです"
+    );
   }
 
   const loadedAssets = await Promise.all(
     data.assets.map(asset => {
-      if (!asset || typeof asset.data !== "string") {
-        throw new Error("画像データが正しくありません");
+      if (
+        !asset ||
+        typeof asset.data !== "string"
+      ) {
+        throw new Error(
+          "画像データが正しくありません"
+        );
       }
 
       return loadImage(asset.data);
@@ -160,7 +285,10 @@ export async function restoreProjectData(state, data) {
 
     return {
       ...properties,
-      image: restoreAsset(assetIndex, loadedAssets)
+      image: restoreAsset(
+        assetIndex,
+        loadedAssets
+      )
     };
   });
 
@@ -172,12 +300,18 @@ export async function restoreProjectData(state, data) {
 
     return {
       ...properties,
-      image: restoreAsset(assetIndex, loadedAssets)
+      image: restoreAsset(
+        assetIndex,
+        loadedAssets
+      )
     };
   });
 
   state.images = images;
   state.parts = parts;
+
+  // ペイントレイヤーを復元
+  restorePaintLayers(state, data);
 
   // ペイント管理のIDと設定を復元
   if (state.paintManager) {
@@ -185,7 +319,9 @@ export async function restoreProjectData(state, data) {
 
     for (const part of state.parts) {
       for (const stroke of part.paintStrokes || []) {
-        const match = String(stroke.id).match(/^paint_(\d+)$/);
+        const match = String(stroke.id).match(
+          /^paint_(\d+)$/
+        );
 
         if (match) {
           maxPaintId = Math.max(
@@ -238,7 +374,9 @@ export async function restoreProjectData(state, data) {
   state.bindings = cloneData(data.bindings || []);
   state.animations = cloneData(data.animations || []);
 
-  state.chat = data.chat ? cloneData(data.chat) : null;
+  state.chat = data.chat
+    ? cloneData(data.chat)
+    : null;
 
   state.project = cloneData(data.project) || {
     name: "Untitled Model",
@@ -321,29 +459,11 @@ export async function restoreProjectData(state, data) {
 
   state.refreshPartList?.();
   state.refreshPaintUI?.();
+  state.refreshPaintLayersUI?.();
   state.requestRender?.();
   state.requestTimelineRender?.();
 
   return true;
-}
-
-function getNextId(items, prefix) {
-  let maxId = 0;
-
-  for (const item of items || []) {
-    const match = String(item.id).match(
-      new RegExp(`^${prefix}(\\d+)$`)
-    );
-
-    if (match) {
-      maxId = Math.max(
-        maxId,
-        Number(match[1])
-      );
-    }
-  }
-
-  return maxId + 1;
 }
 
 export function downloadProjectFile(state) {
@@ -389,7 +509,9 @@ export function downloadProjectFile(state) {
 
 export async function readProjectFile(state, file) {
   if (!file) {
-    throw new Error("ファイルが選択されていません");
+    throw new Error(
+      "ファイルが選択されていません"
+    );
   }
 
   let data;
@@ -397,7 +519,9 @@ export async function readProjectFile(state, file) {
   try {
     data = JSON.parse(await file.text());
   } catch {
-    throw new Error("プロジェクトファイルの形式が正しくありません");
+    throw new Error(
+      "プロジェクトファイルの形式が正しくありません"
+    );
   }
 
   return restoreProjectData(state, data);
