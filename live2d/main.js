@@ -252,9 +252,8 @@ function startEditor() {
     console.error("Inochi Studio 起動エラー:", error);
 
     alert(
-      "エディターの起動中にエラーが発生しました。\n" +
-      "ページを再読み込みしてください。\n" +
-      "詳細はブラウザのコンソールを確認してください。"
+      "起動エラー:\n" +
+      (error?.stack || error?.message || String(error))
     );
   }
 }
