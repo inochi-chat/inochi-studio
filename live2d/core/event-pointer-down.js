@@ -3,7 +3,6 @@ import {
   getCanvasPoint,
   getPartSize,
   getPartCenter,
-  screenToPartLocal,
   screenToPaintLocal,
   distance,
   midpoint
@@ -12,6 +11,10 @@ import {
 import {
   findNearestWarpVertex
 } from "./event-deformer.js";
+
+import {
+  getOriginalPartPointFromDeformed
+} from "../deformers/deformed-geometry.js";
 
 export function handlePointerDown(
   event,
@@ -350,7 +353,22 @@ export function handlePointerDown(
     }
 
     if (mesh && part) {
-      const local = screenToPartLocal(point, part, state);
+      const paintLocal = screenToPaintLocal(
+        point,
+        part,
+        state
+      );
+
+      const local = getOriginalPartPointFromDeformed(
+        state,
+        part,
+        paintLocal
+      );
+
+      if (!local) {
+        render();
+        return;
+      }
 
       const found = findVertexAt(
         state,
