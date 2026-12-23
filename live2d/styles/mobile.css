@@ -1468,26 +1468,31 @@
 }
 
 
+
 /* =========================================
    MOBILE PANEL DISPLAY FIX
-   パーツ・設定パネルの表示を安定させる
+   スマホ用パネル表示制御
 ========================================= */
 
 @media (max-width: 600px) {
-  body.mobile-panel-tools .left-panel {
+
+  /* 左側：パーツ・ツールパネル */
+  body.mobile-panel-left .left-panel {
     display: block !important;
     transform: translateY(0) !important;
     pointer-events: auto !important;
   }
 
-  body.mobile-panel-properties .right-panel {
+  /* 右側：設定パネル */
+  body.mobile-panel-right .right-panel {
     display: block !important;
     transform: translateY(0) !important;
     pointer-events: auto !important;
   }
 
-  body.mobile-panel-tools .right-panel,
-  body.mobile-panel-properties .left-panel {
-    pointer-events: none;
+  /* 選択されていないパネルは操作させない */
+  body.mobile-panel-left .right-panel,
+  body.mobile-panel-right .left-panel {
+    pointer-events: none !important;
   }
 }
