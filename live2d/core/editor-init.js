@@ -23,6 +23,10 @@ import {
 } from "../painting/paint-ui.js";
 
 import {
+  initializePaintSettingsReset
+} from "../painting/paint-settings-reset.js";
+
+import {
   initializeBrushPresets
 } from "../painting/brush-presets.js";
 
@@ -66,6 +70,7 @@ export function initializeEditor(state) {
   // ペイント機能
   initializePaintUI(state);
   initializePaintManager(state);
+  initializePaintSettingsReset(state);
   initializePaintLayers(state);
   initializeBrushPresets(state);
   initializePaintLayerEffects(state);
