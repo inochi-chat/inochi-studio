@@ -39,7 +39,7 @@ function updateTimelineButton(collapsed) {
 
   if (!button) return;
 
-  button.textContent = collapsed ? "▲ 開く" : "▼ 閉じる";
+  button.textContent = collapsed ? "▲ タイムラインを開く" : "▼ タイムラインを閉じる";
   button.setAttribute("aria-expanded", collapsed ? "false" : "true");
 }
 
