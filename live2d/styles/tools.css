@@ -1,77 +1,145 @@
 
 /* =====================================
    INOCHI STUDIO - TOOLS
-   ツールボタン・操作UI
+   編集ツール・ブラシ・選択操作
 ===================================== */
 
-/* TOOL GRID */
+/* ツール一覧 */
 
 .tool-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
+  gap: 8px;
 }
 
-/* TOOL BUTTON */
+/* ツールボタン */
 
 .tool-button {
-  width: 100%;
-  min-width: 0;
-  min-height: 64px;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 7px 4px;
-  border: 1px solid #373847;
-  border-radius: 9px;
-  background: #242532;
-  color: #e5e3ef;
-  font-size: 19px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px;
+  border: 1px solid var(--btn-border);
+  border-radius: 10px;
+  background: var(--btn-surface);
+  color: var(--btn-text);
+  font-size: 13px;
+  transition: background .18s ease, border-color .18s ease;
 }
 
-.tool-button span {
-  max-width: 100%;
-  font-size: 11px;
-  line-height: 1.4;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-align: center;
+.tool-button:hover {
+  border-color: var(--workspace-accent);
+  background: rgba(255, 255, 255, .12);
 }
 
-.tool-button:hover,
-.tool-button.active {
-  border-color: #9b80ed;
-  background: #393052;
+.tool-button.active,
+.tool-button[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--btn-primary);
+  color: #fff;
 }
 
-/* SOLO / LOCK BUTTON */
+/* 単独表示・ロックボタン */
 
 .solo-lock-button {
-  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 5px;
+  border: 1px solid var(--btn-border);
+  border-radius: 8px;
+  background: var(--btn-surface);
+  color: var(--btn-text);
 }
 
-/* SCALE TOOL */
+.solo-lock-button.active {
+  border-color: var(--workspace-accent);
+  background: rgba(128, 101, 197, .25);
+}
+
+/* 拡大縮小ツール */
 
 .scale-tool-panel {
-  min-width: 0;
-  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--workspace-border);
+  border-radius: 10px;
+  background: var(--workspace-panel-inner);
 }
 
-/* WIDE TOOL BUTTON */
+.scale-tool-panel label {
+  color: var(--workspace-muted);
+  font-size: 12px;
+}
+
+.scale-tool-panel input {
+  width: 100%;
+  min-width: 0;
+}
+
+/* 横幅いっぱいのボタン */
 
 .wide-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
-  min-height: 42px;
-  margin-top: 12px;
-  padding: 10px;
-  border: 1px solid #65519b;
-  border-radius: 8px;
-  background: #393052;
-  color: #eeeaff;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid var(--btn-border);
+  border-radius: 9px;
+  background: var(--btn-surface);
+  color: var(--btn-text);
+  font-size: 13px;
 }
 
 .wide-button:hover {
-  background: #4b3c70;
+  border-color: var(--workspace-accent);
+}
+
+/* メッシュ編集の操作ボタン */
+
+.mesh-controls button {
+  margin-top: 8px;
+}
+
+/* カラースウォッチ */
+
+.color-swatch,
+.paint-swatch {
+  display: inline-block;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--btn-border);
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+/* スマートフォン */
+
+@media (max-width: 600px) {
+  .tool-grid {
+    gap: 6px;
+  }
+
+  .tool-button {
+    min-height: 40px;
+    padding: 7px 5px;
+    font-size: 12px;
+  }
+
+  .scale-tool-panel {
+    padding: 10px;
+  }
+
+  .wide-button {
+    min-height: 40px;
+  }
 }
