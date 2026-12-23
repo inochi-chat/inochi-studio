@@ -72,6 +72,8 @@ export function initializeEditorMenu() {
 
   function closeMenu() {
     dropdown.hidden = true;
+    dropdown.classList.remove("open", "show");
+    dropdown.style.display = "none";
     activeMenu = null;
   }
 
@@ -155,6 +157,8 @@ export function initializeEditorMenu() {
 
       dropdown.style.top = rect.bottom + "px";
       dropdown.hidden = false;
+      dropdown.classList.add("open");
+      dropdown.style.display = "block";
     });
   });
 
