@@ -1,3 +1,8 @@
+import {
+  getWorldTransform,
+  transformPoint
+} from "../deformers/deformer-transform.js";
+
 
 function getPartSize(part) {
   return {
@@ -505,7 +510,8 @@ function getDeformedBounds(
   height,
   mesh,
   deformer,
-  part
+  part,
+  state = null
 ) {
   let minX = 0;
   let minY = 0;
@@ -513,32 +519,27 @@ function getDeformedBounds(
   let maxY = height;
 
   if (deformer?.warp?.vertices?.length) {
-    const offsetX =
-      (deformer.x || 0) - (part.x || 0);
-
-    const offsetY =
-      (deformer.y || 0) - (part.y || 0);
+    // 親デフォーマー込みのワールド変換で範囲を取る
+    // （親・回転・拡縮が無い場合は従来の offset 計算と一致）
+    const world = state
+      ? getWorldTransform(state, deformer.id)
+      : null;
 
     for (const vertex of deformer.warp.vertices) {
-      minX = Math.min(
-        minX,
-        offsetX + vertex.x
-      );
+      const point = world
+        ? transformPoint(vertex, world)
+        : null;
+      const localX = point
+        ? point.x - (part.x || 0)
+        : (deformer.x || 0) - (part.x || 0) + vertex.x;
+      const localY = point
+        ? point.y - (part.y || 0)
+        : (deformer.y || 0) - (part.y || 0) + vertex.y;
 
-      minY = Math.min(
-        minY,
-        offsetY + vertex.y
-      );
-
-      maxX = Math.max(
-        maxX,
-        offsetX + vertex.x
-      );
-
-      maxY = Math.max(
-        maxY,
-        offsetY + vertex.y
-      );
+      minX = Math.min(minX, localX);
+      minY = Math.min(minY, localY);
+      maxX = Math.max(maxX, localX);
+      maxY = Math.max(maxY, localY);
     }
   } else if (mesh?.vertices?.length) {
     for (const vertex of mesh.vertices) {
@@ -615,7 +616,7 @@ function drawMesh(context, image, mesh) {
 // ワープ描画
 // ========================================
 
-function drawWarp(context, image, deformer, part) {
+function drawWarp(context, image, deformer, part, state = null) {
   const warp = deformer.warp;
 
   const columns = warp.columns;
@@ -639,6 +640,26 @@ function drawWarp(context, image, deformer, part) {
 
   const offsetY =
     (deformer.y || 0) - (part.y || 0);
+
+  // 親デフォーマー込み（循環は祖先取得側で打ち切り）
+  const world = state
+    ? getWorldTransform(state, deformer.id)
+    : null;
+
+  const toLocal = vertex => {
+    const point = world
+      ? transformPoint(vertex, world)
+      : null;
+    return point
+      ? {
+          x: point.x - (part.x || 0),
+          y: point.y - (part.y || 0)
+        }
+      : {
+          x: offsetX + vertex.x,
+          y: offsetY + vertex.y
+        };
+  };
 
   const getVertex = (column, row) =>
     warp.vertices[
@@ -669,22 +690,10 @@ function drawWarp(context, image, deformer, part) {
         (row + 1) / rows * sourceHeight;
 
       const destination = [
-        {
-          x: offsetX + tl.x,
-          y: offsetY + tl.y
-        },
-        {
-          x: offsetX + tr.x,
-          y: offsetY + tr.y
-        },
-        {
-          x: offsetX + bl.x,
-          y: offsetY + bl.y
-        },
-        {
-          x: offsetX + br.x,
-          y: offsetY + br.y
-        }
+        toLocal(tl),
+        toLocal(tr),
+        toLocal(bl),
+        toLocal(br)
       ];
 
       drawTriangle(
@@ -726,7 +735,7 @@ function drawWarp(context, image, deformer, part) {
 // 書き出し用パーツ描画
 // ========================================
 
-export function renderPartForExport(state, part) {
+export function renderPartForExport(state, part, clipStack = []) {
   if (!part?.image) {
     throw new Error("画像がないパーツです");
   }
@@ -818,7 +827,8 @@ export function renderPartForExport(state, part) {
       height,
       activeMesh,
       activeDeformer,
-      part
+      part,
+      state
     );
 
     output = document.createElement("canvas");
@@ -845,7 +855,8 @@ export function renderPartForExport(state, part) {
           context,
           source,
           activeDeformer,
-          part
+          part,
+          state
         );
 
         if (!rendered) {
@@ -862,6 +873,51 @@ export function renderPartForExport(state, part) {
       }
     } finally {
       context.restore();
+    }
+
+    // クリッピングマスク（対象パーツのアルファで切り抜く）。
+    // 書き出しはパーツローカル座標なので、対象との位置差
+    // （平行移動）だけを合わせる。両パーツの回転・拡縮は
+    // この書き出し自体が元々反映していないため対象外。
+    const clipTarget = part.clipToPartId &&
+      part.clipToPartId !== part.id &&
+      !clipStack.includes(part.clipToPartId)
+      ? (state.parts || []).find(
+          item => item.id === part.clipToPartId && item.image)
+      : null;
+
+    if (clipTarget) {
+      let targetCanvas = null;
+      try {
+        targetCanvas = renderPartForExport(
+          state, clipTarget, [...clipStack, part.id]);
+        const clipContext = output.getContext("2d");
+        if (clipContext) {
+          clipContext.save();
+          try {
+            clipContext.globalCompositeOperation =
+              part.clipMode === "inverse"
+                ? "destination-out"
+                : "destination-in";
+            clipContext.drawImage(
+              targetCanvas,
+              (clipTarget.x || 0) +
+                (targetCanvas.exportOffsetX || 0) -
+                ((part.x || 0) + bounds.minX),
+              (clipTarget.y || 0) +
+                (targetCanvas.exportOffsetY || 0) -
+                ((part.y || 0) + bounds.minY)
+            );
+          } finally {
+            clipContext.restore();
+          }
+        }
+      } catch (error) {
+        // 対象が描けない場合はクリッピング無しで書き出す
+        console.warn("クリッピング対象の描画に失敗:", error);
+      } finally {
+        releaseCanvas(targetCanvas);
+      }
     }
 
     output.exportOffsetX = bounds.minX;
