@@ -25,6 +25,68 @@ function normalizeBlendMode(mode) {
     : "source-over";
 }
 
+// クリッピングマスク設定を正規化
+// （part.clipToPartId / part.clipMode: "alpha" | "inverse"）
+export function normalizeClipFields(part, validPartIds = null) {
+  const targetId =
+    typeof part?.clipToPartId === "string" && part.clipToPartId
+      ? part.clipToPartId
+      : null;
+
+  return {
+    clipToPartId:
+      targetId &&
+      targetId !== part?.id &&
+      (!validPartIds || validPartIds.has(targetId))
+        ? targetId
+        : null,
+    clipMode: part?.clipMode === "inverse" ? "inverse" : "alpha"
+  };
+}
+
+// 物理演算はパーツ内蔵（part.physics）が正。
+// トップレベル physics 配列にも [{ partId, ...設定 }] として
+// 書き出し、チャット側などがまとめて読めるようにする。
+export function collectPhysics(parts) {
+  return (parts || [])
+    .filter(part => part && part.physics &&
+      typeof part.physics === "object")
+    .map(part => ({
+      partId: part.id,
+      ...cloneData(part.physics)
+    }));
+}
+
+// トップレベル physics 配列を各パーツへ戻す
+// （part.physics が既にある場合はそちらを土台に上書きマージ）
+function restorePhysics(state, data) {
+  const saved = Array.isArray(data.physics)
+    ? data.physics
+    : (Array.isArray(data.chat?.physics)
+        ? data.chat.physics
+        : []);
+
+  const partsById = new Map(
+    (state.parts || []).map(part => [part.id, part])
+  );
+
+  for (const entry of saved) {
+    if (!entry || typeof entry !== "object") continue;
+    const part = partsById.get(entry.partId);
+    if (!part) continue;
+    const { partId, ...settings } = entry;
+    part.physics = {
+      ...(part.physics && typeof part.physics === "object"
+        ? part.physics
+        : {}),
+      ...cloneData(settings)
+    };
+  }
+
+  // 参照用ミラー（正は part.physics）
+  state.physics = collectPhysics(state.parts);
+}
+
 function getImageData(image) {
   if (!image) return null;
 
@@ -83,11 +145,18 @@ export function createProjectData(state) {
     assetIndex: registerAsset(image.image)
   }));
 
+  const validPartIds = new Set(
+    (state.parts || []).map(part => part.id)
+  );
+
   const parts = (state.parts || []).map(part => ({
     ...cloneData({
       ...part,
       image: undefined
     }),
+    // クリッピング設定は明示して必ず残す
+    // （spread でも残るが、欠け・不正値をここで正規化）
+    ...normalizeClipFields(part, validPartIds),
     assetIndex: registerAsset(part.image)
   }));
 
@@ -130,6 +199,8 @@ export function createProjectData(state) {
     expressions: cloneData(state.expressions || []),
     bindings: cloneData(state.bindings || []),
     animations: cloneData(state.animations || []),
+    // 物理演算（part.physics から集約。無ければ空配列）
+    physics: collectPhysics(state.parts),
 
     chat: state.chat
       ? cloneData(state.chat)
@@ -328,6 +399,10 @@ export async function restoreProjectData(state, data) {
     };
   });
 
+  const savedPartIds = new Set(
+    (data.parts || []).map(part => part.id)
+  );
+
   const parts = (data.parts || []).map(part => {
     const {
       assetIndex,
@@ -336,6 +411,8 @@ export async function restoreProjectData(state, data) {
 
     return {
       ...properties,
+      // クリッピング先が無い・自分自身なら解除して復元
+      ...normalizeClipFields(properties, savedPartIds),
       image: restoreAsset(assetIndex, loadedAssets)
     };
   });
@@ -399,12 +476,23 @@ export async function restoreProjectData(state, data) {
         : 0.35;
   }
 
-  state.meshes = cloneData(data.meshes || []);
-  state.deformers = cloneData(data.deformers || []);
-  state.parameters = cloneData(data.parameters || []);
-  state.expressions = cloneData(data.expressions || []);
-  state.bindings = cloneData(data.bindings || []);
-  state.animations = cloneData(data.animations || []);
+  // トップレベルが無い古い／チャット用ファイルでは
+  // data.chat 側のコピーをフォールバックに使う
+  const collection = key => cloneData(
+    Array.isArray(data[key])
+      ? data[key]
+      : (Array.isArray(data.chat?.[key]) ? data.chat[key] : [])
+  );
+
+  state.meshes = collection("meshes");
+  state.deformers = collection("deformers");
+  state.parameters = collection("parameters");
+  state.expressions = collection("expressions");
+  state.bindings = collection("bindings");
+  state.animations = collection("animations");
+
+  // 物理演算を各パーツへ復元（トップレベル→chat の順）
+  restorePhysics(state, data);
 
   state.chat = data.chat
     ? cloneData(data.chat)
