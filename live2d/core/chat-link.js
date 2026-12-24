@@ -245,14 +245,94 @@ export function downloadChatCharacter(state) {
   const rig = collectChatRig(state);
   if (rig) {
     // ガイドはチャット側では描かない（範囲情報だけ渡す）
+    const removedIds = new Set(
+      data.parts
+        .filter(part =>
+          String(part.name || "").startsWith("region:"))
+        .map(part => part.id)
+    );
     data.parts = data.parts.filter(
-      part => !String(part.name || "").startsWith("region:"));
+      part => !removedIds.has(part.id));
+    // 消えたガイドを指す参照は残さない
+    data.physics = (data.physics || []).filter(
+      entry => !removedIds.has(entry.partId));
+    data.meshes = (data.meshes || []).filter(
+      mesh => !removedIds.has(mesh.partId));
+    data.deformers = (data.deformers || []).filter(
+      deformer => !removedIds.has(deformer.partId));
+    for (const part of data.parts) {
+      if (removedIds.has(part.clipToPartId)) {
+        part.clipToPartId = null;
+        part.clipMode = "alpha";
+      }
+    }
   }
+
+  // 既存の chat 設定（display / fullBody / rig など）は壊さない
+  const existingChat =
+    data.chat && typeof data.chat === "object" && !Array.isArray(data.chat)
+      ? data.chat
+      : {};
+
+  // 動きまわり一式：トップレベルと data.chat の両方に残す
+  const clone = value => JSON.parse(JSON.stringify(value ?? []));
+  const collections = {
+    animations: clone(data.animations),
+    parameters: clone(data.parameters),
+    bindings: clone(data.bindings),
+    meshes: clone(data.meshes),
+    deformers: clone(data.deformers),
+    physics: clone(data.physics),
+    expressions: clone(data.expressions),
+    // パーツ側クリッピング設定の一覧（part 本体にも入っている）
+    clips: (data.parts || [])
+      .filter(part => part.clipToPartId)
+      .map(part => ({
+        partId: part.id,
+        clipToPartId: part.clipToPartId,
+        clipMode: part.clipMode === "inverse" ? "inverse" : "alpha"
+      }))
+  };
+
+  // トップレベルにも必ず揃える（serializer 済みだが保証として）
+  data.animations = collections.animations;
+  data.parameters = collections.parameters;
+  data.bindings = collections.bindings;
+  data.meshes = collections.meshes;
+  data.deformers = collections.deformers;
+  data.physics = collections.physics;
+  data.expressions = collections.expressions;
+
   data.chat = {
-    version: 1,
-    rig,
-    name: state.project?.name || "",
-    parameters: CHAT_PARAMETERS.map(parameter => parameter.id),
+    // display / fullBody など既存キーを先に敷いて保持する
+    ...existingChat,
+    version: 2,
+    rig: rig ?? existingChat.rig ?? null,
+    name: state.project?.name || existingChat.name || "",
+    // parameters は完全なオブジェクト配列。
+    // 旧形式（id の配列）は parameterIds として併記する。
+    animations: clone(collections.animations),
+    parameters: clone(collections.parameters),
+    parameterIds: (data.parameters || [])
+      .map(parameter => parameter.id)
+      .filter(Boolean),
+    bindings: clone(collections.bindings),
+    meshes: clone(collections.meshes),
+    deformers: clone(collections.deformers),
+    physics: clone(collections.physics),
+    expressions: clone(collections.expressions),
+    clips: clone(collections.clips),
+    counts: {
+      parts: (data.parts || []).length,
+      animations: collections.animations.length,
+      parameters: collections.parameters.length,
+      bindings: collections.bindings.length,
+      meshes: collections.meshes.length,
+      deformers: collections.deformers.length,
+      physics: collections.physics.length,
+      expressions: collections.expressions.length,
+      clips: collections.clips.length
+    },
     note: "inochi-chat の「キャラ読込」で読み込めます"
   };
 
