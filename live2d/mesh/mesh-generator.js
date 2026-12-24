@@ -29,7 +29,8 @@ export function generateMesh(state, partId, options = {}) {
   }
 
   // メッシュ作成前に履歴を保存
-  recordHistory(state);
+  // （一括生成時は呼び出し側でまとめて記録する）
+  if (options.skipHistory !== true) recordHistory(state);
 
   // createMesh側では履歴を記録しない
   const mesh = createMesh(state, {
@@ -51,7 +52,7 @@ export function generateMesh(state, partId, options = {}) {
   );
 
   // 完成したメッシュを履歴に保存
-  recordHistory(state);
+  if (options.skipHistory !== true) recordHistory(state);
 
   state.requestRender?.();
 
@@ -150,7 +151,7 @@ export function regenerateMesh(state, meshId, options = {}) {
     throw new Error("パーツの画像サイズが正しくありません");
   }
 
-  recordHistory(state);
+  if (options.skipHistory !== true) recordHistory(state);
 
   mesh.vertices = generateVertices(
     width,
@@ -164,7 +165,7 @@ export function regenerateMesh(state, meshId, options = {}) {
     rows
   );
 
-  recordHistory(state);
+  if (options.skipHistory !== true) recordHistory(state);
 
   state.requestRender?.();
 
