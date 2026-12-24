@@ -599,3 +599,60 @@
     max-height: min(56dvh, calc(100dvh - 320px)) !important;
   }
 }
+
+/* =================================
+   パーツ／レイヤーパネル見やすく ?v=3600
+   下に小さく出て見づらかったので、縦に大きく・サムネ大きく
+================================= */
+@media (max-width: 820px) {
+  /* パーツパネルは画面の上寄りまで大きく開く */
+  body.mobile-panel-left .left-panel {
+    max-height: min(80dvh, calc(100dvh - 150px)) !important;
+    top: calc(104px + env(safe-area-inset-top)) !important;
+    bottom: calc(76px + env(safe-area-inset-bottom)) !important;
+    height: auto !important;
+  }
+  /* 一覧がパネルいっぱいに伸びてスクロールできる */
+  .left-panel .parts-section {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .left-panel .parts-list {
+    max-height: none !important;
+    flex: 1 1 auto;
+    min-height: 220px;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding-bottom: 16px;
+  }
+  /* 見出しは上に固定、不透明で重ならない */
+  .left-panel .panel-heading {
+    position: sticky;
+    top: 0;
+    z-index: 7;
+    background: #1b1c2a !important;
+    padding: 10px 2px;
+    font-size: 16px;
+  }
+  /* レイヤー行とサムネイルを大きく、押しやすく */
+  .parts-list .part-item,
+  .parts-list > * {
+    min-height: 56px;
+    font-size: 14px;
+  }
+  .parts-list .part-thumb,
+  .parts-list .part-thumbnail {
+    width: 48px !important;
+    height: 48px !important;
+    min-width: 48px;
+    border-radius: 10px;
+    object-fit: contain;
+    background: #26273a;
+  }
+  .parts-list button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
