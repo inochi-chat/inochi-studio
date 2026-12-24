@@ -520,3 +520,82 @@
   /* 復元バナー: ボタンを押しやすく */
   .restore-banner button { min-height: 44px; padding: 0 16px; }
 }
+
+/* =================================
+   ヘッダー・文字切れ修正 ?v=3500
+================================= */
+@media (max-width: 820px) {
+  /* ヘッダー/メニュー: フェード用maskを外し、色と重なりを明示して必ず見える・押せる */
+  .editor-header, .editor-menu {
+    mask-image: none !important;
+    -webkit-mask-image: none !important;
+    position: relative !important;
+    z-index: 12000 !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    background: #191a27 !important;
+    color: #f5f3fb !important;
+    flex-shrink: 0 !important;
+  }
+  .editor-header { flex: 0 0 54px !important; min-height: 54px !important; }
+  .editor-menu { flex: 0 0 auto !important; min-height: 46px; display: flex !important; }
+  .editor-header *, .editor-menu * {
+    visibility: visible !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+  }
+  .editor-logo, .editor-menu button { color: #f5f3fb !important; }
+  .guide-bar { display: none !important; }
+
+  /* パネル内ボタン: 文字がはみ出さない・切れない */
+  .left-panel, .right-panel, .timeline-panel, .tool-box {
+    overflow-x: hidden !important;
+  }
+  .left-panel button, .right-panel button,
+  .timeline-panel button, .tool-box button {
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+    word-break: normal !important;
+    line-height: 1.35 !important;
+    text-align: center;
+  }
+  /* メッシュ操作ボタン等、ツールグリッド内の横長ボタンは全幅で1行分使う */
+  .tool-grid .wide-button {
+    grid-column: 1 / -1 !important;
+    width: 100% !important;
+    margin-top: 0 !important;
+  }
+  .tool-grid { min-width: 0; }
+  .tool-grid > * { min-width: 0 !important; }
+
+  /* 見出し・検索欄: スクロール時に中身が透けて重ならない */
+  .panel-heading, .panel-title {
+    background: #1b1c2a !important;
+    z-index: 6 !important;
+  }
+  .part-search, .category-filter {
+    position: sticky;
+    top: 46px;
+    z-index: 5;
+    background: #1b1c2a;
+    padding: 6px 0;
+  }
+
+  /* 復元バナー: ヘッダーの下にコンパクトに置き、パネル見出しと重ならない高さに制限 */
+  .restore-banner {
+    top: calc(108px + env(safe-area-inset-top)) !important;
+    bottom: auto !important;
+    left: 8px !important;
+    right: 8px !important;
+    z-index: 11000 !important;
+    padding: 8px 10px !important;
+    font-size: 13px !important;
+  }
+  .left-panel, .right-panel {
+    max-height: min(56dvh, calc(100dvh - 320px)) !important;
+  }
+}
