@@ -207,13 +207,14 @@ export function inpaintData(data, width, height, mask,
 }
 
 // ---------- モーダル ----------
-function openInpaintModal(state) {
+function openInpaintModal(state, handoff = null) {
   const parts = (state.parts || []).filter(part => part.image);
   if (!parts.length) {
     toast("先に画像を読み込んでね");
-    return;
+    return false;
   }
-  let part = parts.find(p => p.id === state.selectedPartId)
+  let part = parts.find(p => p.id === handoff?.partId)
+    || parts.find(p => p.id === state.selectedPartId)
     || parts.slice().sort(
       (a, b) => b.width * b.height - a.width * a.height)[0];
 
@@ -250,6 +251,11 @@ function openInpaintModal(state) {
         <button type="button" class="inpaint-run">✨ 自動で塗り足す</button>
         <button type="button" class="inpaint-undo">↶ 戻す</button>
         <button type="button" class="inpaint-clear">囲みクリア</button>
+      </div>
+      <p class="feature-note inpaint-handoff-note" style="display:none"></p>
+      <div class="feature-row">
+        <button type="button" class="inpaint-to-select"
+          style="min-height:44px;flex:1">🪄 この囲みを自動選択へ</button>
       </div>
       <p class="feature-note">キャンバス長押しで塗る前と比較できます。</p>
       <div class="feature-row">
@@ -319,6 +325,7 @@ function openInpaintModal(state) {
 
   select.addEventListener("change", () => {
     part = parts.find(p => p.id === select.value) || part;
+    handoffToken++;
     loadPart();
     toast(`「${part.name || "パーツ"}」を対象にしました`);
   });
@@ -505,6 +512,105 @@ function openInpaintModal(state) {
     redraw();
   });
 
+  // ---- 自動選択との受け渡し ----
+  let handoffToken = 0;
+  const applyInpaintHandoff = incoming => {
+    if (!incoming || (!incoming.maskCanvas && !incoming.maskDataUrl)) return;
+    const token = ++handoffToken;
+    const partIdAtStart = part.id;
+    const alive = () => token === handoffToken
+      && part.id === partIdAtStart && modal.isConnected;
+    const applyMask = maskSource => {
+      if (!alive()) return;
+      const mctx = maskCanvas.getContext("2d");
+      mctx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+      // 大きさが違っても今の作業サイズへ合わせて写す
+      mctx.drawImage(maskSource, 0, 0, maskCanvas.width, maskCanvas.height);
+      redraw();
+      const note = modal.querySelector(".inpaint-handoff-note");
+      const b = incoming.bounds;
+      note.textContent = "🪄自動選択の範囲を囲みとして受け取りました"
+        + (b ? `（${b.width}×${b.height}px）` : "")
+        + "。そのまま「自動で塗り足す」を押せます。";
+      note.style.display = "";
+      toast("選択範囲を囲みとして受け取りました");
+    };
+    const applyMaskStep = () => {
+      if (incoming.maskCanvas) { applyMask(incoming.maskCanvas); return; }
+      const maskImage = new Image();
+      maskImage.onload = () => applyMask(maskImage);
+      maskImage.src = incoming.maskDataUrl;
+    };
+    if (incoming.sourceDataUrl) {
+      // 選択画面で塗った/消した途中の絵から始める（比較用も同じ絵）
+      const sourceImage = new Image();
+      sourceImage.onload = () => {
+        if (!alive()) return;
+        for (const target of [work, original]) {
+          const tctx = target.getContext("2d");
+          tctx.clearRect(0, 0, target.width, target.height);
+          tctx.drawImage(sourceImage, 0, 0, target.width, target.height);
+        }
+        applyMaskStep();
+      };
+      sourceImage.onerror = applyMaskStep;
+      sourceImage.src = incoming.sourceDataUrl;
+    } else {
+      applyMaskStep();
+    }
+  };
+
+  modal.querySelector(".inpaint-to-select")
+    .addEventListener("click", () => {
+      const mctx = maskCanvas.getContext("2d",
+        { willReadFrequently: true });
+      const data = mctx.getImageData(
+        0, 0, maskCanvas.width, maskCanvas.height).data;
+      let minX = maskCanvas.width, minY = maskCanvas.height;
+      let maxX = -1, maxY = -1, masked = 0;
+      for (let y = 0; y < maskCanvas.height; y++) {
+        for (let x = 0; x < maskCanvas.width; x++) {
+          if (data[(y * maskCanvas.width + x) * 4 + 3] > 0) {
+            masked++;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (!masked) {
+        toast("先に消したい所を囲んでね");
+        return;
+      }
+      const maskCopy = document.createElement("canvas");
+      maskCopy.width = maskCanvas.width;
+      maskCopy.height = maskCanvas.height;
+      maskCopy.getContext("2d").drawImage(maskCanvas, 0, 0);
+      const payload = {
+        source: "inpaint",
+        partId: part.id,
+        partName: part.name || "パーツ",
+        width: work.width,
+        height: work.height,
+        bounds: { x: minX, y: minY,
+          width: maxX - minX + 1, height: maxY - minY + 1 },
+        maskCanvas: maskCopy,
+        maskDataUrl: maskCopy.toDataURL("image/png"),
+        sourceDataUrl: work.toDataURL("image/png"),
+        createdAt: Date.now(),
+        consumed: false
+      };
+      window.__inochiSelectHandoff = payload;
+      window.dispatchEvent(new CustomEvent(
+        "inochi:select-tools-handoff", { detail: payload }));
+      if (payload.consumed) {
+        modal.remove();
+      } else {
+        toast("囲みを渡しました。🪄自動選択を開くと選択されています");
+      }
+    });
+
   const finish = asNew => {
     const result = document.createElement("canvas");
     result.width = work.width;
@@ -534,10 +640,25 @@ function openInpaintModal(state) {
     .addEventListener("click", () => modal.remove());
 
   loadPart();
+  if (handoff) applyInpaintHandoff(handoff);
+  return true;
 }
 
 // ---------- ボタン追加（✨便利機能グリッドへ） ----------
+let inpaintHandoffBound = false;
 export function initializeInpaint(state) {
+  if (!inpaintHandoffBound) {
+    inpaintHandoffBound = true;
+    window.addEventListener("inochi:inpaint-handoff", event => {
+      const payload = event.detail || window.__inochiInpaintHandoff;
+      if (!payload) return;
+      payload.consumed = openInpaintModal(state, payload) === true;
+      if (payload.consumed
+        && window.__inochiInpaintHandoff === payload) {
+        window.__inochiInpaintHandoff = null;
+      }
+    });
+  }
   let tries = 0;
   const addButton = () => {
     if (document.getElementById("inpaintButton")) return;
@@ -550,7 +671,11 @@ export function initializeInpaint(state) {
     button.type = "button";
     button.id = "inpaintButton";
     button.textContent = "🖌️ 自動塗り足し";
-    button.addEventListener("click", () => openInpaintModal(state));
+    button.addEventListener("click", () => {
+      const pending = window.__inochiInpaintHandoff;
+      window.__inochiInpaintHandoff = null;
+      openInpaintModal(state, pending || null);
+    });
     grid.appendChild(button);
   };
   addButton();
