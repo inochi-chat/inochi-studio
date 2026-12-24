@@ -12,6 +12,10 @@ import {
 } from "../deformers/deformer-transform.js";
 
 import {
+  getDeformerAncestors
+} from "../deformers/deformer-hierarchy.js";
+
+import {
   getDeformedMeshVertices
 } from "../deformers/deformed-geometry.js";
 
@@ -28,37 +32,7 @@ export function drawParts(state, context) {
     const { width, height } = getPartSize(part);
     if (!width || !height) continue;
 
-    const strokes = part.maskStrokes || [];
-
-    if (!strokes.length) {
-      drawSinglePart(state, context, part, width, height, scale);
-      continue;
-    }
-
-    const layer = getMaskCanvas(
-      state,
-      part.id,
-      context.canvas.width,
-      context.canvas.height
-    );
-
-    const layerContext = layer.getContext("2d");
-    if (!layerContext) continue;
-
-    layerContext.clearRect(0, 0, layer.width, layer.height);
-
-    drawSinglePart(
-      state,
-      layerContext,
-      part,
-      width,
-      height,
-      scale
-    );
-
-    applyMaskStrokes(state, layer, part, strokes);
-
-    context.drawImage(layer, 0, 0);
+    drawPartLayer(state, context, part, width, height, scale, []);
   }
 
   if (state.colorAdjustmentCache) {
@@ -72,6 +46,85 @@ export function drawParts(state, context) {
       }
     }
   }
+}
+
+// ========================================
+// パーツ1枚分（マスクストローク＋クリッピング）
+// clipStack: クリッピング連鎖中のパーツID（循環防止）
+// ========================================
+
+function drawPartLayer(state, context, part, width, height, scale, clipStack) {
+  const strokes = part.maskStrokes || [];
+
+  // クリッピング先（無い・自分・循環・画像なし → 通常描画）
+  const clipTarget = part.clipToPartId &&
+    part.clipToPartId !== part.id &&
+    !clipStack.includes(part.clipToPartId)
+    ? (state.parts || []).find(
+        item => item.id === part.clipToPartId && item.image)
+    : null;
+
+  if (!strokes.length && !clipTarget) {
+    drawSinglePart(state, context, part, width, height, scale);
+    return;
+  }
+
+  const layer = getMaskCanvas(
+    state,
+    `clip_${part.id}`,
+    context.canvas.width,
+    context.canvas.height
+  );
+
+  const layerContext = layer.getContext("2d");
+  if (!layerContext) return;
+
+  layerContext.clearRect(0, 0, layer.width, layer.height);
+
+  drawSinglePart(state, layerContext, part, width, height, scale);
+
+  if (strokes.length) {
+    applyMaskStrokes(state, layer, part, strokes);
+  }
+
+  if (clipTarget) {
+    // 対象パーツのアルファ形状を別レイヤーに描く。
+    // 非表示パーツでもマスクとして使えるよう visible は見ない。
+    // 不透明度は形状だけ欲しいので 1 にして描き、すぐ戻す。
+    const maskLayer = getMaskCanvas(
+      state,
+      `clipmask_${part.id}`,
+      context.canvas.width,
+      context.canvas.height
+    );
+    const maskContext = maskLayer.getContext("2d");
+
+    if (maskContext) {
+      maskContext.clearRect(0, 0, maskLayer.width, maskLayer.height);
+      const targetSize = getPartSize(clipTarget);
+      const savedOpacity = clipTarget.opacity;
+      clipTarget.opacity = 1;
+      try {
+        drawPartLayer(
+          state, maskContext, clipTarget,
+          targetSize.width, targetSize.height, scale,
+          [...clipStack, part.id]
+        );
+      } finally {
+        clipTarget.opacity = savedOpacity;
+      }
+
+      layerContext.save();
+      layerContext.globalCompositeOperation =
+        part.clipMode === "inverse"
+          ? "destination-out"
+          : "destination-in";
+      layerContext.drawImage(maskLayer, 0, 0);
+      layerContext.restore();
+    }
+  }
+
+  context.drawImage(layer, 0, 0);
 }
 
 // ========================================
@@ -105,13 +158,24 @@ context.translate(
   (part.physicsOffsetY || 0) * (state.zoom || 1)
 );
 
-   // 回転デフォーマーを指定中心で適用
+  const sourceImage = getAdjustedPartImage(state, part);
+  const deformer = getWarpDeformer(state, part.id);
+
+   // 回転デフォーマーを指定中心で適用（親デフォーマー込み）
   const rotationDeformer = getRotationDeformer(
     state,
     part.id
   );
 
-  if (rotationDeformer) {
+  // ワープ側のワールド変換にこの回転デフォーマーが
+  // 祖先として含まれている場合は二重に掛けない
+  const rotationInWarpWorld = Boolean(
+    rotationDeformer && deformer &&
+    getDeformerAncestors(state, deformer.id)
+      .some(ancestor => ancestor.id === rotationDeformer.id)
+  );
+
+  if (rotationDeformer && !rotationInWarpWorld) {
     const centerX =
       (rotationDeformer.x || 0) * scale +
       (state.panX || 0);
@@ -124,13 +188,50 @@ context.translate(
       (Number(rotationDeformer.rotation) || 0) *
       Math.PI / 180;
 
-    context.translate(centerX, centerY);
-    context.rotate(rotation);
-    context.translate(-centerX, -centerY);
-  }
+    // 親チェーン（循環は getDeformerAncestors 側で打ち切り）
+    const parent = getDeformerAncestors(
+      state, rotationDeformer.id)[0] || null;
+    const parentWorld = parent
+      ? getWorldTransform(state, parent.id)
+      : null;
 
-  const sourceImage = getAdjustedPartImage(state, part);
-  const deformer = getWarpDeformer(state, part.id);
+    if (parentWorld) {
+      // 中心点を親のワールド変換で移し、
+      // 親の回転・拡縮 → 自分の回転 の順に掛ける。
+      // 親が無い場合は従来とまったく同じ変換になる。
+      const moved = transformPoint(
+        {
+          x: rotationDeformer.x || 0,
+          y: rotationDeformer.y || 0
+        },
+        parentWorld
+      ) || { x: rotationDeformer.x || 0, y: rotationDeformer.y || 0 };
+
+      context.translate(
+        moved.x * scale + (state.panX || 0),
+        moved.y * scale + (state.panY || 0)
+      );
+      context.rotate(parentWorld.rotation || 0);
+      context.scale(
+        parentWorld.scaleX ?? 1,
+        parentWorld.scaleY ?? 1
+      );
+      context.rotate(rotation);
+      context.scale(
+        rotationDeformer.scaleX ?? 1,
+        rotationDeformer.scaleY ?? 1
+      );
+      context.translate(-centerX, -centerY);
+    } else {
+      context.translate(centerX, centerY);
+      context.rotate(rotation);
+      context.scale(
+        rotationDeformer.scaleX ?? 1,
+        rotationDeformer.scaleY ?? 1
+      );
+      context.translate(-centerX, -centerY);
+    }
+  }
 
   const mesh = state.meshes?.find(
     item => item.partId === part.id
