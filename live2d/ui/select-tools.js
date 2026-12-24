@@ -48,13 +48,14 @@ function toCanvas(image, maxSide = 1024) {
 }
 
 // ---------- モーダル ----------
-function openSelectTools(state, initialTool = "wand") {
+function openSelectTools(state, initialTool = "wand", handoff = null) {
   const parts = (state.parts || []).filter(part => part.image);
   if (!parts.length) {
     toast("先に画像を読み込んでね");
-    return;
+    return false;
   }
-  let part = parts.find(p => p.id === state.selectedPartId)
+  let part = parts.find(p => p.id === handoff?.partId)
+    || parts.find(p => p.id === state.selectedPartId)
     || parts.slice().sort(
       (a, b) => b.width * b.height - a.width * a.height)[0];
 
@@ -120,6 +121,10 @@ function openSelectTools(state, initialTool = "wand") {
       <div class="feature-row">
         <button type="button" class="st-fill-sel">選択範囲を今の色で塗る</button>
         <button type="button" class="st-cut-part">新しいパーツにする</button>
+      </div>
+      <div class="feature-row">
+        <button type="button" class="st-to-inpaint"
+          style="min-height:44px;flex:1">🖌️ この選択を自動塗り足しへ</button>
       </div>
       <div class="feature-row">
         <button type="button" class="st-bg-transparent">💧拾った色を透明化（背景消し）</button>
@@ -311,6 +316,7 @@ function openSelectTools(state, initialTool = "wand") {
 
   select.addEventListener("change", () => {
     part = parts.find(p => p.id === select.value) || part;
+    handoffToken++;
     loadPart();
     toast(`「${part.name || "パーツ"}」を対象にしました`);
   });
@@ -632,6 +638,108 @@ function openSelectTools(state, initialTool = "wand") {
     redraw();
   });
 
+  // ---- 自動塗り足しとの受け渡し ----
+  // 選択(Uint8Arrayの濃さ)を白マスクのalphaへ写す。ぼかしもそのまま渡る。
+  const selectionBounds = () => {
+    let minX = work.width, minY = work.height, maxX = -1, maxY = -1;
+    for (let y = 0; y < work.height; y++) {
+      for (let x = 0; x < work.width; x++) {
+        if (selection[y * work.width + x] > 0) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    return maxX < 0 ? null
+      : { x: minX, y: minY,
+          width: maxX - minX + 1, height: maxY - minY + 1 };
+  };
+  q(".st-to-inpaint").addEventListener("click", () => {
+    if (!needSelection()) return;
+    const maskCanvas = document.createElement("canvas");
+    maskCanvas.width = work.width;
+    maskCanvas.height = work.height;
+    const mctx = maskCanvas.getContext("2d");
+    const img = mctx.createImageData(work.width, work.height);
+    for (let px = 0; px < selection.length; px++) {
+      const i = px * 4;
+      img.data[i] = 255; img.data[i + 1] = 255; img.data[i + 2] = 255;
+      img.data[i + 3] = selection[px];
+    }
+    mctx.putImageData(img, 0, 0);
+    // sourceDataUrl: この画面で塗った/消した途中の絵も一緒に渡す
+    // （渡さないと塗り足し側が元のパーツ画像から始まってしまう）
+    const payload = {
+      source: "select-tools",
+      partId: part.id,
+      partName: part.name || "パーツ",
+      width: work.width,
+      height: work.height,
+      bounds: selectionBounds(),
+      maskCanvas,
+      maskDataUrl: maskCanvas.toDataURL("image/png"),
+      sourceDataUrl: work.toDataURL("image/png"),
+      createdAt: Date.now(),
+      consumed: false
+    };
+    window.__inochiInpaintHandoff = payload;
+    window.dispatchEvent(new CustomEvent(
+      "inochi:inpaint-handoff", { detail: payload }));
+    if (payload.consumed) {
+      modal.remove();
+    } else {
+      // 塗り足し側がまだ居ない時は選択を残し、次に塗り足しを開いた時に使う
+      toast("選択を渡しました。🖌️自動塗り足しを開くと囲みが入っています");
+    }
+  });
+
+  // 塗り足し側の囲みを受け取る（逆向き）
+  let handoffToken = 0;
+  const applySelectHandoff = incoming => {
+    if (!incoming || (!incoming.maskCanvas && !incoming.maskDataUrl)) return;
+    const token = ++handoffToken;
+    const partIdAtStart = part.id;
+    const applyMask = maskSource => {
+      if (token !== handoffToken || part.id !== partIdAtStart
+        || !modal.isConnected) return;
+      const tmp = document.createElement("canvas");
+      tmp.width = work.width;
+      tmp.height = work.height;
+      const tctx = tmp.getContext("2d", { willReadFrequently: true });
+      tctx.drawImage(maskSource, 0, 0, work.width, work.height);
+      const data = tctx.getImageData(0, 0, work.width, work.height).data;
+      selection = new Uint8Array(work.width * work.height);
+      for (let px = 0; px < selection.length; px++) {
+        selection[px] = data[px * 4 + 3];
+      }
+      redraw();
+      toast("自動塗り足しの囲みを選択として受け取りました");
+    };
+    const applySourceThenMask = () => {
+      if (incoming.maskCanvas) { applyMask(incoming.maskCanvas); return; }
+      const maskImage = new Image();
+      maskImage.onload = () => applyMask(maskImage);
+      maskImage.src = incoming.maskDataUrl;
+    };
+    if (incoming.sourceDataUrl) {
+      const sourceImage = new Image();
+      sourceImage.onload = () => {
+        if (token !== handoffToken || part.id !== partIdAtStart
+          || !modal.isConnected) return;
+        const wctx = work.getContext("2d");
+        wctx.clearRect(0, 0, work.width, work.height);
+        wctx.drawImage(sourceImage, 0, 0, work.width, work.height);
+        applySourceThenMask();
+      };
+      sourceImage.onerror = applySourceThenMask;
+      sourceImage.src = incoming.sourceDataUrl;
+    } else {
+      applySourceThenMask();
+    }
+  };
+
   const finish = asNew => {
     const result = document.createElement("canvas");
     result.width = work.width;
@@ -661,10 +769,25 @@ function openSelectTools(state, initialTool = "wand") {
   renderHistory();
   if (colorHistory.length) showColor(colorHistory[0]);
   loadPart();
+  if (handoff) applySelectHandoff(handoff);
+  return true;
 }
 
 // ---------- ボタン追加（✨便利機能グリッドへ） ----------
+let selectHandoffBound = false;
 export function initializeSelectTools(state) {
+  if (!selectHandoffBound) {
+    selectHandoffBound = true;
+    window.addEventListener("inochi:select-tools-handoff", event => {
+      const payload = event.detail || window.__inochiSelectHandoff;
+      if (!payload) return;
+      payload.consumed = openSelectTools(state, "wand", payload) === true;
+      if (payload.consumed
+        && window.__inochiSelectHandoff === payload) {
+        window.__inochiSelectHandoff = null;
+      }
+    });
+  }
   let tries = 0;
   const addButtons = () => {
     if (document.getElementById("selectToolsButton")) return;
@@ -677,8 +800,11 @@ export function initializeSelectTools(state) {
     wand.type = "button";
     wand.id = "selectToolsButton";
     wand.textContent = "🪄 自動選択";
-    wand.addEventListener("click",
-      () => openSelectTools(state, "wand"));
+    wand.addEventListener("click", () => {
+      const pending = window.__inochiSelectHandoff;
+      window.__inochiSelectHandoff = null;
+      openSelectTools(state, "wand", pending || null);
+    });
     grid.appendChild(wand);
     const dropper = document.createElement("button");
     dropper.type = "button";
