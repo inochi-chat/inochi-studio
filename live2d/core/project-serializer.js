@@ -687,6 +687,7 @@ pauseProjectPlayback(state);
   state.requestTimelineRender?.();
 
   return true;
+}
 
 export function downloadProjectFile(state) {
   const data = createProjectData(state);
