@@ -134,7 +134,7 @@ export function showToast(message) {
 
 function clickByText(text) {
   const button = [...document.querySelectorAll("button")]
-    .find(el => el.textContent.trim() === text);
+    .find(el => el.textContent.trim() === text || el.dataset.fullLabel === text);
 
   button?.click();
 
