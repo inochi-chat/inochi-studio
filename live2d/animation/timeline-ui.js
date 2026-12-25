@@ -23,6 +23,7 @@ import {
 } from "./keyframe-interaction.js";
 
 export function initializeTimelineUI(state) {
+  if (state.timelineUIInitialized) return;
   const timelineCanvas = document.getElementById("timelineCanvas");
 
   if (!timelineCanvas) {
@@ -37,10 +38,18 @@ export function initializeTimelineUI(state) {
     touchAction: "none"
   });
 
+  state.timelineUIInitialized = true;
   initializeTimeline(state);
 
+  // 連続呼び出しは1フレームにまとめる（ドラッグ中の再描画負荷を抑える）
+  let timelineRenderQueued = false;
   state.requestTimelineRender = () => {
-    renderTimeline(state, timelineCanvas);
+    if (timelineRenderQueued) return;
+    timelineRenderQueued = true;
+    requestAnimationFrame(() => {
+      timelineRenderQueued = false;
+      renderTimeline(state, timelineCanvas);
+    });
   };
 
   initializeTimelineInteraction(state, timelineCanvas);
