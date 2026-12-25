@@ -620,8 +620,14 @@ export function initializeFeaturePack(state) {
       <button type="button" data-feature="png">🖼 PNG書き出し</button>
       <button type="button" data-feature="export">✅ チェックして書き出し</button>
     </div>`;
-  importButton.closest(".panel-section")?.after(section)
-    || importButton.after(section);
+  // 注意: Element.after() は undefined を返すので
+  // `a?.after(section) || b.after(section)` と書くと両方実行され、
+  // section がパーツ一覧セクションの中へ移動してしまう（?v=4600で修正）。
+  // その状態だとサイドパネルが便利ペインへ拾えず、便利機能が
+  // 部品ペインの奥に埋まって見えなくなっていた。
+  const hostSection = importButton.closest(".panel-section");
+  if (hostSection) hostSection.after(section);
+  else importButton.after(section);
 
   section.addEventListener("click", event => {
     const button = event.target.closest("[data-feature]");
