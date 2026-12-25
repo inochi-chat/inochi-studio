@@ -448,6 +448,7 @@ export async function restoreProjectData(state, data) {
       }
 
       return loadImage(asset.data);
+      pauseProjectPlayback(state);
     })
   );
 
