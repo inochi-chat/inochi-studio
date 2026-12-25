@@ -9,6 +9,8 @@
 // =========================
 
 import { createPart, duplicatePart } from "../parts/part-manager.js";
+import { trimAllParts } from "../parts/part-trim.js";
+import { recordHistory } from "../core/history-manager.js";
 import {
   applyChatRigPreset,
   downloadChatCharacter
@@ -598,6 +600,48 @@ function checkedExport(state) {
   }
 }
 
+
+// ---------- 余白一括トリム ----------
+function openTrimModal(state) {
+  document.getElementById("trimModal")?.remove();
+  const modal = document.createElement("div");
+  modal.id = "trimModal";
+  modal.className = "feature-modal";
+  modal.innerHTML = `
+    <div class="feature-modal-card">
+      <h3>✂️ 余白を一括トリム</h3>
+      <p>全パーツの透明な余白を切り取ります。位置と見た目は変わりません（↶で戻せます）。</p>
+      <label><input type="checkbox" id="trimWebp"> WebP化して軽くする</label>
+      <label>最大の辺
+        <select id="trimMaxSide">
+          <option value="0">そのまま</option>
+          <option value="2048">2048px</option>
+          <option value="1536">1536px</option>
+          <option value="1024">1024px</option>
+        </select>
+      </label>
+      <div class="feature-modal-actions">
+        <button type="button" id="trimCancel">やめる</button>
+        <button type="button" id="trimRun">トリムする</button>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+  modal.querySelector("#trimCancel").onclick = () => modal.remove();
+  modal.querySelector("#trimRun").onclick = async () => {
+    const webp = modal.querySelector("#trimWebp").checked;
+    const maxSide = Number(modal.querySelector("#trimMaxSide").value) || 0;
+    modal.remove();
+    recordHistory(state);
+    const r = await trimAllParts(state, { webp, maxSide });
+    recordHistory(state);
+    state.refreshPartList?.();
+    state.requestRender?.();
+    toast(r.trimmed
+      ? `${r.trimmed}パーツをトリムしました（画像面積 約${r.reduction}%減）`
+      : "トリムできる余白はありませんでした");
+  };
+}
+
 // ---------- パネル ----------
 export function initializeFeaturePack(state) {
   const importButton = document.getElementById("importImageButton");
@@ -618,6 +662,7 @@ export function initializeFeaturePack(state) {
       <button type="button" data-feature="visible">👁 表示／非表示</button>
       <button type="button" data-feature="lock">🔒 ロック切替</button>
       <button type="button" data-feature="png">🖼 PNG書き出し</button>
+      <button type="button" data-feature="trim">✂️ 余白を一括トリム</button>
       <button type="button" data-feature="export">✅ チェックして書き出し</button>
     </div>`;
   // 注意: Element.after() は undefined を返すので
@@ -638,6 +683,7 @@ export function initializeFeaturePack(state) {
       case "regions": openRegionModal(state); break;
       case "auto": autoSetup(state); break;
       case "enhance": enhancePart(state); break;
+      case "trim": openTrimModal(state); break;
       case "export": checkedExport(state); break;
       case "png": exportPng(state); break;
       case "duplicate":
