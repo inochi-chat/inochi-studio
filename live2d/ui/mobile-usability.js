@@ -72,6 +72,10 @@ async function dbGet() {
       resolve(request.result || null);
     };
 
+    request.onerror = () => {
+      reject(request.error);
+    };
+
     tx.oncomplete = () => {
       db.close();
     };
@@ -388,6 +392,7 @@ export function initializeMobileUsability(state) {
   // =====================================
 
   let saving = false;
+  let quotaWarned = false;
 
   async function autosave() {
     if (saving || !(state.parts || []).length) return;
@@ -403,14 +408,30 @@ export function initializeMobileUsability(state) {
         savedAt: Date.now(),
         data
       });
+      quotaWarned = false;
     } catch (error) {
       console.warn("自動保存に失敗しました:", error);
+      if (error?.name === "QuotaExceededError" && !quotaWarned) {
+        quotaWarned = true;
+        showToast("端末の空き容量が足りず自動保存できません。"
+          + "「保存」でファイルに書き出してね");
+      }
     } finally {
       saving = false;
     }
   }
 
-  setInterval(autosave, 15000);
+  // 編集中の操作を邪魔しないようアイドル時に寄せる。
+  // 非表示中は visibilitychange / pagehide 側で保存するので回さない。
+  setInterval(() => {
+    if (document.hidden) return;
+    if (typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(() => autosave(),
+        { timeout: 10000 });
+    } else {
+      autosave();
+    }
+  }, 15000);
 
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
