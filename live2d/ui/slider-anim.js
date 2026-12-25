@@ -1,27 +1,26 @@
 // =========================
-// 完全スライダー式アニメーション (?v=5300)
-// キーフレームやタイムラインを理解しなくても、
-//   ① スライダーを動かす → その場でキャラが動く
-//   ② プリセットボタン → 動きを自動で作って再生
-//   ③ 「今の状態を記録」→ 今のポーズをその時刻に記録
-// の3つだけでアニメーションが作れる。記録先は既存のアニメーション
-// （パラメータトラック＋キーフレーム）なので、保存・書き出し・
-// チャット再生・下のタイムラインでの微調整もそのまま使える。
+// ライブスライダー式の動き (?v=5500、記録なし・タイムラインなし)
+//   ① スライダーを動かす → その場でキャラが動く（記録ボタンなし）
+//   ② 「自動で動く」をON → まばたき・呼吸などが勝手に動き続ける
+//      量と速さもスライダーで調整できる
+//   ③ パーツごとのスライダーも同じ画面でその場で動く
+// 一から作れるよう、パラメータや連動が無いモデルでも、
+// スライダーを触った時点で必要なものを自動で用意する。
+// 自動の動きとスライダーの値は保存・書き出しにも入るので、
+// チャットでもそのまま再生される。スマホではタイムライン自体を表示しない。
 // =========================
 
 import { applyParameterBindings } from "../parameters/parameter-binding.js";
 import { setParameterValue } from "../parameters/parameter-manager.js";
 import {
-  createAnimation, getSelectedAnimation, selectAnimation
+  createAnimation, selectAnimation
 } from "../animation/animation-manager.js";
 import { createTrack } from "../animation/animation-track.js";
 import { addKeyframe } from "../animation/keyframe-manager.js";
 import {
-  playAnimation, pauseAnimation, stopAnimation, seekAnimation
-} from "../animation/animation-playback.js";
+  openRatioToScaleY, scaleYToOpenPercent
+} from "./part-sliders.js";
 import { recordHistory } from "../core/history-manager.js";
-
-// ---------- スライダー定義（純粋ロジック・テスト用に export） ----------
 
 export const SLIDER_PARAMS = [
   { id: "ParamBreath", name: "呼吸", min: 0, max: 1, def: 0 },
@@ -42,69 +41,78 @@ export const SLIDER_PARAMS = [
   { id: "ParamTail", name: "しっぽゆれ", min: -1, max: 1, def: 0 }
 ];
 
-// プリセット: [時刻(秒), {パラメータ: 値}] の並び。duration 秒でループ。
-export const MOTION_PRESETS = {
-  blink: { label: "👁 まばたき", duration: 2.4, keys: [
-    [0, { ParamEyeLOpen: 1, ParamEyeROpen: 1 }],
-    [1.0, { ParamEyeLOpen: 1, ParamEyeROpen: 1 }],
-    [1.12, { ParamEyeLOpen: 0.05, ParamEyeROpen: 0.05 }],
-    [1.28, { ParamEyeLOpen: 1, ParamEyeROpen: 1 }],
-    [2.4, { ParamEyeLOpen: 1, ParamEyeROpen: 1 }]] },
-  smile: { label: "😊 笑う", duration: 2.0, keys: [
-    [0, { ParamMouthForm: 0, ParamEyeLOpen: 1, ParamEyeROpen: 1, ParamAngleZ: 0 }],
-    [0.5, { ParamMouthForm: 1, ParamEyeLOpen: 0.35, ParamEyeROpen: 0.35, ParamAngleZ: 4 }],
-    [1.4, { ParamMouthForm: 1, ParamEyeLOpen: 0.35, ParamEyeROpen: 0.35, ParamAngleZ: 4 }],
-    [2.0, { ParamMouthForm: 0, ParamEyeLOpen: 1, ParamEyeROpen: 1, ParamAngleZ: 0 }]] },
-  talk: { label: "🗣 話す", duration: 1.6, keys: [
-    [0, { ParamMouthOpenY: 0.1 }], [0.2, { ParamMouthOpenY: 0.9 }],
-    [0.4, { ParamMouthOpenY: 0.3 }], [0.6, { ParamMouthOpenY: 1 }],
-    [0.8, { ParamMouthOpenY: 0.2 }], [1.0, { ParamMouthOpenY: 0.8 }],
-    [1.2, { ParamMouthOpenY: 0.35 }], [1.4, { ParamMouthOpenY: 0.7 }],
-    [1.6, { ParamMouthOpenY: 0.1 }]] },
-  nod: { label: "🙂 うなずく", duration: 1.6, keys: [
-    [0, { ParamAngleY: 0 }], [0.4, { ParamAngleY: 10 }],
-    [0.8, { ParamAngleY: -2 }], [1.2, { ParamAngleY: 8 }],
-    [1.6, { ParamAngleY: 0 }]] },
-  tilt: { label: "🐱 首かしげ", duration: 2.4, keys: [
-    [0, { ParamAngleZ: 0 }], [0.7, { ParamAngleZ: 10 }],
-    [1.5, { ParamAngleZ: 10 }], [2.4, { ParamAngleZ: 0 }]] },
-  breath: { label: "🌬 呼吸", duration: 3.2, keys: [
-    [0, { ParamBreath: 0 }], [1.6, { ParamBreath: 1 }],
-    [3.2, { ParamBreath: 0 }]] },
-  ear: { label: "🐾 耳ぴく", duration: 2.0, keys: [
-    [0, { ParamEar: 0 }], [0.8, { ParamEar: 0 }],
-    [0.92, { ParamEar: 1 }], [1.05, { ParamEar: -0.4 }],
-    [1.2, { ParamEar: 0 }], [2.0, { ParamEar: 0 }]] },
-  tail: { label: "〰 しっぽゆれ", duration: 2.4, keys: [
-    [0, { ParamTail: -0.7 }], [0.6, { ParamTail: 0.7 }],
-    [1.2, { ParamTail: -0.7 }], [1.8, { ParamTail: 0.7 }],
-    [2.4, { ParamTail: -0.7 }]] },
-  hair: { label: "💇 髪ゆれ", duration: 2.8, keys: [
-    [0, { ParamHairSway: -0.5 }], [0.7, { ParamHairSway: 0.5 }],
-    [1.4, { ParamHairSway: -0.5 }], [2.1, { ParamHairSway: 0.5 }],
-    [2.8, { ParamHairSway: -0.5 }]] },
-  gaze: { label: "👀 きょろきょろ", duration: 3.2, keys: [
-    [0, { ParamEyeBallX: 0, ParamEyeBallY: 0 }],
-    [0.6, { ParamEyeBallX: -0.8, ParamEyeBallY: 0.2 }],
-    [1.4, { ParamEyeBallX: 0.8, ParamEyeBallY: -0.2 }],
-    [2.2, { ParamEyeBallX: 0.8, ParamEyeBallY: 0.4 }],
-    [3.2, { ParamEyeBallX: 0, ParamEyeBallY: 0 }]] },
-  idle: { label: "✨ 自然な待機（全部入り）", duration: 4.0, keys: [
-    [0, { ParamBreath: 0, ParamEyeLOpen: 1, ParamEyeROpen: 1, ParamAngleZ: 0, ParamHairSway: -0.3, ParamTail: -0.5 }],
-    [1.0, { ParamBreath: 0.7, ParamAngleZ: 2, ParamHairSway: 0.3, ParamTail: 0.5 }],
-    [1.8, { ParamEyeLOpen: 1, ParamEyeROpen: 1 }],
-    [1.92, { ParamEyeLOpen: 0.05, ParamEyeROpen: 0.05 }],
-    [2.08, { ParamEyeLOpen: 1, ParamEyeROpen: 1, ParamBreath: 1 }],
-    [3.0, { ParamBreath: 0.3, ParamAngleZ: -2, ParamHairSway: -0.3, ParamTail: -0.5 }],
-    [4.0, { ParamBreath: 0, ParamEyeLOpen: 1, ParamEyeROpen: 1, ParamAngleZ: 0, ParamHairSway: -0.3, ParamTail: -0.5 }]] }
+// ---------- 自動で動く（ON/OFF＋量スライダー） ----------
+// offset(t): 時刻 t 秒での「スライダーの値からのずれ」。
+
+const TAU = Math.PI * 2;
+
+function bump(t, period, center, width) {
+  let d = ((t - center) % period + period) % period;
+  if (d > period / 2) d -= period;
+  return Math.exp(-(d * d) / (2 * width * width));
+}
+
+export const AUTO_MOTIONS = {
+  breath: { label: "🌬 呼吸", offset: t => ({
+    ParamBreath: (0.5 - 0.5 * Math.cos(TAU * t / 3.2)) * 0.9 }) },
+  blink: { label: "👁 まばたき", offset: t => {
+    const p = bump(t, 2.8, 1.4, 0.055);
+    return { ParamEyeLOpen: -0.95 * p, ParamEyeROpen: -0.95 * p };
+  } },
+  smile: { label: "😊 笑う", offset: t => {
+    const s = 0.5 - 0.5 * Math.cos(TAU * t / 4);
+    return { ParamMouthForm: 0.9 * s, ParamEyeLOpen: -0.55 * s,
+      ParamEyeROpen: -0.55 * s, ParamAngleZ: 3 * s };
+  } },
+  talk: { label: "🗣 話す（口パク）", offset: t => ({
+    ParamMouthOpenY: Math.max(0,
+      0.35 + 0.3 * Math.sin(TAU * t / 0.45)
+      + 0.18 * Math.sin(TAU * t / 0.19 + 0.7)) }) },
+  nod: { label: "🙂 うなずく", offset: t => ({
+    ParamAngleY: Math.sin(TAU * t / 1.6) * 6 }) },
+  tilt: { label: "🐱 首かしげ", offset: t => ({
+    ParamAngleZ: Math.sin(TAU * t / 2.4) * 8 }) },
+  ear: { label: "🐾 耳ぴく", offset: t => ({
+    ParamEar: bump(t, 2, 1, 0.06) - 0.35 * bump(t, 2, 1.16, 0.07) }) },
+  tail: { label: "〰 しっぽゆれ", offset: t => ({
+    ParamTail: Math.sin(TAU * t / 2.4) * 0.7 }) },
+  hair: { label: "💇 髪ゆれ", offset: t => ({
+    ParamHairSway: Math.sin(TAU * t / 2.8) * 0.5 }) },
+  gaze: { label: "👀 きょろきょろ", offset: t => ({
+    ParamEyeBallX: Math.sin(TAU * t / 3.2) * 0.7,
+    ParamEyeBallY: Math.sin(TAU * t / 3.2 + 1.3) * 0.3 }) }
 };
+
+export function defaultAutoSettings() {
+  const enabled = {};
+  const amount = {};
+  for (const id of Object.keys(AUTO_MOTIONS)) {
+    enabled[id] = false;
+    amount[id] = 1;
+  }
+  return { enabled, amount, speed: 1 };
+}
+
+export function autoOffsetsAt(settings, t) {
+  const out = {};
+  if (!settings) return out;
+  for (const [id, motion] of Object.entries(AUTO_MOTIONS)) {
+    if (!settings.enabled?.[id]) continue;
+    const amount = Number.isFinite(settings.amount?.[id])
+      ? settings.amount[id] : 1;
+    for (const [pid, value] of Object.entries(motion.offset(t))) {
+      out[pid] = (out[pid] || 0) + value * amount;
+    }
+  }
+  return out;
+}
 
 function clamp(v, min, max) {
   const n = Number(v);
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : min;
 }
 
-// 不足しているパラメータだけ追加する（既存は壊さない）
+// 一から作るモデルでもスライダーが全部使えるよう、不足分だけ追加する
 export function ensureSliderParams(state) {
   if (!Array.isArray(state.parameters)) state.parameters = [];
   let added = 0;
@@ -128,28 +136,30 @@ function sideOf(part) {
   return "";
 }
 
-// カテゴリ→連動。出力は「今の値＋ずれ」で作るので位置が跳ばない。
-// [カテゴリ, パラメータ, プロパティ, ずれmin, ずれmax, 倍率か]
+// カテゴリ／名前 → 連動。出力は「今の値＋ずれ」で作るので位置が跳ばない。
+// カテゴリが付いていない一からのモデルでも、名前から拾って連動を作る。
 const BIND_RULES = [
-  ["体", "ParamBreath", "y", 0, -6, false],
-  ["上半身の服", "ParamBreath", "y", 0, -6, false],
-  ["顔", "ParamAngleZ", "rotation", -4, 4, false],
-  ["顔", "ParamAngleY", "y", -5, 7, false],
-  ["顔", "ParamAngleX", "x", -6, 6, false],
-  ["前髪", "ParamAngleZ", "rotation", -5, 5, false],
-  ["前髪", "ParamHairSway", "rotation", -3, 3, false],
-  ["横髪", "ParamHairSway", "rotation", -4, 4, false],
-  ["後ろ髪", "ParamHairSway", "rotation", -2.5, 2.5, false],
-  ["後ろ髪", "ParamAngleZ", "rotation", -3, 3, false],
-  ["虹彩", "ParamEyeBallX", "x", -4, 4, false],
-  ["虹彩", "ParamEyeBallY", "y", -3, 3, false],
-  ["口", "ParamMouthOpenY", "scaleY", 0.25, 1.3, true],
-  ["口", "ParamMouthForm", "scaleX", 0.85, 1.15, true],
-  ["耳", "ParamEar", "rotation", -7, 7, false],
-  ["耳", "ParamAngleZ", "rotation", -5, 5, false],
-  ["しっぽ", "ParamTail", "rotation", -9, 9, false],
-  ["しっぽ", "ParamBreath", "rotation", -3, 3, false],
-  ["体", "ParamBodyAngleX", "rotation", -3, 3, false]
+  [/(^|\s)体(\s|$)|body|胴/, "ParamBreath", "y", 0, -6, false],
+  [/服|着物|kimono|dress|上半身/, "ParamBreath", "y", 0, -6, false],
+  [/袖|sleeve/, "ParamBreath", "y", 0, -4, false],
+  [/(^|\s)顔(\s|$)|face|頭|head/, "ParamAngleZ", "rotation", -4, 4, false],
+  [/(^|\s)顔(\s|$)|face|頭|head/, "ParamAngleY", "y", -5, 7, false],
+  [/(^|\s)顔(\s|$)|face|頭|head/, "ParamAngleX", "x", -6, 6, false],
+  [/前髪|front.?hair|bangs/, "ParamAngleZ", "rotation", -5, 5, false],
+  [/前髪|front.?hair|bangs/, "ParamHairSway", "rotation", -3, 3, false],
+  [/横髪|side.?hair/, "ParamHairSway", "rotation", -4, 4, false],
+  [/後ろ髪|back.?hair/, "ParamHairSway", "rotation", -2.5, 2.5, false],
+  [/後ろ髪|back.?hair/, "ParamAngleZ", "rotation", -3, 3, false],
+  [/髪|hair/, "ParamHairSway", "rotation", -3, 3, false],
+  [/虹彩|irides|iris|瞳/, "ParamEyeBallX", "x", -4, 4, false],
+  [/虹彩|irides|iris|瞳/, "ParamEyeBallY", "y", -3, 3, false],
+  [/(^|\s)口(\s|$)|mouth/, "ParamMouthOpenY", "scaleY", 0.25, 1.3, true],
+  [/(^|\s)口(\s|$)|mouth/, "ParamMouthForm", "scaleX", 0.85, 1.15, true],
+  [/耳|ear/, "ParamEar", "rotation", -7, 7, false],
+  [/耳|ear/, "ParamAngleZ", "rotation", -5, 5, false],
+  [/しっぽ|尻尾|tail/, "ParamTail", "rotation", -9, 9, false],
+  [/しっぽ|尻尾|tail/, "ParamBreath", "rotation", -3, 3, false],
+  [/(^|\s)体(\s|$)|body|胴/, "ParamBodyAngleX", "rotation", -3, 3, false]
 ];
 
 export function ensureSliderBindings(state) {
@@ -178,17 +188,16 @@ export function ensureSliderBindings(state) {
   for (const part of state.parts || []) {
     if (String(part.name || "").startsWith("region:")) continue;
     if (String(part.name || "").startsWith("expression:")) continue;
-    for (const [category, pid, prop, dMin, dMax, ratio] of BIND_RULES) {
-      if (part.category === category) add(part, pid, prop, dMin, dMax, ratio);
+    const text = `${part.category || ""} ${part.name || ""}`.toLowerCase();
+    for (const [pattern, pid, prop, dMin, dMax, ratio] of BIND_RULES) {
+      if (pattern.test(text)) add(part, pid, prop, dMin, dMax, ratio);
     }
-    // 目・眉は左右で分ける（名前で分からなければ両方に付ける）
     const side = sideOf(part);
-    if (["まつ毛", "虹彩", "白目"].includes(part.category)
-        || /eye|目|瞳/.test(`${part.name} ${part.category}`)) {
+    if (/まつ毛|虹彩|白目|eye|目|瞳|irides|iris|lash/.test(text)) {
       if (side !== "r") add(part, "ParamEyeLOpen", "scaleY", 0.08, 1, true);
       if (side !== "l") add(part, "ParamEyeROpen", "scaleY", 0.08, 1, true);
     }
-    if (part.category === "眉" || /brow|眉/.test(part.name || "")) {
+    if (/眉|brow/.test(text)) {
       if (side !== "r") add(part, "ParamBrowLY", "y", 4, -4, false);
       if (side !== "l") add(part, "ParamBrowRY", "y", 4, -4, false);
     }
@@ -196,7 +205,7 @@ export function ensureSliderBindings(state) {
   return added;
 }
 
-// スライダー1本を動かす（パラメータ→連動→再描画）
+// スライダー1本を動かす（パラメータ→連動→再描画）。その場で動く。
 export function applySliderValue(state, parameterId, value) {
   ensureSliderParams(state);
   const parameter = state.parameters.find(p => p.id === parameterId);
@@ -213,75 +222,86 @@ export function resetSliders(state) {
   for (const def of SLIDER_PARAMS) applySliderValue(state, def.id, def.def);
 }
 
-// 記録先アニメーション（無ければ作る。名前で再利用）
-export function ensureSliderAnimation(state, duration = 4) {
+// ---------- 自動の動きを保存・書き出し用に書き込む ----------
+// ユーザーは記録しない。設定が変わるたびに「スライダー動き」
+// アニメーションへ自動で書き直すので、保存・書き出し・チャット再生でも
+// 同じ動きになる。他のアニメーションやパーツのトラックには触らない。
+
+const AUTO_ANIMATION_NAME = "スライダー動き";
+const AUTO_CYCLE = 4;
+
+export function findAutoAnimation(state) {
+  return (state.animations || []).find(
+    a => a.name === AUTO_ANIMATION_NAME) || null;
+}
+
+export function buildAutoAnimation(state, settings, base) {
+  ensureSliderBindings(state);
   if (!Array.isArray(state.animations)) state.animations = [];
   if (!state.animationManager) {
     state.animationManager = {
       nextId: 1, selectedAnimationId: null,
-      currentTime: 0, duration: duration, playing: false, loop: true
+      currentTime: 0, duration: AUTO_CYCLE, playing: false, loop: true
     };
   }
-  let animation = getSelectedAnimation(state)
-    || state.animations.find(a => a.name === "スライダー動き");
+  if (!Number.isFinite(state.animationManager.nextId)) {
+    state.animationManager.nextId = state.animations.length + 1;
+  }
+  const speed = clamp(settings?.speed ?? 1, 0.25, 2);
+  const duration = AUTO_CYCLE / speed;
+  let animation = findAutoAnimation(state);
   if (!animation) {
     animation = createAnimation(state, {
-      name: "スライダー動き", duration, loop: true
+      name: AUTO_ANIMATION_NAME, duration, loop: true
     });
   }
-  if (animation.duration < duration) animation.duration = duration;
-  selectAnimation(state, animation.id);
-  return animation;
-}
-
-// プリセットをキーフレームとして書き込む（同じパラメータの古い記録は置き換え）
-export function applyPreset(state, presetId) {
-  const preset = MOTION_PRESETS[presetId];
-  if (!preset) return null;
-  ensureSliderBindings(state);
-  recordHistory(state);
-  const animation = ensureSliderAnimation(state, preset.duration);
-  animation.duration = preset.duration;
+  animation.duration = duration;
   animation.loop = true;
-  const touched = new Set();
-  for (const [, values] of preset.keys) {
-    for (const pid of Object.keys(values)) touched.add(pid);
+  selectAnimation(state, animation.id);
+
+  const affected = new Set(animation.sliderAuto?.params || []);
+  const enabledParams = new Set();
+  for (let i = 0; i <= 40; i++) {
+    for (const pid of Object.keys(
+      autoOffsetsAt(settings, AUTO_CYCLE * i / 40))) {
+      enabledParams.add(pid);
+    }
   }
-  for (const pid of touched) {
+  for (const pid of enabledParams) affected.add(pid);
+
+  animation.tracks = (animation.tracks || []).filter(
+    track => !(track.targetType !== "part"
+      && affected.has(track.parameterId)));
+
+  let keyframes = 0;
+  for (const pid of enabledParams) {
+    const def = SLIDER_PARAMS.find(d => d.id === pid);
+    const parameter = state.parameters.find(p => p.id === pid);
+    if (!parameter) continue;
+    const baseValue = Number.isFinite(base?.[pid])
+      ? base[pid] : (def ? def.def : parameter.value);
     const track = createTrack(state, animation.id, pid);
-    if (track) track.keyframes = [];
-  }
-  let count = 0;
-  for (const [time, values] of preset.keys) {
-    for (const [pid, value] of Object.entries(values)) {
-      const track = createTrack(state, animation.id, pid);
-      if (track && addKeyframe(state, animation.id, track.id, time, value)) {
-        count++;
+    if (!track) continue;
+    for (let i = 0; i <= 40; i++) {
+      const cycleT = AUTO_CYCLE * i / 40;
+      const value = clamp(
+        baseValue + (autoOffsetsAt(settings, cycleT)[pid] || 0),
+        parameter.min, parameter.max);
+      if (addKeyframe(
+        state, animation.id, track.id, duration * i / 40, value)) {
+        keyframes++;
       }
     }
   }
-  recordHistory(state);
+  animation.sliderAuto = {
+    enabled: { ...settings.enabled },
+    amount: { ...settings.amount },
+    speed,
+    base: { ...base },
+    params: [...enabledParams]
+  };
   state.requestTimelineRender?.();
-  return { animation, keyframes: count, preset };
-}
-
-// 今のスライダー状態を、指定時刻にそのまま記録する
-export function recordCurrentPose(state, time) {
-  ensureSliderParams(state);
-  const animation = ensureSliderAnimation(state, Math.max(4, time + 0.5));
-  const at = clamp(time, 0, animation.duration);
-  recordHistory(state);
-  let count = 0;
-  for (const def of SLIDER_PARAMS) {
-    const parameter = state.parameters.find(p => p.id === def.id);
-    if (!parameter) continue;
-    const track = createTrack(state, animation.id, def.id);
-    if (track && addKeyframe(
-      state, animation.id, track.id, at, parameter.value)) count++;
-  }
-  recordHistory(state);
-  state.requestTimelineRender?.();
-  return { animation, time: at, keyframes: count };
+  return { animation, keyframes };
 }
 
 // ---------- UI ----------
@@ -308,6 +328,18 @@ function toast(message) {
 export function initializeSliderAnim(state) {
   if (document.getElementById("sliderAnimPanel")) return;
 
+  ensureSliderBindings(state);
+
+  const settings = defaultAutoSettings();
+  const base = {};
+  for (const def of SLIDER_PARAMS) {
+    const parameter = state.parameters.find(p => p.id === def.id);
+    base[def.id] = parameter ? parameter.value : def.def;
+  }
+  let lastWritten = "";
+  let rafId = null;
+  let startAt = null;
+
   const section = document.createElement("section");
   section.className = "panel-section slider-anim";
   section.id = "sliderAnimPanel";
@@ -322,161 +354,362 @@ export function initializeSliderAnim(state) {
       <output data-out="${def.id}"></output>
     </label>`).join("");
 
-  const presetButtons = Object.entries(MOTION_PRESETS).map(
-    ([id, preset]) => `
-      <button type="button" data-preset="${id}"
-        style="min-height:44px;padding:0 10px">${preset.label}</button>`
-  ).join("");
+  const autoRows = Object.entries(AUTO_MOTIONS).map(([id, motion]) => `
+    <div style="display:grid;grid-template-columns:118px 1fr 44px;
+      align-items:center;gap:8px;min-height:48px;font-size:13px">
+      <button type="button" data-auto-toggle="${id}" aria-pressed="false"
+        style="min-height:44px;padding:0 6px">${motion.label} OFF</button>
+      <input type="range" data-auto-amount="${id}"
+        min="0" max="1.5" step="0.05" value="1"
+        aria-label="${motion.label}の量" style="width:100%;height:36px">
+      <output data-auto-amount-out="${id}">100%</output>
+    </div>`).join("");
 
   section.innerHTML = `
     <div class="panel-title">🎚️ スライダーで動き作り</div>
     <p style="font-size:12px;opacity:.85;margin:6px 0">
-      タイムラインは触らなくて大丈夫。スライダーを動かすとその場で動き、
-      プリセットを押すと動きが自動でできて再生されます。</p>
+      記録ボタンもタイムラインもありません。
+      スライダーを動かすと、その場でキャラが動きます。
+      一から作るモデルでも、必要な連動は自動で用意されます。</p>
+    <strong style="font-size:13px">🤖 自動で動く（ONで動き続ける）</strong>
+    <div data-auto>${autoRows}</div>
+    <label style="display:grid;grid-template-columns:104px 1fr 44px;
+      align-items:center;gap:8px;min-height:44px;font-size:13px">
+      <span>自動の速さ</span>
+      <input type="range" data-auto-speed min="0.25" max="2" step="0.25"
+        value="1" aria-label="自動の動きの速さ"
+        style="width:100%;height:36px">
+      <output data-auto-speed-out>1倍</output>
+    </label>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
-      ${presetButtons}
-    </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
-      <button type="button" data-play
-        style="min-height:48px;padding:0 16px;font-weight:700">▶ 再生</button>
-      <button type="button" data-stop
-        style="min-height:48px;padding:0 16px">■ 止める</button>
+      <button type="button" data-all-idle
+        style="min-height:48px;padding:0 14px;font-weight:700">
+        ✨ 自然な待機（呼吸＋まばたき＋髪＋しっぽ）</button>
       <button type="button" data-reset
-        style="min-height:48px;padding:0 16px">↺ ポーズを戻す</button>
+        style="min-height:48px;padding:0 14px">↺ 全部ゼロに戻す</button>
     </div>
+    <strong style="font-size:13px">🎚️ スライダー（動かすとその場で動く）</strong>
     <div data-sliders>${sliderRows}</div>
+    <div data-extra-params></div>
     <div style="border-top:1px solid #e5c3d4;margin-top:10px;padding-top:10px">
-      <strong style="font-size:13px">自分で動きを作る（3ステップ）</strong>
-      <p style="font-size:12px;opacity:.85;margin:6px 0">
-        ①下の「時刻」を決める ②上のスライダーでポーズを作る
-        ③「今の状態を記録」を押す。これを繰り返すだけです。</p>
-      <label style="display:grid;grid-template-columns:104px 1fr 44px;
-        align-items:center;gap:8px;min-height:44px;font-size:13px">
-        <span>時刻</span>
-        <input type="range" data-time min="0" max="4" step="0.1" value="0"
-          aria-label="記録する時刻" style="width:100%;height:36px">
-        <output data-time-out>0.0秒</output>
+      <strong style="font-size:13px">🧩 パーツごとのスライダー</strong>
+      <label style="display:block;font-size:13px;margin:8px 0">パーツ
+        <select data-part-select style="width:100%;min-height:44px;margin-top:4px"></select>
       </label>
-      <label style="display:grid;grid-template-columns:104px 1fr 44px;
-        align-items:center;gap:8px;min-height:44px;font-size:13px">
-        <span>長さ</span>
-        <input type="range" data-duration min="1" max="10" step="0.5" value="4"
-          aria-label="アニメーションの長さ" style="width:100%;height:36px">
-        <output data-duration-out>4.0秒</output>
-      </label>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
-        <button type="button" data-record
-          style="min-height:52px;padding:0 18px;font-weight:700">
-          ● 今の状態を記録</button>
-        <button type="button" data-next
-          style="min-height:52px;padding:0 14px">次のコマへ（+0.5秒）</button>
-      </div>
-      <p style="font-size:12px;opacity:.75;margin:6px 0">
-        細かく直したいときだけ、下のタイムラインを使ってください。
-        パーツごとの大きさ・位置は「調整」のパーツスライダーで。</p>
+      <div data-part-sliders></div>
     </div>`;
 
-  // 左パネルへ（サイドパネルが「動き」ドロワーへ運ぶ）
   const host = document.querySelector(".left-panel");
   if (host) host.appendChild(section);
   else document.body.appendChild(section);
 
-  const timeInput = section.querySelector("[data-time]");
-  const timeOut = section.querySelector("[data-time-out]");
-  const durationInput = section.querySelector("[data-duration]");
-  const durationOut = section.querySelector("[data-duration-out]");
+  const esc = text => String(text ?? "").replace(/[&<>"]/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  function anyAutoOn() {
+    return Object.values(settings.enabled).some(Boolean);
+  }
+
+  function applyLive(now = performance.now()) {
+    if (startAt === null) startAt = now;
+    const t = (now - startAt) / 1000 * settings.speed;
+    const offsets = autoOffsetsAt(settings, t);
+    for (const def of SLIDER_PARAMS) {
+      if (!(def.id in offsets)) continue;
+      applySliderValue(state, def.id, base[def.id] + offsets[def.id]);
+    }
+  }
+
+  function restoreBase() {
+    for (const def of SLIDER_PARAMS) {
+      applySliderValue(state, def.id, base[def.id]);
+    }
+  }
+
+  function startLoop() {
+    if (rafId !== null || !anyAutoOn()) return;
+    const tick = now => {
+      rafId = null;
+      if (!anyAutoOn()) { restoreBase(); return; }
+      applyLive(now);
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function stopLoop() {
+    if (rafId !== null) cancelAnimationFrame(rafId);
+    rafId = null;
+    startAt = null;
+    restoreBase();
+  }
+
+  function rebuild() {
+    const result = buildAutoAnimation(state, settings, base);
+    lastWritten = JSON.stringify(result.animation.sliderAuto);
+    return result;
+  }
 
   function syncSliders() {
-    ensureSliderParams(state);
     for (const def of SLIDER_PARAMS) {
       const input = section.querySelector(`[data-param="${def.id}"]`);
       const out = section.querySelector(`[data-out="${def.id}"]`);
-      const parameter = state.parameters.find(p => p.id === def.id);
-      if (input && parameter) input.value = parameter.value;
-      if (out && parameter) {
+      if (input) input.value = base[def.id];
+      if (out) {
         out.textContent = Math.round(
-          (parameter.value - def.min) / (def.max - def.min) * 100) + "%";
+          (base[def.id] - def.min) / (def.max - def.min) * 100) + "%";
       }
     }
   }
+
+  function syncAuto() {
+    for (const [id, motion] of Object.entries(AUTO_MOTIONS)) {
+      const button = section.querySelector(`[data-auto-toggle="${id}"]`);
+      const amount = section.querySelector(`[data-auto-amount="${id}"]`);
+      const out = section.querySelector(`[data-auto-amount-out="${id}"]`);
+      const on = !!settings.enabled[id];
+      if (button) {
+        button.textContent = `${motion.label} ${on ? "ON" : "OFF"}`;
+        button.setAttribute("aria-pressed", String(on));
+        button.style.background = on ? "#ffd7e8" : "";
+        button.style.fontWeight = on ? "700" : "";
+      }
+      if (amount) amount.value = settings.amount[id] ?? 1;
+      if (out) {
+        out.textContent = Math.round((settings.amount[id] ?? 1) * 100) + "%";
+      }
+    }
+    const speed = section.querySelector("[data-auto-speed]");
+    const speedOut = section.querySelector("[data-auto-speed-out]");
+    if (speed) speed.value = settings.speed;
+    if (speedOut) speedOut.textContent = `${settings.speed}倍`;
+  }
+
+  function loadSavedIfChanged() {
+    const animation = findAutoAnimation(state);
+    const saved = animation?.sliderAuto;
+    if (!saved) return;
+    const text = JSON.stringify(saved);
+    if (text === lastWritten) return;
+    lastWritten = text;
+    const defaults = defaultAutoSettings();
+    for (const id of Object.keys(AUTO_MOTIONS)) {
+      settings.enabled[id] = !!saved.enabled?.[id];
+      settings.amount[id] = Number.isFinite(saved.amount?.[id])
+        ? saved.amount[id] : defaults.amount[id];
+    }
+    settings.speed = clamp(saved.speed ?? 1, 0.25, 2);
+    for (const def of SLIDER_PARAMS) {
+      if (Number.isFinite(saved.base?.[def.id])) {
+        base[def.id] = clamp(saved.base[def.id], def.min, def.max);
+      }
+    }
+    ensureSliderBindings(state);
+    restoreBase();
+    syncSliders();
+    syncAuto();
+    if (anyAutoOn()) startLoop();
+  }
+
+  const PART_SLIDERS = [
+    { key: "open", label: "開閉（目・口）", min: 0, max: 150, unit: "%",
+      get: part => Math.round(scaleYToOpenPercent(part)),
+      set: (part, v) => { part.scaleY = openRatioToScaleY(part, v); } },
+    { key: "scaleX", label: "横の大きさ", min: 5, max: 300, unit: "%",
+      get: part => Math.round(Math.abs(part.scaleX ?? 1) * 100),
+      set: (part, v) => {
+        part.scaleX = ((part.scaleX ?? 1) < 0 ? -1 : 1) * v / 100; } },
+    { key: "scaleY", label: "縦の大きさ", min: 5, max: 300, unit: "%",
+      get: part => Math.round(Math.abs(part.scaleY ?? 1) * 100),
+      set: (part, v) => {
+        part.scaleY = ((part.scaleY ?? 1) < 0 ? -1 : 1) * v / 100;
+        part.openScaleY = Math.abs(part.scaleY); } },
+    { key: "opacity", label: "不透明度", min: 0, max: 100, unit: "%",
+      get: part => Math.round((part.opacity ?? 1) * 100),
+      set: (part, v) => { part.opacity = v / 100; } },
+    { key: "rotation", label: "回転", min: -180, max: 180, unit: "°",
+      get: part => Math.round(part.rotation || 0),
+      set: (part, v) => { part.rotation = v; } },
+    { key: "x", label: "位置 ←→", min: -400, max: 400, unit: "",
+      get: part => Math.round(part.x || 0),
+      set: (part, v) => { part.x = v; } },
+    { key: "y", label: "位置 ↑↓", min: -400, max: 400, unit: "",
+      get: part => Math.round(part.y || 0),
+      set: (part, v) => { part.y = v; } }
+  ];
+
+  function currentPart() {
+    const select = section.querySelector("[data-part-select]");
+    return (state.parts || []).find(part => part.id === select?.value)
+      || (state.parts || []).find(part => part.id === state.selectedPartId)
+      || (state.parts || [])[0] || null;
+  }
+
+  function renderPartSliders() {
+    const select = section.querySelector("[data-part-select]");
+    const hostEl = section.querySelector("[data-part-sliders]");
+    if (!select || !hostEl) return;
+    const parts = (state.parts || []).filter(part => part.image);
+    const part = currentPart();
+    select.innerHTML = parts.map(item =>
+      `<option value="${esc(item.id)}"${part && item.id === part.id
+        ? " selected" : ""}>${esc(item.name || "パーツ")}</option>`).join("");
+    hostEl.innerHTML = part ? PART_SLIDERS.map(slider => `
+      <label style="display:grid;grid-template-columns:104px 1fr 44px;
+        align-items:center;gap:8px;min-height:44px;font-size:13px">
+        <span>${slider.label}</span>
+        <input type="range" data-part-slider="${slider.key}"
+          min="${slider.min}" max="${slider.max}" step="1"
+          value="${Math.min(slider.max, Math.max(slider.min, slider.get(part)))}"
+          aria-label="${slider.label}" style="width:100%;height:36px">
+        <output>${slider.get(part)}${slider.unit}</output>
+      </label>`).join("")
+      : "<p style=\"font-size:12px\">パーツがまだありません</p>";
+  }
+
+  function renderExtraParams() {
+    const hostEl = section.querySelector("[data-extra-params]");
+    if (!hostEl) return;
+    const known = new Set(SLIDER_PARAMS.map(def => def.id));
+    const extras = (state.parameters || []).filter(
+      param => !known.has(param.id) && Number.isFinite(param.value));
+    hostEl.innerHTML = extras.length
+      ? `<strong style="font-size:13px">その他のパラメータ</strong>`
+        + extras.map(param => `
+      <label style="display:grid;grid-template-columns:104px 1fr 44px;
+        align-items:center;gap:8px;min-height:44px;font-size:13px">
+        <span>${esc(param.name || param.id)}</span>
+        <input type="range" data-extra-param="${esc(param.id)}"
+          min="${param.min ?? -1}" max="${param.max ?? 1}" step="0.01"
+          value="${param.value}" aria-label="${esc(param.name || param.id)}"
+          style="width:100%;height:36px">
+        <output>${Math.round(param.value * 100) / 100}</output>
+      </label>`).join("")
+      : "";
+  }
+
+  function refreshAll() {
+    ensureSliderBindings(state);
+    loadSavedIfChanged();
+    syncSliders();
+    syncAuto();
+    renderExtraParams();
+    renderPartSliders();
+  }
+  state.refreshSliderAnim = refreshAll;
+  state.sliderAnimSettings = settings;
+  state.sliderAnimBase = base;
 
   section.addEventListener("input", event => {
     const input = event.target;
     if (input.matches("[data-param]")) {
       ensureSliderBindings(state);
-      applySliderValue(state, input.dataset.param, Number(input.value));
-      syncSliders();
-    } else if (input === timeInput) {
-      timeOut.textContent = Number(input.value).toFixed(1) + "秒";
-      const animation = ensureSliderAnimation(
-        state, Number(durationInput.value));
-      if (state.animationManager) {
-        state.animationManager.currentTime = Number(input.value);
+      base[input.dataset.param] = Number(input.value);
+      applyLive();
+      if (!anyAutoOn()) {
+        applySliderValue(state, input.dataset.param, base[input.dataset.param]);
       }
-      seekAnimation(state, Number(input.value));
-      void animation;
-    } else if (input === durationInput) {
-      durationOut.textContent = Number(input.value).toFixed(1) + "秒";
-      timeInput.max = input.value;
-      const animation = ensureSliderAnimation(state, Number(input.value));
-      animation.duration = Number(input.value);
+      syncSliders();
+    } else if (input.matches("[data-auto-amount]")) {
+      settings.amount[input.dataset.autoAmount] = Number(input.value);
+      const out = section.querySelector(
+        `[data-auto-amount-out="${input.dataset.autoAmount}"]`);
+      if (out) out.textContent = Math.round(Number(input.value) * 100) + "%";
+      applyLive();
+    } else if (input.matches("[data-auto-speed]")) {
+      settings.speed = Number(input.value);
+      const out = section.querySelector("[data-auto-speed-out]");
+      if (out) out.textContent = `${settings.speed}倍`;
+    } else if (input.matches("[data-extra-param]")) {
+      applySliderValue(state, input.dataset.extraParam, Number(input.value));
+      const out = input.parentElement?.querySelector("output");
+      if (out) out.textContent = Math.round(Number(input.value) * 100) / 100;
+    } else if (input.matches("[data-part-slider]")) {
+      const part = currentPart();
+      const slider = PART_SLIDERS.find(
+        item => item.key === input.dataset.partSlider);
+      if (part && slider && !part.locked) {
+        if (!Number.isFinite(part.openScaleY)) {
+          part.openScaleY = Math.abs(part.scaleY ?? 1) || 1;
+        }
+        slider.set(part, Number(input.value));
+        const out = input.parentElement?.querySelector("output");
+        if (out) out.textContent = `${input.value}${slider.unit}`;
+        state.requestRender?.();
+      }
     }
   });
 
-  // スライダーのダブルタップで初期値へ
+  section.addEventListener("change", event => {
+    if (event.target.matches("[data-part-select]")) {
+      state.selectedPartId = event.target.value;
+      state.requestRender?.();
+      renderPartSliders();
+      return;
+    }
+    if (event.target.matches(
+      "[data-param],[data-auto-amount],[data-auto-speed]")) {
+      rebuild();
+    }
+  });
+
   section.addEventListener("dblclick", event => {
     const input = event.target.closest?.("[data-param]");
     if (!input) return;
     const def = SLIDER_PARAMS.find(d => d.id === input.dataset.param);
     if (def) {
-      applySliderValue(state, def.id, def.def);
+      base[def.id] = def.def;
+      applyLive();
+      if (!anyAutoOn()) applySliderValue(state, def.id, def.def);
       syncSliders();
+      rebuild();
     }
   });
 
   section.addEventListener("click", event => {
-    const presetButton = event.target.closest("[data-preset]");
-    if (presetButton) {
-      const result = applyPreset(state, presetButton.dataset.preset);
-      if (result) {
-        durationInput.value = result.preset.duration;
-        durationOut.textContent = result.preset.duration.toFixed(1) + "秒";
-        timeInput.max = result.preset.duration;
-        playAnimation(state);
-        toast(`${result.preset.label}を作って再生中`);
-      }
+    const toggle = event.target.closest("[data-auto-toggle]");
+    if (toggle) {
+      const id = toggle.dataset.autoToggle;
+      ensureSliderBindings(state);
+      recordHistory(state);
+      settings.enabled[id] = !settings.enabled[id];
+      syncAuto();
+      rebuild();
+      if (anyAutoOn()) startLoop();
+      else stopLoop();
+      toast(`${AUTO_MOTIONS[id].label}を`
+        + `${settings.enabled[id] ? "ON" : "OFF"}にしました`);
       return;
     }
-    if (event.target.closest("[data-play]")) {
-      ensureSliderAnimation(state, Number(durationInput.value));
-      playAnimation(state);
-      toast("再生中");
-    } else if (event.target.closest("[data-stop]")) {
-      pauseAnimation(state);
-      stopAnimation(state);
-      syncSliders();
-      toast("止めました");
-    } else if (event.target.closest("[data-reset]")) {
-      resetSliders(state);
-      syncSliders();
-      toast("ポーズを戻しました");
-    } else if (event.target.closest("[data-record]")) {
+    if (event.target.closest("[data-all-idle]")) {
       ensureSliderBindings(state);
-      const result = recordCurrentPose(state, Number(timeInput.value));
-      toast(`${result.time.toFixed(1)}秒に今の状態を記録しました`);
-    } else if (event.target.closest("[data-next]")) {
-      const next = Math.min(
-        Number(durationInput.value), Number(timeInput.value) + 0.5);
-      timeInput.value = next;
-      timeOut.textContent = next.toFixed(1) + "秒";
-      seekAnimation(state, next);
+      recordHistory(state);
+      for (const id of ["breath", "blink", "hair", "tail"]) {
+        settings.enabled[id] = true;
+      }
+      syncAuto();
+      rebuild();
+      startLoop();
+      toast("自然な待機をONにしました");
+    } else if (event.target.closest("[data-reset]")) {
+      recordHistory(state);
+      for (const id of Object.keys(AUTO_MOTIONS)) {
+        settings.enabled[id] = false;
+        settings.amount[id] = 1;
+      }
+      settings.speed = 1;
+      for (const def of SLIDER_PARAMS) base[def.id] = def.def;
+      stopLoop();
+      syncSliders();
+      syncAuto();
+      rebuild();
+      toast("全部ゼロに戻しました。一から作れます");
     }
   });
 
-  // パーツが読み込まれた後でも連動が付くよう、開くたびに不足分を補う
   section.addEventListener("pointerdown", () => {
     ensureSliderBindings(state);
-  }, { once: false });
+  });
 
-  syncSliders();
+  refreshAll();
 }
