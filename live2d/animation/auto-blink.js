@@ -1,5 +1,12 @@
+// 自動まばたき（?v=4700 で作り直し）
+// 旧版の不具合: 起動直後（プロジェクト復元前）は目のパラメータが無く、
+// その時点でスイッチを永久に無効化して終了していたため、
+// あとから復元・読み込みしても二度と動かなかった。
+// 新版: パラメータ／目のパーツを毎回引き直し、無ければ自動で用意する。
+// パラメータ連動が無いモデルでは目のパーツの scaleY を直接動かす。
 
 import {
+  createParameter,
   setParameterValue
 } from "../parameters/parameter-manager.js";
 
@@ -11,21 +18,66 @@ import {
   updateParameterUI
 } from "../parameters/parameter-ui.js";
 
+const EYE_PATTERN = /eye|目|瞳|虹彩|白目|まつ毛|eyelash|iris/i;
+const NOT_EYE_PATTERN = /眉|brow|expression:|region:|まばたき|blink/i;
+
+export function detectEyeParts(state) {
+  return (state.parts || []).filter(part =>
+    part.image
+    && part.visible !== false
+    && !NOT_EYE_PATTERN.test(String(part.name || ""))
+    && (EYE_PATTERN.test(String(part.name || ""))
+      || ["目", "虹彩", "まつ毛", "白目"].includes(part.category)));
+}
+
+function findEyeParameters(state) {
+  const params = state.parameters || [];
+  const pick = (id, names) =>
+    params.find(p => p.id === id)
+    || params.find(p => names.includes(p.name));
+  return {
+    left: pick("ParamEyeLOpen", ["左目の開閉", "左目開閉", "目L開閉"]),
+    right: pick("ParamEyeROpen", ["右目の開閉", "右目開閉", "目R開閉"])
+  };
+}
+
+function ensureEyeParameters(state) {
+  let { left, right } = findEyeParameters(state);
+  try {
+    if (!left) {
+      left = createParameter(state, {
+        id: "ParamEyeLOpen", name: "左目の開閉",
+        min: 0, max: 1, step: 0.01, value: 1, defaultValue: 1
+      });
+    }
+    if (!right) {
+      right = createParameter(state, {
+        id: "ParamEyeROpen", name: "右目の開閉",
+        min: 0, max: 1, step: 0.01, value: 1, defaultValue: 1
+      });
+    }
+  } catch (error) {
+    console.warn("目のパラメータを用意できませんでした", error);
+  }
+  return { left, right };
+}
+
 export function initializeAutoBlink(state) {
   const container = document.getElementById("parameterList");
   if (!container) return false;
+  if (container.querySelector(".auto-blink-panel")) return true;
 
   const panel = document.createElement("section");
   panel.className = "auto-blink-panel";
 
   const title = document.createElement("h3");
-  title.textContent = "自動まばたき";
+  title.textContent = "👁 自動まばたき";
 
-  const toggleLabel = document.createElement("label");
-  const toggle = document.createElement("input");
-
-  toggle.type = "checkbox";
-  toggleLabel.append(toggle, " 自動まばたきを有効にする");
+  const toggleButton = document.createElement("button");
+  toggleButton.type = "button";
+  toggleButton.className = "auto-blink-toggle";
+  toggleButton.style.cssText =
+    "min-height:48px;width:100%;font-size:16px;border-radius:12px;";
 
   const intervalLabel = document.createElement("label");
   intervalLabel.textContent = "まばたき間隔";
@@ -36,167 +88,194 @@ export function initializeAutoBlink(state) {
   interval.max = "8";
   interval.step = "0.5";
   interval.value = "4";
+  interval.style.width = "100%";
 
   const intervalValue = document.createElement("span");
   intervalValue.textContent = "4秒";
-
   interval.addEventListener("input", () => {
     intervalValue.textContent = `${interval.value}秒`;
   });
 
   const status = document.createElement("p");
-  setStatus("停止中");
+  status.className = "auto-blink-status";
 
-  panel.append(
-    title,
-    toggleLabel,
-    intervalLabel,
-    interval,
-    intervalValue,
-    status
-  );
-
+  panel.append(title, toggleButton, intervalLabel,
+    interval, intervalValue, status);
   container.prepend(panel);
-
-  // プロジェクト復元でパラメータ配列が差し替わるため、都度引き直す
-  const findEyes = () => ({
-    leftEye: state.parameters?.find(p => p.name === "左目の開閉"),
-    rightEye: state.parameters?.find(p => p.name === "右目の開閉")
-  });
-
-  if (!findEyes().leftEye || !findEyes().rightEye) {
-    status.textContent = "目のパラメータがありません";
-    toggle.disabled = true;
-    return false;
-  }
 
   let enabled = false;
   let nextBlink = 0;
   let blinkStart = 0;
   let blinking = false;
+  let doubleBlink = false;
   let animationFrame = null;
+  // 直接モード用: パーツごとの元の scaleY（開いた状態）
+  let baselines = new Map();
+  let baselineKey = "";
 
   function setStatus(text) {
     if (status.textContent !== text) status.textContent = text;
   }
 
-  function hasEyeAnimationTrack() {
-    const { leftEye, rightEye } = findEyes();
-    if (!leftEye || !rightEye) return false;
-    const animation = state.animations?.find(
-      item =>
-        item.id === state.animationManager?.selectedAnimationId
-    );
-
-    if (!animation) return false;
-
-    return animation.tracks?.some(track =>
-      track.enabled !== false &&
-      track.targetType !== "part" &&
-      (
-        track.parameterId === leftEye.id ||
-        track.parameterId === rightEye.id
-      ) &&
-      track.keyframes?.length > 0
-    ) || false;
+  function syncButton() {
+    toggleButton.textContent = enabled
+      ? "👁 自動まばたき：ON（タップで止める）"
+      : "👁 自動まばたき：OFF（タップで動かす）";
+    toggleButton.setAttribute("aria-pressed", String(enabled));
+    document.dispatchEvent(new CustomEvent("inochi:auto-blink", {
+      detail: { enabled }
+    }));
   }
 
-  function isAnimationControllingEyes() {
-    return Boolean(
-      state.playbackController?.playing &&
-      hasEyeAnimationTrack()
-    );
+  // パラメータ連動で目が動くか（scaleY 連動があるか）
+  function parameterMode() {
+    const { left, right } = findEyeParameters(state);
+    if (!left || !right) return null;
+    const bound = [left, right].every(param =>
+      (state.bindings || []).some(b =>
+        b.parameterId === param.id && b.enabled !== false
+        && b.property === "scaleY"));
+    return bound ? { left, right } : null;
   }
 
-  function setEyes(value) {
-    const { leftEye, rightEye } = findEyes();
-    if (!leftEye || !rightEye) return;
-    setParameterValue(state, leftEye.id, value);
-    setParameterValue(state, rightEye.id, value);
+  function refreshBaselines(parts) {
+    const key = parts.map(p => p.id).join(",");
+    if (key === baselineKey) return;
+    baselineKey = key;
+    baselines = new Map(parts.map(p => [
+      p.id, Number.isFinite(p.scaleY) && p.scaleY !== 0 ? p.scaleY : 1
+    ]));
+  }
 
-    applyParameterBindings(state, leftEye.id);
-    applyParameterBindings(state, rightEye.id);
-
-    updateParameterUI(state, leftEye.id);
-    updateParameterUI(state, rightEye.id);
-
+  // factor: 1=開いた状態, 0=閉じた状態
+  function setEyes(factor) {
+    const mode = parameterMode();
+    if (mode) {
+      for (const param of [mode.left, mode.right]) {
+        setParameterValue(state, param.id, factor);
+        applyParameterBindings(state, param.id);
+        updateParameterUI(state, param.id);
+      }
+    } else {
+      const parts = detectEyeParts(state);
+      refreshBaselines(parts);
+      for (const part of parts) {
+        const base = baselines.get(part.id) ?? 1;
+        // 符号（反転）を保ったまま縦につぶす
+        part.scaleY = base * (0.05 + 0.95 * factor);
+      }
+    }
     state.requestRender?.();
+  }
+
+  function availability() {
+    if (parameterMode()) return "パラメータ連動で動きます";
+    const parts = detectEyeParts(state);
+    if (parts.length) {
+      return `目のパーツ${parts.length}個を直接動かします`;
+    }
+    return null;
+  }
+
+  function refreshStatus() {
+    if (enabled) return;
+    const how = availability();
+    setStatus(how
+      ? `停止中（${how}）`
+      : "停止中（目のパーツが見つかりません。名前に「目」や eye があると拾えます）");
+  }
+
+  function hasEyeAnimationTrack() {
+    const { left, right } = findEyeParameters(state);
+    if (!left || !right) return false;
+    const animation = state.animations?.find(
+      item => item.id === state.animationManager?.selectedAnimationId);
+    if (!animation) return false;
+    return animation.tracks?.some(track =>
+      track.enabled !== false
+      && track.targetType !== "part"
+      && (track.parameterId === left.id
+        || track.parameterId === right.id)
+      && track.keyframes?.length > 0) || false;
   }
 
   function scheduleBlink(now) {
     const seconds =
       Number(interval.value) * (0.7 + Math.random() * 0.6);
-
     nextBlink = now + seconds * 1000;
   }
 
   function update(now) {
     if (!enabled) return;
-
-    // アニメーションが目を制御している間は休止
-    if (isAnimationControllingEyes()) {
+    if (state.playbackController?.playing && hasEyeAnimationTrack()) {
       blinking = false;
       scheduleBlink(now);
       setStatus("アニメーション優先で一時停止中");
-
       animationFrame = requestAnimationFrame(update);
       return;
     }
-
     setStatus("自動まばたき中");
-
     if (!blinking && now >= nextBlink) {
       blinking = true;
       blinkStart = now;
+      doubleBlink = Math.random() < 0.18;
     }
-
     if (blinking) {
+      const duration = doubleBlink ? 380 : 180;
       const elapsed = now - blinkStart;
-      const duration = 180;
-
       if (elapsed < duration) {
         const progress = elapsed / duration;
-        const value = 1 - Math.sin(progress * Math.PI);
-
-        setEyes(Math.max(0, value));
+        const wave = doubleBlink
+          ? Math.abs(Math.sin(progress * Math.PI * 2))
+          : Math.sin(progress * Math.PI);
+        setEyes(Math.max(0, 1 - wave));
       } else {
         setEyes(1);
         blinking = false;
         scheduleBlink(now);
       }
     }
-
     animationFrame = requestAnimationFrame(update);
   }
 
-  toggle.addEventListener("change", () => {
-    enabled = toggle.checked;
-
+  function setEnabled(next) {
+    enabled = Boolean(next);
     if (enabled) {
+      // パラメータが無ければ用意しておく（書き出し・チャット連携用）
+      ensureEyeParameters(state);
+      baselineKey = ""; // 開いた状態を取り直す
+      setEyes(1);
       blinking = false;
-
-      // 目のアニメーションがある場合は値を上書きしない
-      if (!hasEyeAnimationTrack()) {
-        setEyes(1);
-      }
-
       scheduleBlink(performance.now());
-
+      // すぐ1回まばたきして、動いたことが分かるようにする
+      nextBlink = Math.min(nextBlink, performance.now() + 600);
       setStatus("自動まばたき中");
+      cancelAnimationFrame(animationFrame);
       animationFrame = requestAnimationFrame(update);
     } else {
       cancelAnimationFrame(animationFrame);
       animationFrame = null;
       blinking = false;
-
-      // アニメーションの目の値を勝手にリセットしない
-      if (!hasEyeAnimationTrack()) {
-        setEyes(1);
-      }
-
-      setStatus("停止中");
+      if (!hasEyeAnimationTrack()) setEyes(1);
+      refreshStatus();
     }
-  });
+    syncButton();
+    return enabled;
+  }
 
+  toggleButton.addEventListener("click", () => setEnabled(!enabled));
+
+  // 復元・読み込みでパーツが差し替わっても状態表示を追随させる
+  setInterval(() => { if (!enabled) refreshStatus(); }, 1500);
+  refreshStatus();
+  syncButton();
+
+  state.autoBlink = {
+    setEnabled,
+    toggle: () => setEnabled(!enabled),
+    isEnabled: () => enabled,
+    detectEyeParts: () => detectEyeParts(state),
+    refresh: refreshStatus
+  };
   return true;
 }
