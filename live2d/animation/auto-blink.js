@@ -45,7 +45,7 @@ export function initializeAutoBlink(state) {
   });
 
   const status = document.createElement("p");
-  status.textContent = "停止中";
+  setStatus("停止中");
 
   panel.append(
     title,
@@ -58,15 +58,13 @@ export function initializeAutoBlink(state) {
 
   container.prepend(panel);
 
-  const leftEye = state.parameters?.find(
-    p => p.name === "左目の開閉"
-  );
+  // プロジェクト復元でパラメータ配列が差し替わるため、都度引き直す
+  const findEyes = () => ({
+    leftEye: state.parameters?.find(p => p.name === "左目の開閉"),
+    rightEye: state.parameters?.find(p => p.name === "右目の開閉")
+  });
 
-  const rightEye = state.parameters?.find(
-    p => p.name === "右目の開閉"
-  );
-
-  if (!leftEye || !rightEye) {
+  if (!findEyes().leftEye || !findEyes().rightEye) {
     status.textContent = "目のパラメータがありません";
     toggle.disabled = true;
     return false;
@@ -78,7 +76,13 @@ export function initializeAutoBlink(state) {
   let blinking = false;
   let animationFrame = null;
 
+  function setStatus(text) {
+    if (status.textContent !== text) status.textContent = text;
+  }
+
   function hasEyeAnimationTrack() {
+    const { leftEye, rightEye } = findEyes();
+    if (!leftEye || !rightEye) return false;
     const animation = state.animations?.find(
       item =>
         item.id === state.animationManager?.selectedAnimationId
@@ -105,6 +109,8 @@ export function initializeAutoBlink(state) {
   }
 
   function setEyes(value) {
+    const { leftEye, rightEye } = findEyes();
+    if (!leftEye || !rightEye) return;
     setParameterValue(state, leftEye.id, value);
     setParameterValue(state, rightEye.id, value);
 
@@ -131,13 +137,13 @@ export function initializeAutoBlink(state) {
     if (isAnimationControllingEyes()) {
       blinking = false;
       scheduleBlink(now);
-      status.textContent = "アニメーション優先で一時停止中";
+      setStatus("アニメーション優先で一時停止中");
 
       animationFrame = requestAnimationFrame(update);
       return;
     }
 
-    status.textContent = "自動まばたき中";
+    setStatus("自動まばたき中");
 
     if (!blinking && now >= nextBlink) {
       blinking = true;
@@ -176,7 +182,7 @@ export function initializeAutoBlink(state) {
 
       scheduleBlink(performance.now());
 
-      status.textContent = "自動まばたき中";
+      setStatus("自動まばたき中");
       animationFrame = requestAnimationFrame(update);
     } else {
       cancelAnimationFrame(animationFrame);
@@ -188,7 +194,7 @@ export function initializeAutoBlink(state) {
         setEyes(1);
       }
 
-      status.textContent = "停止中";
+      setStatus("停止中");
     }
   });
 
