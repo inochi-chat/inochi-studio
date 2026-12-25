@@ -409,13 +409,13 @@ async function oneTapComplete(state) {
     await run("表情差分を作っています", () => generateExpressions(state));
     await run("自動セットアップしています", () => {
       const button = [...document.querySelectorAll("button")]
-        .find(b => b.textContent.includes("自動セットアップ"));
+        .find(b => (b.dataset.fullLabel || b.textContent).includes("自動セットアップ"));
       button?.click();
     });
     await run("書き出しています", () => {
       const button = document.getElementById("chatExportButton")
         || [...document.querySelectorAll("button")]
-          .find(b => b.textContent.includes("チェックして書き出し"));
+          .find(b => (b.dataset.fullLabel || b.textContent).includes("チェックして書き出し"));
       if (!button) throw new Error("書き出しボタンが見つかりません");
       button.click();
     });
