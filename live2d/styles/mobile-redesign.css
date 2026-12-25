@@ -956,3 +956,298 @@
 .side-drawer-body .panel-title {
   font-size: 13px;
 }
+
+/* =================================
+   ピンクUI ?v=4000（モック画像風）
+   白＋淡いピンク、部品サムネイル2列、ピンクのスライダー。
+   見た目のみ。機能・文言・開閉の持ち主はそのまま。
+================================= */
+@media (max-width: 820px) {
+  body.live2d-editor {
+    background: #fff7f9 !important;
+    color: #3a2b32 !important;
+    --pink: #ff7aa2;
+    --pink-deep: #f45b8c;
+    --pink-pale: #fff0f4;
+    --pink-line: #f3cdd8;
+    --ink-soft: #8a6b76;
+  }
+
+  /* 細い白ヘッダー＋ピンクの保存/書き出し */
+  body.live2d-editor .editor-header {
+    background: #fff !important;
+    color: #3a2b32 !important;
+    border-bottom: 1px solid var(--pink-line) !important;
+    box-shadow: none !important;
+  }
+  body.live2d-editor .editor-logo {
+    color: #3a2b32 !important;
+    font-weight: 800;
+    letter-spacing: .02em;
+  }
+  body.live2d-editor .editor-mode {
+    color: var(--pink-deep) !important;
+    background: var(--pink-pale) !important;
+    border-radius: 999px;
+    padding: 2px 8px;
+  }
+  body.live2d-editor .back-button,
+  body.live2d-editor .editor-header button {
+    background: #fff !important;
+    color: #3a2b32 !important;
+    border: 1px solid var(--pink-line) !important;
+    border-radius: 999px !important;
+  }
+  body.live2d-editor #saveButton,
+  body.live2d-editor #exportButton {
+    background: var(--pink) !important;
+    border-color: var(--pink) !important;
+    color: #fff !important;
+    font-weight: 700;
+  }
+  body.live2d-editor #projectName {
+    background: var(--pink-pale);
+    border-radius: 999px;
+    padding: 4px 12px;
+    color: #3a2b32;
+  }
+
+  /* メニュー行も白に */
+  body.live2d-editor .editor-menu {
+    background: #fff !important;
+    border-bottom: 1px solid var(--pink-line) !important;
+    mask: none !important;
+    -webkit-mask: none !important;
+  }
+  body.live2d-editor .editor-menu button {
+    background: transparent !important;
+    color: #3a2b32 !important;
+    border: 0 !important;
+    border-radius: 999px !important;
+  }
+  body.live2d-editor .editor-menu button.active,
+  body.live2d-editor .editor-menu button:active {
+    background: var(--pink-pale) !important;
+    color: var(--pink-deep) !important;
+    font-weight: 700;
+  }
+  body.live2d-editor .menu-dropdown {
+    background: #fff !important;
+    color: #3a2b32 !important;
+    border: 1px solid var(--pink-line) !important;
+    border-radius: 14px !important;
+    box-shadow: 0 12px 32px rgba(244, 91, 140, .18) !important;
+  }
+  body.live2d-editor .menu-dropdown button {
+    background: transparent !important;
+    color: #3a2b32 !important;
+  }
+
+  /* 左レール: 白地にピンクアイコン */
+  body.side-panels-on .side-rail {
+    background: #fff !important;
+    border-right: 1px solid var(--pink-line) !important;
+  }
+  body.side-panels-on .side-rail-btn {
+    color: var(--ink-soft) !important;
+    border-radius: 12px;
+  }
+  body.side-panels-on .side-rail-icon { filter: saturate(1.2); }
+  body.side-panels-on .side-rail-btn.active {
+    background: var(--pink-pale) !important;
+    color: var(--pink-deep) !important;
+    box-shadow: inset 3px 0 0 var(--pink) !important;
+  }
+
+  /* ドロワー: 白いシート */
+  body.side-panels-on .side-drawer {
+    background: #fff !important;
+    color: #3a2b32 !important;
+    border-right: 1px solid var(--pink-line) !important;
+    box-shadow: 10px 0 30px rgba(244, 91, 140, .14) !important;
+  }
+  body.side-panels-on .side-drawer-header {
+    background: #fff !important;
+    border-bottom: 1px solid var(--pink-line) !important;
+    color: #3a2b32 !important;
+  }
+  body.side-panels-on .side-drawer-close {
+    background: var(--pink-pale) !important;
+    color: var(--pink-deep) !important;
+  }
+  body.side-panels-on .side-drawer-resize::after {
+    background: var(--pink-line) !important;
+  }
+  .side-drawer-body .panel-section,
+  .side-drawer-body .editor-section {
+    background: #fff !important;
+    color: #3a2b32 !important;
+    border-color: var(--pink-line) !important;
+  }
+  .side-drawer-body .panel-heading,
+  .side-drawer-body .panel-title,
+  .side-drawer-body h2, .side-drawer-body h3 {
+    background: #fff !important;
+    color: #3a2b32 !important;
+  }
+  .side-drawer-body button {
+    background: #fff !important;
+    color: #3a2b32 !important;
+    border: 1px solid var(--pink-line) !important;
+    border-radius: 12px !important;
+  }
+  .side-drawer-body button.active,
+  .side-drawer-body button[aria-pressed="true"] {
+    background: var(--pink) !important;
+    border-color: var(--pink) !important;
+    color: #fff !important;
+    font-weight: 700;
+  }
+  .side-drawer-body input[type="text"],
+  .side-drawer-body input[type="search"],
+  .side-drawer-body input[type="number"],
+  .side-drawer-body select,
+  .side-drawer-body textarea {
+    background: #fff !important;
+    color: #3a2b32 !important;
+    border: 1px solid var(--pink-line) !important;
+    border-radius: 10px !important;
+  }
+
+  /* ピンクのスライダー（開閉/横/縦/不透明度など全部） */
+  .side-drawer-body input[type="range"],
+  body.live2d-editor input[type="range"] {
+    accent-color: var(--pink);
+    height: 28px;
+  }
+  .side-drawer-body input[type="range"]::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--pink), #ffd3e0);
+  }
+  .side-drawer-body input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 22px; height: 22px;
+    margin-top: -8px;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid var(--pink);
+    box-shadow: 0 2px 6px rgba(244, 91, 140, .35);
+  }
+
+  /* 部品: サムネイル2列グリッド（選択中だけ操作を出す） */
+  .side-pane .parts-list > section {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    border: 0 !important;
+    background: transparent !important;
+  }
+  .side-pane .parts-list > section > div:first-child,
+  .side-pane .parts-list > section > strong {
+    grid-column: 1 / -1;
+    background: var(--pink-pale) !important;
+    color: #3a2b32 !important;
+    border-radius: 10px;
+  }
+  .side-pane .part-list-item {
+    background: #fff !important;
+    border: 1px solid var(--pink-line) !important;
+    border-radius: 14px !important;
+    padding: 6px !important;
+    margin: 0 !important;
+    min-width: 0;
+  }
+  .side-pane .part-list-item .part-thumb {
+    width: 100% !important;
+    height: auto !important;
+    aspect-ratio: 1 / 1;
+    flex: none !important;
+    border-radius: 10px !important;
+    background: repeating-conic-gradient(#fff0f4 0% 25%, #fff 0% 50%) 0 0/14px 14px !important;
+  }
+  .side-pane .part-list-item .part-name {
+    display: block;
+    text-align: center;
+    font-size: 12px;
+    padding: 4px 0 2px;
+    color: #3a2b32;
+  }
+  .side-pane .part-list-item:not(.active) select,
+  .side-pane .part-list-item:not(.active) .part-opacity-control,
+  .side-pane .part-list-item:not(.active) .part-controls {
+    display: none !important;
+  }
+  .side-pane .part-list-item.active {
+    grid-column: 1 / -1;
+    border: 2px solid var(--pink) !important;
+    background: var(--pink-pale) !important;
+  }
+  .side-pane .part-list-item.active .part-thumb {
+    aspect-ratio: auto;
+    max-height: 120px;
+  }
+  .side-pane .part-list-item.active select {
+    width: 100%;
+    margin: 4px 0;
+    min-height: 40px;
+  }
+  .side-pane .part-controls {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .side-pane .part-controls .delete-button { color: #d33 !important; }
+
+  /* キャンバス: 淡ピンクの市松 */
+  body.live2d-editor .canvas-area { background: #fff7f9 !important; }
+  body.live2d-editor .canvas-wrapper {
+    background: repeating-conic-gradient(#fdeef3 0% 25%, #fff 0% 50%) 0 0/28px 28px !important;
+  }
+  body.live2d-editor .canvas-toolbar,
+  body.live2d-editor .canvas-status {
+    background: #fff !important;
+    color: var(--ink-soft) !important;
+    border-color: var(--pink-line) !important;
+  }
+  body.live2d-editor .canvas-toolbar button {
+    background: var(--pink-pale) !important;
+    color: var(--pink-deep) !important;
+    border: 1px solid var(--pink-line) !important;
+    border-radius: 999px !important;
+  }
+  body.live2d-editor .canvas-empty {
+    background: rgba(255, 255, 255, .88) !important;
+    color: #3a2b32 !important;
+    border: 1px solid var(--pink-line) !important;
+    border-radius: 18px !important;
+  }
+  body.live2d-editor .canvas-empty button {
+    background: var(--pink) !important;
+    color: #fff !important;
+    border: 0 !important;
+    border-radius: 999px !important;
+  }
+
+  /* 下の細いタイムライン: 白地＋ピンク再生 */
+  body.live2d-editor .timeline-panel {
+    background: #fff !important;
+    color: #3a2b32 !important;
+    border-top: 1px solid var(--pink-line) !important;
+  }
+  body.live2d-editor .timeline-panel button {
+    background: #fff !important;
+    color: #3a2b32 !important;
+    border: 1px solid var(--pink-line) !important;
+    border-radius: 999px !important;
+  }
+  body.live2d-editor #playButton {
+    background: var(--pink) !important;
+    border-color: var(--pink) !important;
+    color: #fff !important;
+    font-weight: 700;
+    min-width: 52px;
+  }
+  .side-pane .timeline-panel { background: transparent !important; }
+}
