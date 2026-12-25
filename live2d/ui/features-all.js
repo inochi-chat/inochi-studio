@@ -139,6 +139,102 @@ function sampleSkin(state, regions) {
 
 let SKIN = "#f7e3dc";
 
+// ===== 顔パーツの画像を読み取る（色・形） =====
+function rgbStr(c, a=1){return `rgba(${c[0]|0},${c[1]|0},${c[2]|0},${a})`;}
+function hexStr(c){return "#"+c.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,"0")).join("");}
+function lighten(c,t){return c.map(v=>v+(255-v)*t);}
+function darken(c,t){return c.map(v=>v*(1-t));}
+
+// ピクセル配列から色と形を測る（テスト可能な純関数）
+export function analyzePixels(data, w, h) {
+  let n=0, minX=w,maxX=-1,minY=h,maxY=-1;
+  const dark=[0,0,0], darkN={v:0}, color=[0,0,0], colorN={v:0};
+  const lip=[0,0,0], lipN={v:0}, skin=[0,0,0], skinN={v:0};
+  let leftDarkY=0,leftDarkN=0,rightDarkY=0,rightDarkN=0, darkRows=new Set();
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=(y*w+x)*4, R=data[i],G=data[i+1],B=data[i+2],A=data[i+3];
+    if(A<80) continue;
+    n++; if(x<minX)minX=x; if(x>maxX)maxX=x; if(y<minY)minY=y; if(y>maxY)maxY=y;
+    const lum=0.299*R+0.587*G+0.114*B, sat=Math.max(R,G,B)-Math.min(R,G,B);
+    const isSkin=R>200&&G>150&&B>120&&R>=G&&G>=B&&R-B<90;
+    if(isSkin){skin[0]+=R;skin[1]+=G;skin[2]+=B;skinN.v++;}
+    if(lum<95){dark[0]+=R;dark[1]+=G;dark[2]+=B;darkN.v++;darkRows.add(y);
+      if(x<w/2){leftDarkY+=y;leftDarkN++;}else{rightDarkY+=y;rightDarkN++;}}
+    // 虹彩らしい彩度の高い色（肌・白・黒を除く）
+    if(sat>45&&lum>35&&lum<225&&!isSkin){color[0]+=R;color[1]+=G;color[2]+=B;colorN.v++;}
+    // 唇らしい赤み
+    if(R>G+18&&R>B+8&&R>110&&lum<230){lip[0]+=R;lip[1]+=G;lip[2]+=B;lipN.v++;}
+  }
+  const avg=(c,cnt,fb)=>cnt.v>=8?c.map(v=>v/cnt.v):fb;
+  const bw=Math.max(1,maxX-minX+1), bh=Math.max(1,maxY-minY+1);
+  const tilt=(leftDarkN>5&&rightDarkN>5)
+    ? Math.atan2((rightDarkY/rightDarkN)-(leftDarkY/leftDarkN), w/2) : 0;
+  return {
+    count:n, bbox:{x:minX,y:minY,w:bw,h:bh}, aspect:bh/bw,
+    dark:avg(dark,darkN,null), darkFrac:n?darkN.v/n:0,
+    lashRows:darkRows.size, tilt,
+    color:avg(color,colorN,null), colorFrac:n?colorN.v/n:0,
+    lip:avg(lip,lipN,null), skin:avg(skin,skinN,null)
+  };
+}
+
+function partPixels(part){
+  try{
+    const img=part.image; if(!img) return null;
+    const scale=Math.min(1,128/Math.max(img.width||1,img.height||1));
+    const w=Math.max(8,Math.round((img.width||part.width)*scale));
+    const h=Math.max(8,Math.round((img.height||part.height)*scale));
+    const c=document.createElement("canvas"); c.width=w; c.height=h;
+    const ctx=c.getContext("2d",{willReadFrequently:true});
+    ctx.drawImage(img,0,0,w,h);
+    return analyzePixels(ctx.getImageData(0,0,w,h).data,w,h);
+  }catch(e){return null;}
+}
+
+// 目/口の周辺パーツ（まつ毛・虹彩・白目など重なるもの全部）から様式を決める
+export function analyzeFaceStyle(state, regions){
+  const parts=(state.parts||[]).filter(p=>p.image&&p.visible!==false
+    &&!/expression:|region:/i.test(String(p.name||"")));
+  const near=(rect,re,cats)=>parts.filter(p=>{
+    const cx=p.x+p.width/2, cy=p.y+p.height/2;
+    return (re.test(String(p.name||""))||cats.includes(p.category))
+      && Math.abs(cx-(rect.x+rect.w/2))<Math.max(rect.w,p.width)
+      && Math.abs(cy-(rect.y+rect.h/2))<Math.max(rect.h,p.height)*1.5;
+  });
+  const eyeStyle=rect=>{
+    const list=rect.part?[rect.part,...near(rect,EYE_RE,["目","虹彩","まつ毛","白目"])]
+      .filter((p,i,a)=>a.indexOf(p)===i):near(rect,EYE_RE,["目","虹彩","まつ毛","白目"]);
+    let iris=null,lash=null,lashFrac=0,tilt=0,aspect=0.45,skin=null;
+    for(const part of list){
+      const a=partPixels(part); if(!a||!a.count) continue;
+      const isIris=/虹彩|iris|瞳/i.test(String(part.name||""))||part.category==="虹彩";
+      if(a.color&&(!iris||isIris)) iris=a.color;
+      if(a.dark&&a.darkFrac>lashFrac){lash=a.dark;lashFrac=a.darkFrac;
+        tilt=a.tilt;aspect=a.aspect;}
+      if(a.skin) skin=a.skin;
+    }
+    return {iris:iris||[120,80,60], lash:lash||[70,40,45],
+      lashWidth:Math.max(0.6,Math.min(1.8,0.7+lashFrac*2.2)),
+      tilt:Math.max(-0.18,Math.min(0.18,tilt)), aspect, skin,
+      detected:Boolean(iris||lash)};
+  };
+  const mRect=regions.mouth;
+  const mList=mRect.part?[mRect.part,...near(mRect,MOUTH_RE,["口"])]
+    .filter((p,i,a)=>a.indexOf(p)===i):near(mRect,MOUTH_RE,["口"]);
+  let lip=null,skin=null;
+  for(const part of mList){const a=partPixels(part); if(!a)continue;
+    if(a.lip)lip=a.lip; if(a.skin)skin=a.skin;}
+  // 唇色が濃すぎたら薄める（怖くならない・既定の薄ピンク寄り）
+  let lipC=lip||[214,130,145];
+  const lum=0.299*lipC[0]+0.587*lipC[1]+0.114*lipC[2];
+  if(lum<120) lipC=lighten(lipC,0.35);
+  return {eyes:regions.eyes.map(eyeStyle),
+    mouth:{lip:lipC, inner:lighten(lipC,0.12), tongue:lighten(lipC,0.45),
+      detected:Boolean(lip)}, skin};
+}
+let FACE_STYLE=null;
+
+
 function patchCanvas(w, h, draw) {
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(8, Math.round(w));
@@ -158,10 +254,11 @@ function skinPatch(ctx, w, h) {
   ctx.fill();
 }
 
-function eyeLine(ctx, w, h, curve) {
+function eyeLine(ctx, w, h, curve, style) {
   skinPatch(ctx, w, h);
-  ctx.strokeStyle = "rgba(70,40,45,.9)";
-  ctx.lineWidth = Math.max(2.5, h * 0.09);
+  if (style?.tilt) { ctx.translate(w/2,h/2); ctx.rotate(style.tilt); ctx.translate(-w/2,-h/2); }
+  ctx.strokeStyle = style ? rgbStr(style.lash,.92) : "rgba(70,40,45,.9)";
+  ctx.lineWidth = Math.max(2.5, h * 0.09 * (style?.lashWidth || 1));
   ctx.lineCap = "round";
   ctx.beginPath();
   ctx.moveTo(w * 0.12, h * 0.5);
@@ -169,9 +266,9 @@ function eyeLine(ctx, w, h, curve) {
   ctx.stroke();
 }
 
-function mouthLine(ctx, w, h, curve) {
+function mouthLine(ctx, w, h, curve, style) {
   skinPatch(ctx, w, h);
-  ctx.strokeStyle = "rgba(214,130,145,.95)";
+  ctx.strokeStyle = style ? rgbStr(style.lip,.95) : "rgba(214,130,145,.95)";
   ctx.lineWidth = Math.max(2.5, h * 0.10);
   ctx.lineCap = "round";
   ctx.beginPath();
@@ -180,11 +277,11 @@ function mouthLine(ctx, w, h, curve) {
   ctx.stroke();
 }
 
-function closedEye(ctx, w, h, curve) {
-  eyeLine(ctx, w, h, curve);
-  // まつ毛の小さい線
-  ctx.strokeStyle = "rgba(70,40,45,.85)";
-  ctx.lineWidth = Math.max(2, h * 0.06);
+function closedEye(ctx, w, h, curve, style) {
+  eyeLine(ctx, w, h, curve, style);
+  // まつ毛の小さい線（読み取った太さに合わせる）
+  ctx.strokeStyle = style ? rgbStr(style.lash,.88) : "rgba(70,40,45,.85)";
+  ctx.lineWidth = Math.max(2, h * 0.06 * (style?.lashWidth || 1));
   ctx.lineCap = "round";
   for (const t of [0.25, 0.5, 0.75]) {
     const x = w * (0.12 + 0.76 * t);
@@ -192,16 +289,25 @@ function closedEye(ctx, w, h, curve) {
       + h * curve * 0.5;
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.lineTo(x - w * 0.02, y + h * 0.10);
+    ctx.lineTo(x - w * 0.02, y + h * 0.10 * (style?.lashWidth || 1));
     ctx.stroke();
   }
 }
 
-function halfEye(ctx, w, h) {
-  // 上半分を肌色で覆って半目にし、まぶたの線を引く
+function halfEye(ctx, w, h, style) {
   skinPatch(ctx, w, h);
-  ctx.strokeStyle = "rgba(70,40,45,.9)";
-  ctx.lineWidth = Math.max(2.5, h * 0.09);
+  if (style?.tilt) { ctx.translate(w/2,h/2); ctx.rotate(style.tilt); ctx.translate(-w/2,-h/2); }
+  // 読み取った虹彩色の下半分を見せる
+  if (style) {
+    ctx.fillStyle = rgbStr(style.iris,.95);
+    ctx.beginPath();
+    ctx.ellipse(w/2, h*0.60, w*0.16, h*0.20, 0, 0, Math.PI);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.9)";
+    ctx.beginPath(); ctx.arc(w*0.46, h*0.58, Math.max(1.5,h*0.035),0,Math.PI*2); ctx.fill();
+  }
+  ctx.strokeStyle = style ? rgbStr(style.lash,.92) : "rgba(70,40,45,.9)";
+  ctx.lineWidth = Math.max(2.5, h * 0.09 * (style?.lashWidth || 1));
   ctx.lineCap = "round";
   ctx.beginPath();
   ctx.moveTo(w * 0.12, h * 0.52);
@@ -209,22 +315,22 @@ function halfEye(ctx, w, h) {
   ctx.stroke();
 }
 
-function openMouth(ctx, w, h, openness = 1) {
+function openMouth(ctx, w, h, openness = 1, style) {
   skinPatch(ctx, w, h);
   const mw = w * 0.30, mh = h * 0.34 * openness;
-  // 口の中（薄いピンク、怖くならない色）
-  ctx.fillStyle = "rgba(216,130,145,.95)";
+  // 口の中（読み取った唇色を薄めた色、怖くならない）
+  ctx.fillStyle = style ? rgbStr(style.inner,.95) : "rgba(216,130,145,.95)";
   ctx.beginPath();
   ctx.ellipse(w / 2, h / 2, mw, mh, 0, 0, Math.PI * 2);
   ctx.fill();
   // 舌の明るい部分
-  ctx.fillStyle = "rgba(244,170,180,.95)";
+  ctx.fillStyle = style ? rgbStr(style.tongue,.95) : "rgba(244,170,180,.95)";
   ctx.beginPath();
   ctx.ellipse(w / 2, h / 2 + mh * 0.45, mw * 0.62, mh * 0.42,
     0, 0, Math.PI * 2);
   ctx.fill();
   // 上唇の線
-  ctx.strokeStyle = "rgba(196,112,122,.9)";
+  ctx.strokeStyle = style ? rgbStr(darken(style.lip,0.12),.92) : "rgba(196,112,122,.9)";
   ctx.lineWidth = Math.max(2, h * 0.06);
   ctx.beginPath();
   ctx.moveTo(w / 2 - mw, h / 2 - mh * 0.35);
@@ -248,6 +354,8 @@ export async function generateExpressions(state, options = {}) {
   const regions = faceRegions(state);
   if (!regions) { toast("先に画像を読み込んでね"); return 0; }
   SKIN = sampleSkin(state, regions);
+  FACE_STYLE = analyzeFaceStyle(state, regions);
+  if (FACE_STYLE.skin) SKIN = rgbStr(FACE_STYLE.skin);
   // 前回自動生成した分だけ消す（手作りの表情パーツは残す）
   state.parts = state.parts.filter(part =>
     !(part.autoExpression
@@ -274,37 +382,37 @@ export async function generateExpressions(state, options = {}) {
   for (const [i, eye] of regions.eyes.entries()) {
     const side = regions.eyes.length > 1 ? (i === 0 ? "左" : "右") : "";
     await add(`expression:closed-eyes-eye${i}`, eye,
-      (c, w, h) => closedEye(c, w, h, 0.20), `${side}目・閉じ目`);
+      (c, w, h) => closedEye(c, w, h, 0.20, FACE_STYLE.eyes[i]), `${side}目・閉じ目`);
     await add(`expression:half-eyes-eye${i}`, eye,
-      (c, w, h) => halfEye(c, w, h), `${side}目・半目`);
+      (c, w, h) => halfEye(c, w, h, FACE_STYLE.eyes[i]), `${side}目・半目`);
     await add(`expression:smile-eye${i}`, eye,
-      (c, w, h) => closedEye(c, w, h, -0.30), `${side}目・笑い目`);
+      (c, w, h) => closedEye(c, w, h, -0.30, FACE_STYLE.eyes[i]), `${side}目・笑い目`);
     await add(`expression:sad-eye${i}`, eye,
-      (c, w, h) => closedEye(c, w, h, 0.32), `${side}目・困り目`);
+      (c, w, h) => closedEye(c, w, h, 0.32, FACE_STYLE.eyes[i]), `${side}目・困り目`);
   }
   const m = regions.mouth;
   await add("expression:closed-mouth-mouth", m,
-    (c, w, h) => mouthLine(c, w, h, 0), "口・閉じ口");
+    (c, w, h) => mouthLine(c, w, h, 0, FACE_STYLE.mouth), "口・閉じ口");
   await add("expression:smile-mouth", m,
-    (c, w, h) => mouthLine(c, w, h, 0.36), "口・笑い口");
+    (c, w, h) => mouthLine(c, w, h, 0.36, FACE_STYLE.mouth), "口・笑い口");
   await add("expression:open-mouth-mouth", m,
-    (c, w, h) => openMouth(c, w, h, 1), "口・開き口");
+    (c, w, h) => openMouth(c, w, h, 1, FACE_STYLE.mouth), "口・開き口");
   await add("expression:sad-mouth", m,
-    (c, w, h) => mouthLine(c, w, h, -0.30), "口・困り口");
+    (c, w, h) => mouthLine(c, w, h, -0.30, FACE_STYLE.mouth), "口・困り口");
   await add("expression:surprise-mouth", m,
-    (c, w, h) => openMouth(c, w, h, 0.7), "口・驚き口");
+    (c, w, h) => openMouth(c, w, h, 0.7, FACE_STYLE.mouth), "口・驚き口");
   state.refreshPartList?.();
   state.requestRender?.();
   if (options.preview !== false) {
     toast(`目・口の表情差分を${made.length}個作りました`
       + (regions.fromParts ? "（目・口パーツの位置に合わせました）" : ""));
-    openExpressionPreview(state, made);
+    openExpressionPreview(state, made, FACE_STYLE);
   }
   return made.length;
 }
 
 // 作った差分のプレビュー（タップでキャンバス表示を切り替え）
-function openExpressionPreview(state, made) {
+function openExpressionPreview(state, made, style) {
   document.querySelector(".expression-preview-modal")?.remove();
   const modal = document.createElement("div");
   modal.className = "features-all-modal expression-preview-modal";
@@ -313,6 +421,11 @@ function openExpressionPreview(state, made) {
       <h3>👁👄 作った目・口（${made.length}個）</h3>
       <p class="features-all-note">タップするとキャンバスに出して確認できます。
       もう一度タップで隠れます。普段は隠れたままでOK（チャットで自動で出ます）</p>
+      ${style ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0;font-size:12px">
+        ${[["虹彩",style.eyes[0]?.iris],["まつ毛",style.eyes[0]?.lash],
+           ["唇",style.mouth?.lip]].filter(x=>x[1]).map(([label,c])=>
+          `<span><span style="display:inline-block;width:16px;height:16px;border-radius:4px;vertical-align:-3px;border:1px solid #ccc;background:${hexStr(c)}"></span> ${label} ${hexStr(c)}</span>`).join("")}
+        <span>${style.eyes[0]?.detected||style.mouth?.detected?"顔パーツから読み取りました":"読み取れなかったので既定色です"}</span></div>` : ""}
       <div class="expression-preview-grid"
         style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"></div>
       <div class="features-all-row">
