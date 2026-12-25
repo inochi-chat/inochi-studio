@@ -677,11 +677,15 @@ export async function restoreProjectData(state, data) {
   state.refreshPaintUI?.();
   state.refreshPaintLayersUI?.();
   state.refreshPaintLayerEffectsUI?.();
+
+  state.physicsManager?.reset?.();
+  state.refreshPhysicsUI?.();
+  state.refreshSliderAnim?.({ force: true });
+
   state.requestRender?.();
   state.requestTimelineRender?.();
 
   return true;
-}
 
 export function downloadProjectFile(state) {
   const data = createProjectData(state);
@@ -738,7 +742,5 @@ export async function readProjectFile(state, file) {
   }
 
   return restoreProjectData(state, data);
-  state.physicsManager?.reset?.();
-  state.refreshPhysicsUI?.();
-  state.refreshSliderAnim?.({ force: true });
+  
 }
