@@ -123,14 +123,16 @@ export function partPointToScreen(state, part, localX, localY) {
   const scale = state.zoom || 1;
   const { width, height } = getPartSize(part);
 
-  const centerX = width / 2;
-  const centerY = height / 2;
+  // anchor = 拡縮の中心 (口=上唇, 目=下まぶた), pivot = 回転の中心 (頭=首)
+  const anchorX = width * (Number.isFinite(part.anchorX) ? part.anchorX : 0.5);
+  const anchorY = height * (Number.isFinite(part.anchorY) ? part.anchorY : 0.5);
+  const pivotX = width * (Number.isFinite(part.pivotX) ? part.pivotX
+    : (Number.isFinite(part.anchorX) ? part.anchorX : 0.5));
+  const pivotY = height * (Number.isFinite(part.pivotY) ? part.pivotY
+    : (Number.isFinite(part.anchorY) ? part.anchorY : 0.5));
 
-  let dx = localX - centerX;
-  let dy = localY - centerY;
-
-  dx *= part.scaleX ?? 1;
-  dy *= part.scaleY ?? 1;
+  let dx = anchorX - pivotX + (localX - anchorX) * (part.scaleX ?? 1);
+  let dy = anchorY - pivotY + (localY - anchorY) * (part.scaleY ?? 1);
 
   const angle =
     ((part.rotation || 0) + (part.physicsRotation || 0)) *
@@ -146,12 +148,12 @@ export function partPointToScreen(state, part, localX, localY) {
 
   return {
     x:
-      ((part.x || 0) + centerX + rotatedX) *
+      ((part.x || 0) + pivotX + rotatedX) *
       scale +
       (state.panX || 0),
 
     y:
-      ((part.y || 0) + centerY + rotatedY) *
+      ((part.y || 0) + pivotY + rotatedY) *
       scale +
       (state.panY || 0)
   };
