@@ -5,8 +5,16 @@
 
 export function drawBackground(context, width, height) {
   context.save();
-  context.fillStyle = "#151620";
+  // 淡いピンクの市松（モック画像風）。白いパーツも見分けやすい薄さ
+  const cell = 28;
+  context.fillStyle = "#fff7f9";
   context.fillRect(0, 0, width, height);
+  context.fillStyle = "#fdeef3";
+  for (let y = 0; y < height; y += cell) {
+    for (let x = ((y / cell) % 2) * cell; x < width; x += cell * 2) {
+      context.fillRect(x, y, cell, cell);
+    }
+  }
   context.restore();
 }
 
@@ -22,7 +30,7 @@ export function drawGrid(state, context, width, height) {
   const offsetY = height / 2 + (state.panY || 0);
 
   context.save();
-  context.strokeStyle = "rgba(255,255,255,0.06)";
+  context.strokeStyle = "rgba(244,91,140,0.10)";
   context.lineWidth = 1;
   context.beginPath();
 
