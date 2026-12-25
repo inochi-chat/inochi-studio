@@ -17,6 +17,7 @@ import {
 import {
   updateParameterUI
 } from "../parameters/parameter-ui.js";
+import { applyRigAnchors } from "../parameters/rig-anchors.js";
 
 const EYE_PATTERN = /eye|目|瞳|虹彩|白目|まつ毛|eyelash|iris/i;
 const NOT_EYE_PATTERN = /眉|brow|expression:|region:|まばたき|blink/i;
@@ -149,6 +150,8 @@ export function initializeAutoBlink(state) {
 
   // factor: 1=開いた状態, 0=閉じた状態
   function setEyes(factor) {
+    // 下まぶた側を固定して閉じる (真っ直ぐ潰れない)
+    applyRigAnchors(state);
     const mode = parameterMode();
     if (mode) {
       for (const param of [mode.left, mode.right]) {
