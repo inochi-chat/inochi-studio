@@ -22,11 +22,29 @@ export function initializePhysicsManager(state) {
 
   let lastTime = null;
   let animationFrameId = null;
+  let idleTimerId = null;
+
+  function hasActivePhysicsPart() {
+    return (state.parts || []).some(
+      part => part.physics && part.physics.enabled !== false);
+  }
 
   function animate(timestamp) {
     if (!manager.enabled) {
       animationFrameId = null;
       lastTime = null;
+      return;
+    }
+
+    // 揺れるパーツが無い間は毎フレーム回さず、時々だけ確認する
+    // （電池と発熱を抑える。パーツ追加後 0.5 秒以内に再開する）
+    if (!hasActivePhysicsPart()) {
+      animationFrameId = null;
+      lastTime = null;
+      idleTimerId = setTimeout(() => {
+        idleTimerId = null;
+        if (manager.enabled) start();
+      }, 500);
       return;
     }
 
@@ -46,7 +64,7 @@ export function initializePhysicsManager(state) {
   }
 
   function start() {
-    if (animationFrameId !== null) return;
+    if (animationFrameId !== null || idleTimerId !== null) return;
 
     lastTime = null;
     animationFrameId = requestAnimationFrame(animate);
@@ -56,6 +74,10 @@ export function initializePhysicsManager(state) {
     if (animationFrameId !== null) {
       cancelAnimationFrame(animationFrameId);
       animationFrameId = null;
+    }
+    if (idleTimerId !== null) {
+      clearTimeout(idleTimerId);
+      idleTimerId = null;
     }
 
     lastTime = null;
@@ -178,7 +200,11 @@ export function createPhysicsManager(state) {
         (wave * 5 + secondaryWave * 2) *
         physics.strength;
 
-      const limit = physics.angleLimit;
+      const limit = Number.isFinite(physics.angleLimit)
+        ? Math.abs(physics.angleLimit) : 7;
+      if (!Number.isFinite(physics.angle)) physics.angle = 0;
+      if (!Number.isFinite(physics.velocity)) physics.velocity = 0;
+      if (!Number.isFinite(physics.phase)) physics.phase = 0;
 
       const targetAngle = Math.max(
         -limit,
