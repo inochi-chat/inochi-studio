@@ -4,6 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#191a27">
 
   <title>Inochi Studio - Live2D Editor</title>
 
@@ -11,26 +12,26 @@
   <link rel="stylesheet" href="../shared/home.css">
 
   <!-- 既存CSS -->
-  <link rel="stylesheet" href="./styles/editor.css?v=4200">
-  <link rel="stylesheet" href="./styles/workspace-layout.css?v=4200">
-  <link rel="stylesheet" href="./styles/workspace-features.css?v=4200">
+  <link rel="stylesheet" href="./styles/editor.css?v=4300">
+  <link rel="stylesheet" href="./styles/workspace-layout.css?v=4300">
+  <link rel="stylesheet" href="./styles/workspace-features.css?v=4300">
 
   <!-- 分割CSS -->
-  <link rel="stylesheet" href="./styles/base.css?v=4200">
-  <link rel="stylesheet" href="./styles/header.css?v=4200">
-  <link rel="stylesheet" href="./styles/panels.css?v=4200">
-  <link rel="stylesheet" href="./styles/canvas.css?v=4200">
-  <link rel="stylesheet" href="./styles/tools.css?v=4200">
-  <link rel="stylesheet" href="./styles/parts.css?v=4200">
-  <link rel="stylesheet" href="./styles/painting.css?v=4200">
-  <link rel="stylesheet" href="./styles/parameters.css?v=4200">
-  <link rel="stylesheet" href="./styles/deformers.css?v=4200">
-  <link rel="stylesheet" href="./styles/timeline.css?v=4200">
-  <link rel="stylesheet" href="./styles/physics.css?v=4200">
-  <link rel="stylesheet" href="./styles/features.css?v=4200">
+  <link rel="stylesheet" href="./styles/base.css?v=4300">
+  <link rel="stylesheet" href="./styles/header.css?v=4300">
+  <link rel="stylesheet" href="./styles/panels.css?v=4300">
+  <link rel="stylesheet" href="./styles/canvas.css?v=4300">
+  <link rel="stylesheet" href="./styles/tools.css?v=4300">
+  <link rel="stylesheet" href="./styles/parts.css?v=4300">
+  <link rel="stylesheet" href="./styles/painting.css?v=4300">
+  <link rel="stylesheet" href="./styles/parameters.css?v=4300">
+  <link rel="stylesheet" href="./styles/deformers.css?v=4300">
+  <link rel="stylesheet" href="./styles/timeline.css?v=4300">
+  <link rel="stylesheet" href="./styles/physics.css?v=4300">
+  <link rel="stylesheet" href="./styles/features.css?v=4300">
 
   <!-- モバイルCSSは最後 -->
-  <link rel="stylesheet" href="./styles/mobile-redesign.css?v=4200">
+  <link rel="stylesheet" href="./styles/mobile-redesign.css?v=4300">
 </head>
 
 <body class="live2d-editor">
@@ -115,7 +116,7 @@
       <section class="panel-section parts-section">
         <div class="panel-heading">
           <span>パーツ一覧</span>
-          <button id="addPartButton">＋</button>
+          <button id="addPartButton" title="パーツ追加" aria-label="パーツ追加">＋</button>
         </div>
 
         <div id="partsList" class="parts-list">
@@ -144,15 +145,15 @@
         <span>MODEL VIEW</span>
 
         <div class="canvas-controls">
-          <button id="zoomOutButton">－</button>
+          <button id="zoomOutButton" title="縮小" aria-label="縮小">－</button>
           <span id="zoomValue">100%</span>
-          <button id="zoomInButton">＋</button>
+          <button id="zoomInButton" title="拡大" aria-label="拡大">＋</button>
           <button id="fitCanvasButton" title="全体表示">全体</button>
         </div>
       </div>
 
       <div class="canvas-wrapper">
-        <canvas id="live2dCanvas"></canvas>
+        <canvas id="live2dCanvas" role="img" aria-label="モデル編集キャンバス"></canvas>
 
         <div id="canvasEmpty" class="canvas-empty">
           <div class="empty-icon">◇</div>
@@ -190,7 +191,7 @@
       <section class="panel-section">
         <div class="panel-heading">
           <span>パラメータ</span>
-          <button id="addParameterButton">＋</button>
+          <button id="addParameterButton" title="パラメータ追加" aria-label="パラメータ追加">＋</button>
         </div>
 
         <div id="parameterList">
@@ -203,7 +204,7 @@
       <section class="panel-section">
         <div class="panel-heading">
           <span>デフォーマ</span>
-          <button id="addDeformerButton">＋</button>
+          <button id="addDeformerButton" title="デフォーマ追加" aria-label="デフォーマ追加">＋</button>
         </div>
 
         <div id="deformerList">
@@ -224,20 +225,21 @@
 
       <div class="timeline-controls">
         <button id="timelineToggleButton">▲ 閉じる</button>
-        <button id="playButton">▶</button>
-        <button id="stopButton">■</button>
+        <button id="playButton" title="再生" aria-label="再生">▶</button>
+        <button id="stopButton" title="停止" aria-label="停止">■</button>
         <button id="addKeyframeButton">＋ キーフレーム</button>
       </div>
     </div>
 
     <div class="timeline-content">
-      <canvas id="timelineCanvas"></canvas>
+      <canvas id="timelineCanvas" role="img" aria-label="タイムライン"></canvas>
     </div>
 
   </section>
 
   <!-- メインJavaScript -->
-  <script type="module" src="./main.js?v=4200"></script>
+  <noscript><p style="padding:20px">Inochi Studio を使うには JavaScript を有効にしてね。</p></noscript>
+  <script type="module" src="./main.js?v=4300"></script>
 
 </body>
 </html>
