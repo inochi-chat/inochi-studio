@@ -13,6 +13,7 @@ import {
 import {
   initializePlayback,
   playAnimation,
+  pauseAnimation,
   stopAnimation,
   setPlaybackSpeed
 } from "./animation-playback.js";
@@ -229,7 +230,7 @@ function initializeAnimationManagement(state, controls) {
     "アニメーション選択"
   );
 
-  select.style.maxWidth = "150px";
+  select.style.maxWidth = "100%"; select.style.flex = "1 1 140px"; select.style.minWidth = "0";
 
   controls.appendChild(select);
 
@@ -497,8 +498,8 @@ function createTimelineEditPanel() {
     maxWidth: "100%",
     boxSizing: "border-box",
     padding: "9px 10px",
-    background: "#202331",
-    borderBottom: "1px solid #383b4d",
+    background: "#fff7f9",
+    borderBottom: "1px solid #f3cdd8",
     overflowX: "hidden"
   });
 
@@ -520,7 +521,7 @@ function createTimelineEditPanel() {
   Object.assign(trackDetails.style, {
     width: "100%",
     minWidth: "0",
-    color: "#fff"
+    color: "#3a2b32"
   });
 
   const summary = document.createElement("summary");
@@ -530,7 +531,7 @@ function createTimelineEditPanel() {
     cursor: "pointer",
     padding: "8px",
     borderRadius: "6px",
-    background: "#303548",
+    background: "#fff0f4",
     fontSize: "13px",
     touchAction: "manipulation"
   });
@@ -583,8 +584,17 @@ export function initializeAnimationControls(state) {
   if (playButton && !playButton.dataset.animationBound) {
     playButton.dataset.animationBound = "true";
 
+    const syncPlayButton = () => {
+      const playing = Boolean(state.playbackController?.playing);
+      playButton.textContent = playing ? "⏸" : "▶";
+      playButton.classList.toggle("active", playing);
+      playButton.setAttribute("aria-label", playing ? "一時停止" : "再生");
+    };
+    state.syncPlayButton = syncPlayButton;
     playButton.addEventListener("click", () => {
-      playAnimation(state);
+      if (state.playbackController?.playing) pauseAnimation(state);
+      else playAnimation(state);
+      syncPlayButton();
     });
   }
 
@@ -593,6 +603,7 @@ export function initializeAnimationControls(state) {
 
     stopButton.addEventListener("click", () => {
       stopAnimation(state);
+      state.syncPlayButton?.();
       state.requestTimelineRender?.();
     });
   }
