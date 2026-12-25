@@ -637,14 +637,15 @@ function cancelLoop() {
       : "";
   }
 
-  function refreshAll() {
-    ensureSliderBindings(state);
-    loadSavedIfChanged();
-    syncSliders();
-    syncAuto();
-    renderExtraParams();
-    renderPartSliders();
-  }
+function refreshAll(options = {}) {
+  ensureSliderBindings(state);
+  loadSavedIfChanged(options?.force === true);
+
+  syncSliders();
+  syncAuto();
+  renderExtraParams();
+  renderPartSliders();
+}
   state.refreshSliderAnim = refreshAll;
   state.sliderAnimSettings = settings;
   state.sliderAnimBase = base;
