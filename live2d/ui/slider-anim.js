@@ -497,31 +497,59 @@ export function initializeSliderAnim(state) {
     if (speedOut) speedOut.textContent = `${settings.speed}倍`;
   }
 
-  function loadSavedIfChanged() {
-    const animation = findAutoAnimation(state);
-    const saved = animation?.sliderAuto;
-    if (!saved) return;
-    const text = JSON.stringify(saved);
-    if (text === lastWritten) return;
-    lastWritten = text;
-    const defaults = defaultAutoSettings();
-    for (const id of Object.keys(AUTO_MOTIONS)) {
-      settings.enabled[id] = !!saved.enabled?.[id];
-      settings.amount[id] = Number.isFinite(saved.amount?.[id])
-        ? saved.amount[id] : defaults.amount[id];
-    }
-    settings.speed = clamp(saved.speed ?? 1, 0.25, 2);
-    for (const def of SLIDER_PARAMS) {
-      if (Number.isFinite(saved.base?.[def.id])) {
-        base[def.id] = clamp(saved.base[def.id], def.min, def.max);
-      }
-    }
+  function loadSavedIfChanged(force = false) {
+  if (force) cancelLoop();
+
+  const animation = findAutoAnimation(state);
+  const saved = animation?.sliderAuto;
+  const text = saved
+    ? JSON.stringify(saved)
+    : "__no_slider_auto__";
+
+  if (!force && text === lastWritten) return;
+
+  lastWritten = text;
+
+  const defaults = defaultAutoSettings();
+
+  for (const id of Object.keys(AUTO_MOTIONS)) {
+    settings.enabled[id] = !!saved?.enabled?.[id];
+
+    settings.amount[id] = Number.isFinite(saved?.amount?.[id])
+      ? saved.amount[id]
+      : defaults.amount[id];
+  }
+
+  settings.speed = clamp(saved?.speed ?? 1, 0.25, 2);
+
+  for (const def of SLIDER_PARAMS) {
+    const parameter = (state.parameters || []).find(
+      item => item.id === def.id
+    );
+
+    const current = Number.isFinite(parameter?.value)
+      ? parameter.value
+      : def.def;
+
+    base[def.id] = Number.isFinite(saved?.base?.[def.id])
+      ? clamp(saved.base[def.id], def.min, def.max)
+      : clamp(current, def.min, def.max);
+  }
+
+  if (saved) {
     ensureSliderBindings(state);
     restoreBase();
-    syncSliders();
-    syncAuto();
-    if (anyAutoOn()) startLoop();
   }
+
+  syncSliders();
+  syncAuto();
+
+  if (anyAutoOn()) {
+    startLoop();
+  } else {
+    cancelLoop();
+  }
+}
 
   const PART_SLIDERS = [
     { key: "open", label: "開閉（目・口）", min: 0, max: 150, unit: "%",
