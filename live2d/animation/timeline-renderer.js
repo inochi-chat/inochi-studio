@@ -28,6 +28,7 @@ export function renderTimeline(state, canvas) {
   }
 
   const rect = canvas.getBoundingClientRect();
+  if (timeline) timeline.viewportWidth = rect.width;
   const width = rect.width;
   const height = rect.height;
   const pixelRatio = window.devicePixelRatio || 1;
@@ -52,7 +53,7 @@ export function renderTimeline(state, canvas) {
 }
 
 function drawBackground(context, width, height) {
-  context.fillStyle = "#171923";
+  context.fillStyle = "#fff7f9";
   context.fillRect(0, 0, width, height);
 }
 
@@ -60,10 +61,10 @@ function drawRuler(context, state, width) {
   const timeline = state.timeline;
   const rulerHeight = timeline.rulerHeight;
 
-  context.fillStyle = "#222536";
+  context.fillStyle = "#ffe3ec";
   context.fillRect(0, 0, width, rulerHeight);
 
-  context.strokeStyle = "rgba(255,255,255,0.2)";
+  context.strokeStyle = "rgba(244,91,140,0.35)";
   context.beginPath();
   context.moveTo(0, rulerHeight);
   context.lineTo(width, rulerHeight);
@@ -94,13 +95,13 @@ function drawRuler(context, state, width) {
 
     if (x < 0 || x > width) continue;
 
-    context.strokeStyle = "rgba(255,255,255,0.3)";
+    context.strokeStyle = "rgba(244,91,140,0.45)";
     context.beginPath();
     context.moveTo(x, rulerHeight - 8);
     context.lineTo(x, rulerHeight);
     context.stroke();
 
-    context.fillStyle = "#c5c8d5";
+    context.fillStyle = "#7a4a5c";
     context.font = "11px sans-serif";
     context.fillText(`${time.toFixed(2)}s`, x + 3, 13);
   }
@@ -142,11 +143,11 @@ function drawTracks(context, state, animation, width, height) {
     const disabled = track.enabled === false;
 
     context.fillStyle =
-      index % 2 === 0 ? "#1c1f2b" : "#202331";
+      index % 2 === 0 ? "#ffffff" : "#fff0f4";
 
     context.fillRect(0, y, width, trackHeight);
 
-    context.strokeStyle = "rgba(255,255,255,0.07)";
+    context.strokeStyle = "rgba(244,91,140,0.16)";
     context.beginPath();
     context.moveTo(0, y + trackHeight);
     context.lineTo(width, y + trackHeight);
@@ -184,8 +185,8 @@ function drawKeyframe(context, x, y, disabled = false) {
   context.rotate(Math.PI / 4);
 
   context.fillStyle = disabled
-    ? "rgba(167,139,250,0.3)"
-    : "#a78bfa";
+    ? "rgba(244,91,140,0.3)"
+    : "#f45b8c";
 
   context.fillRect(
     -size / 2,
