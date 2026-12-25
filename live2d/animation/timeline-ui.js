@@ -77,10 +77,10 @@ function createTimelineButton(label, title, action) {
     minWidth: "30px",
     minHeight: "30px",
     padding: "4px 8px",
-    border: "1px solid #646b85",
+    border: "1px solid #f3cdd8",
     borderRadius: "5px",
-    background: "#34394e",
-    color: "#fff",
+    background: "#fff",
+    color: "#3a2b32",
     fontSize: "13px",
     cursor: "pointer",
     touchAction: "manipulation"
@@ -109,7 +109,7 @@ function createTimelinePanel(id, canvas, top) {
 
   Object.assign(panel.style, {
     position: "absolute",
-    top,
+    bottom: top,
     right: "8px",
     zIndex: "20",
     display: "flex",
@@ -118,8 +118,8 @@ function createTimelinePanel(id, canvas, top) {
     gap: "5px",
     padding: "5px",
     borderRadius: "7px",
-    background: "rgba(25, 28, 40, 0.94)",
-    color: "#fff",
+    background: "rgba(255,255,255,0.96)",
+    color: "#3a2b32",
     fontSize: "12px"
   });
 
@@ -132,7 +132,7 @@ function initializeTimelineZoomUI(state, canvas) {
   const panel = createTimelinePanel(
     "timelineZoomControls",
     canvas,
-    "6px"
+    "46px"
   );
 
   if (!panel) return;
@@ -203,7 +203,7 @@ function initializeTimelineSnapUI(state, canvas) {
   const panel = createTimelinePanel(
     "timelineSnapControls",
     canvas,
-    "46px"
+    "6px"
   );
 
   if (!panel) return;
@@ -250,10 +250,10 @@ function initializeTimelineSnapUI(state, canvas) {
     minHeight: "30px",
     maxWidth: "100px",
     padding: "4px",
-    border: "1px solid #646b85",
+    border: "1px solid #f3cdd8",
     borderRadius: "5px",
-    background: "#34394e",
-    color: "#fff",
+    background: "#fff",
+    color: "#3a2b32",
     fontSize: "12px"
   });
 
@@ -272,8 +272,8 @@ function initializeTimelineSnapUI(state, canvas) {
       : "吸着 OFF";
 
     snapButton.style.background = enabled
-      ? "#365c4a"
-      : "#34394e";
+      ? "#ffd3e0"
+      : "#fff";
 
     intervalSelect.disabled = !enabled;
     intervalSelect.style.opacity = enabled
