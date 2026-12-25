@@ -656,3 +656,272 @@
     min-height: 44px;
   }
 }
+
+/* =================================
+   サイドパネル ?v=3700
+   クリスタ風: 左レール常時表示＋横ドロワー。
+   キャンバスは残り幅に縮み、イラストが隠れない。
+================================= */
+
+/* 広い画面ではレール／ドロワーを出さない */
+.side-rail, .side-drawer { display: none; }
+
+@media (max-width: 820px) {
+  body.side-panels-on {
+    --side-rail-w: 46px;
+    --side-w-eff: min(var(--side-w, 52vw), 80vw);
+  }
+  /* アニメだけ少し広く（幅をドラッグで広げた場合はそちら優先） */
+  body.side-panels-on[data-drawer="timeline"] {
+    --side-w-eff: min(86vw,
+      max(min(var(--side-w, 52vw), 80vw), min(72vw, 340px)));
+  }
+
+  /* 旧UIは隠す（中身はドロワーへ移動済み） */
+  body.side-panels-on .mobile-top-bar,
+  body.side-panels-on .tool-box,
+  body.side-panels-on .left-panel,
+  body.side-panels-on .right-panel,
+  body.side-panels-on .settings-organizer.side-hide-search {
+    display: none !important;
+  }
+
+  /* キャンバスはレール＋ドロワーの残り幅に収まる */
+  body.side-panels-on .editor-layout {
+    width: auto !important;
+    margin-left: var(--side-rail-w) !important;
+    margin-bottom: 0 !important;
+    transition: margin-left .22s ease;
+  }
+  body.side-panels-on.side-drawer-open .editor-layout {
+    margin-left: calc(var(--side-rail-w) + var(--side-w-eff)) !important;
+  }
+  body.side-panels-on.side-resizing .editor-layout,
+  body.side-panels-on.side-resizing .side-drawer {
+    transition: none !important;
+  }
+
+  /* 左レール: 常時表示 */
+  body.side-panels-on .side-rail {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    position: fixed;
+    left: 0;
+    top: calc(100px + env(safe-area-inset-top));
+    bottom: 0;
+    width: var(--side-rail-w);
+    z-index: 9600;
+    padding: 6px 3px calc(6px + env(safe-area-inset-bottom));
+    background: #191a27;
+    border-right: 1px solid #343548;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  body.side-panels-on .side-rail::-webkit-scrollbar { display: none; }
+  .side-rail-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    min-height: 52px;
+    padding: 4px 0;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: #d9d7e8;
+    font-size: 9px;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+  .side-rail-icon { font-size: 19px; line-height: 1.15; }
+  .side-rail-btn.active {
+    background: #7556bd;
+    color: #fff;
+    font-weight: 700;
+    box-shadow: inset 3px 0 0 #ff5fa2;
+  }
+  .side-rail-spacer { flex: 1 1 auto; min-height: 8px; }
+
+  /* ドロワー: レールの右から横に開く */
+  body.side-panels-on .side-drawer {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    left: var(--side-rail-w);
+    top: calc(100px + env(safe-area-inset-top));
+    bottom: 0;
+    width: var(--side-w-eff);
+    z-index: 9550;
+    background: #1b1c2a;
+    border-right: 1px solid #44455d;
+    box-shadow: 10px 0 30px rgba(0,0,0,.45);
+    transform: translateX(-110%);
+    visibility: hidden;
+    pointer-events: none;
+    transition: transform .22s ease, visibility .22s ease;
+  }
+  body.side-panels-on.side-drawer-open .side-drawer {
+    transform: translateX(0);
+    visibility: visible;
+    pointer-events: auto;
+  }
+  .side-drawer-header {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 50px;
+    padding: 4px 6px 4px 14px;
+    background: #202131;
+    border-bottom: 1px solid #343548;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .side-drawer-close {
+    min-width: 44px;
+    min-height: 44px;
+    border: 0;
+    border-radius: 12px;
+    background: #292a3a;
+    color: #fff;
+    font-size: 16px;
+  }
+  .side-drawer-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+  .side-pane { display: none; }
+  .side-pane.active { display: block; }
+  .side-pane .panel-section,
+  .side-pane .editor-section {
+    padding: 12px !important;
+  }
+  .side-pane button {
+    min-height: 44px;
+    border-radius: 11px;
+  }
+
+  /* 幅変更ハンドル（右端） */
+  .side-drawer-resize {
+    position: absolute;
+    top: 0;
+    right: -8px;
+    width: 18px;
+    height: 100%;
+    cursor: ew-resize;
+    touch-action: none;
+    z-index: 2;
+  }
+  .side-drawer-resize::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 7px;
+    width: 4px;
+    height: 56px;
+    margin-top: -28px;
+    border-radius: 2px;
+    background: #55516d;
+  }
+
+  /* パーツ一覧: ドロワー全体でスクロールさせる */
+  .side-pane .parts-list {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .side-pane .panel-heading {
+    position: sticky;
+    top: 0;
+    z-index: 7;
+    background: #1b1c2a !important;
+  }
+  .side-pane .part-search,
+  .side-pane .category-filter {
+    top: 48px;
+    background: #1b1c2a;
+  }
+
+  /* スライダーパネル: 下部シート用の固定表示を打ち消してドロワー内に収める */
+  .side-pane #partSlidersPanel {
+    position: static !important;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    padding: 12px !important;
+  }
+  /* 狭いドロワーでもスライダー行が切れない */
+  .side-pane #partSlidersPanel label {
+    grid-template-columns: 68px 1fr 46px !important;
+  }
+
+  /* タイムライン: 下部シート用の固定表示を打ち消す */
+  .side-pane .timeline-panel {
+    position: static !important;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    width: auto !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    transform: none !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    padding: 10px !important;
+  }
+  .side-pane .timeline-content {
+    height: min(44dvh, 360px);
+    overflow: auto;
+  }
+  .side-pane .timeline-header {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  /* ツールグリッドはドロワー幅に合わせて2列 */
+  .side-pane .tool-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .side-pane .tool-button {
+    min-height: 58px;
+    border-radius: 12px;
+    background: #303146;
+    color: #fff;
+    border: 1px solid #4a4b62;
+    font-size: 17px;
+  }
+  .side-pane .tool-button span {
+    display: block;
+    font-size: 11px;
+  }
+  .side-pane .tool-button.active {
+    background: #7556bd;
+    border-color: #ff5fa2;
+  }
+
+  /* 復元バナーはレールに被らない */
+  body.side-panels-on .restore-banner {
+    left: calc(var(--side-rail-w) + 8px) !important;
+  }
+}
