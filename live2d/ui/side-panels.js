@@ -251,6 +251,7 @@ export function initializeSidePanels(state) {
     Object.entries(panes).forEach(([name, pane]) => {
       pane.classList.toggle("active", name === id);
     });
+    drawer.querySelector(".side-drawer-body")?.scrollTo(0, 0);
     const cat = CATEGORIES.find(item => item.id === id);
     titleEl.textContent = cat ? `${cat.icon} ${cat.label}` : "";
     syncRail();
