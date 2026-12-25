@@ -4,9 +4,17 @@
 const MAX_HISTORY = 50;
 
 // データを複製
-function cloneValue(value) {
+function cloneValue(value, seen = new WeakMap()) {
   if (value === null || typeof value !== "object") {
     return value;
+  }
+
+  // 循環参照で履歴記録ごと落ちないようにする
+  if (seen.has(value)) return seen.get(value);
+
+  // 型付き配列はそのまま複製（通常オブジェクト化すると壊れる）
+  if (ArrayBuffer.isView(value)) {
+    return value.slice();
   }
 
   if (
@@ -24,13 +32,17 @@ function cloneValue(value) {
   }
 
   if (Array.isArray(value)) {
-    return value.map(cloneValue);
+    const result = [];
+    seen.set(value, result);
+    for (const item of value) result.push(cloneValue(item, seen));
+    return result;
   }
 
   const result = {};
+  seen.set(value, result);
 
   for (const key of Object.keys(value)) {
-    result[key] = cloneValue(value[key]);
+    result[key] = cloneValue(value[key], seen);
   }
 
   return result;
