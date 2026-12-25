@@ -179,10 +179,11 @@ export function initializeSidePanels(state) {
     document.querySelector(".left-panel > .settings-organizer")
       ?.classList.add("side-hide-search");
 
-    // スライダーパネルとタイムライン
+    // スライダーパネル。「動き」はスライダーだけで作るので、
+    // タイムラインはドロワーへ入れずスマホでは表示しない（?v=5500）。
+    // データ・再生・書き出しはそのまま（CSSで隠すだけ）。
     moveNode(document.getElementById("partSlidersPanel"), panes.sliders);
     moveNode(document.getElementById("sliderAnimPanel"), panes.timeline);
-    moveNode(document.querySelector(".timeline-panel"), panes.timeline);
   }
 
   function restoreAll() {
@@ -300,9 +301,8 @@ export function initializeSidePanels(state) {
       state.openPartSliders?.();
     }
     if (id === "timeline") {
-      document.querySelector(".timeline-panel")
-        ?.classList.remove("collapsed");
-      document.dispatchEvent(new CustomEvent("inochi:timeline-expanded"));
+      // タイムラインは出さない。スライダーを最新化する
+      state.refreshSliderAnim?.();
     }
     renderSoon();
     return true;
