@@ -18,6 +18,9 @@ import {
   formatSize,
   LIGHT_PRESETS
 } from "./light-export.js";
+import {
+  repairRig, isHeadPart, estimateNeckPivot
+} from "../parameters/rig-anchors.js";
 
 export const EXPRESSIONS = [
   { key: "smile", label: "😊 笑顔" },
@@ -382,13 +385,13 @@ export async function generateExpressions(state, options = {}) {
   for (const [i, eye] of regions.eyes.entries()) {
     const side = regions.eyes.length > 1 ? (i === 0 ? "左" : "右") : "";
     await add(`expression:closed-eyes-eye${i}`, eye,
-      (c, w, h) => closedEye(c, w, h, 0.20, FACE_STYLE.eyes[i]), `${side}目・閉じ目`);
+      (c, w, h) => closedEye(c, w, h, 0.42, FACE_STYLE.eyes[i]), `${side}目・閉じ目`);
     await add(`expression:half-eyes-eye${i}`, eye,
       (c, w, h) => halfEye(c, w, h, FACE_STYLE.eyes[i]), `${side}目・半目`);
     await add(`expression:smile-eye${i}`, eye,
       (c, w, h) => closedEye(c, w, h, -0.30, FACE_STYLE.eyes[i]), `${side}目・笑い目`);
     await add(`expression:sad-eye${i}`, eye,
-      (c, w, h) => closedEye(c, w, h, 0.32, FACE_STYLE.eyes[i]), `${side}目・困り目`);
+      (c, w, h) => closedEye(c, w, h, 0.5, FACE_STYLE.eyes[i]), `${side}目・困り目`);
   }
   const m = regions.mouth;
   await add("expression:closed-mouth-mouth", m,
@@ -631,7 +634,9 @@ function previewPartKind(part) {
   const name = String(part.name || "");
   const cat = String(part.category || "");
   if (name.startsWith("expression:")) return "expression";
-  if (/眉|brow/i.test(name)) return "brow";
+  if (/眉|brow/i.test(name) || cat === "眉") return "brow";
+  if (cat === "顔" || cat === "鼻" || cat === "帽子" || cat === "花飾り"
+      || /(^|[\s:_-])(face|nose|headwear)($|[\s:_-])/i.test(name)) return "head";
   if (PREVIEW_IRIS_RE.test(name) || cat === "虹彩") return "iris";
   if (PREVIEW_EYE_RE.test(name)
       || ["目", "まつ毛", "白目"].includes(cat)) return "eye";
@@ -654,6 +659,7 @@ export function openMotionPreview(state) {
   const hasEyeParts = bodyParts.some(p =>
     ["eye", "iris"].includes(previewPartKind(p)));
   const hasMouthPart = bodyParts.some(p => previewPartKind(p) === "mouth");
+  const neckPivot = estimateNeckPivot(state);
 
   document.querySelector(".motion-preview-modal")?.remove();
   const modal = document.createElement("div");
@@ -774,7 +780,7 @@ export function openMotionPreview(state) {
     }
   }
 
-  function drawPart(part, t, blink, gazeX, gazeY, mouthOpen) {
+  function drawPart(part, t, blink, gazeX, gazeY, mouthOpen, headTilt = 0) {
     const kind = previewPartKind(part);
     if (speaking && openMouthPart && kind === "mouth") return;
     let dx = 0, dy = 0, extraRot = 0, scaleYMul = 1, scaleXMul = 1;
@@ -800,16 +806,32 @@ export function openMotionPreview(state) {
     if (playing && motions.hair && kind === "tail") {
       extraRot = Math.sin(t * 2.1) * 3;
     }
-    const cx = part.x + part.width / 2 + dx;
-    const cy = part.y + part.height / 2 + dy;
+    // anchor=拡縮中心 (口=上唇/目=下まぶた), pivot=回転中心 (頭=首)
+    const anchorX = part.width * (Number.isFinite(part.anchorX)
+      ? part.anchorX : kind === "mouth" ? 0.5
+      : (kind === "eye" || kind === "iris") ? 0.5 : 0.5);
+    const anchorY = part.height * (Number.isFinite(part.anchorY)
+      ? part.anchorY : kind === "mouth" ? 0.12
+      : (kind === "eye" || kind === "iris") ? 0.88 : 0.5);
+    const isHead = ["head", "brow", "eye", "iris", "mouth", "hair", "ear"]
+      .includes(kind);
+    const pivotX = isHead && neckPivot
+      ? neckPivot.x - part.x
+      : part.width * (Number.isFinite(part.pivotX) ? part.pivotX : 0.5);
+    const pivotY = isHead && neckPivot
+      ? neckPivot.y - part.y
+      : part.height * (Number.isFinite(part.pivotY) ? part.pivotY : 0.5);
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, part.opacity ?? 1));
-    ctx.translate(cx, cy);
-    ctx.rotate(((part.rotation || 0) + extraRot) * Math.PI / 180);
+    ctx.translate(part.x + pivotX + dx, part.y + pivotY + dy);
+    // 首かしげは頭だけ。体は傾けない
+    ctx.rotate(((part.rotation || 0) + extraRot
+      + (isHead ? headTilt * 180 / Math.PI : 0)) * Math.PI / 180);
+    ctx.translate(anchorX - pivotX, anchorY - pivotY);
     ctx.scale((part.scaleX ?? 1) * scaleXMul,
       (part.scaleY ?? 1) * scaleYMul);
     ctx.drawImage(part.image,
-      -part.width / 2, -part.height / 2, part.width, part.height);
+      -anchorX, -anchorY, part.width, part.height);
     ctx.restore();
   }
 
@@ -853,24 +875,26 @@ export function openMotionPreview(state) {
     const footY = bounds.y + bounds.h;
     const breath = playing && motions.breath
       ? Math.sin(t * Math.PI * 2 / 4.4) : 0;
-    const tilt = playing && motions.tilt
-      ? Math.sin(t * 0.5) * 0.012 + Math.sin(t * 0.23) * 0.008 : 0;
+    // 傾きは頭だけ (首軸)。全身を回すと体まで傾いて見えるのでやらない
+    const headTilt = playing && motions.tilt
+      ? Math.sin(t * 0.5) * 0.05 + Math.sin(t * 0.23) * 0.03 : 0;
     ctx.translate(footX, footY);
-    ctx.rotate(tilt);
     ctx.scale(1, 1 + breath * 0.006);
     ctx.translate(-footX, -footY - breath * bounds.h * 0.004);
 
     for (const part of bodyParts) {
-      drawPart(part, t, blink, gazeX, gazeY, mouthOpen);
+      drawPart(part, t, blink, gazeX, gazeY, mouthOpen, headTilt);
     }
     // 話すときは開き口の表情差分を出す
     if (speaking && openMouthPart) {
       const part = openMouthPart;
       ctx.save();
-      ctx.translate(part.x + part.width / 2, part.y + part.height / 2);
+      // 上唇を固定して開く (口の場所が動かない)
+      const mAnchorY = part.height * 0.32;
+      ctx.translate(part.x + part.width / 2, part.y + mAnchorY);
       ctx.scale(part.scaleX ?? 1,
-        (part.scaleY ?? 1) * (0.4 + mouthOpen * 0.9));
-      ctx.drawImage(part.image, -part.width / 2, -part.height / 2,
+        (part.scaleY ?? 1) * (0.55 + mouthOpen * 0.7));
+      ctx.drawImage(part.image, -part.width / 2, -mAnchorY,
         part.width, part.height);
       ctx.restore();
     }
@@ -887,8 +911,9 @@ export function openMotionPreview(state) {
         ctx.strokeStyle = "rgba(70,40,45,.9)";
         ctx.lineWidth = Math.max(1.5, eye.h * 0.08);
         ctx.beginPath();
-        ctx.moveTo(eye.x, eye.y + eye.h / 2);
-        ctx.lineTo(eye.x + eye.w, eye.y + eye.h / 2);
+        ctx.moveTo(eye.x, eye.y + eye.h * 0.42);
+        ctx.quadraticCurveTo(eye.x + eye.w / 2, eye.y + eye.h * 0.85,
+          eye.x + eye.w, eye.y + eye.h * 0.42);
         ctx.stroke();
         ctx.restore();
       }
@@ -1212,19 +1237,24 @@ function checkAndCutout(state) {
 // 自動セットアップ：パラメータ＋カテゴリ別連動（不足分だけ追加）
 export function addAutoBindings(state) {
   applyChatRigPreset(state);
+  // 口=上唇固定 / 目=下まぶた固定 / 頭=首軸。体へ漏れた顔連動は外す
+  repairRig(state);
   if (!Array.isArray(state.bindings)) state.bindings = [];
   const bounds = previewPartsBounds(previewVisibleParts(state));
   const centerX = bounds ? bounds.x + bounds.w / 2 : 0;
   let nextId = Math.max(0, ...state.bindings.map(
     b => Number(String(b.id).match(/binding_(\d+)/)?.[1] || 0))) + 1;
   let added = 0;
-  const add = (part, parameterId, property, outMin, outMax) => {
+  // 出力は今の値からのずれ／倍率で作る (絶対値だと位置が跳ぶ)
+  const add = (part, parameterId, property, dMin, dMax, ratio = false) => {
     const exists = state.bindings.some(b =>
       b.targetId === part.id && b.parameterId === parameterId
       && b.property === property);
     if (exists) return;
     const parameter = (state.parameters || []).find(
       p => p.id === parameterId);
+    const base = Number.isFinite(part[property])
+      ? part[property] : (property.startsWith("scale") ? 1 : 0);
     state.bindings.push({
       id: `binding_${nextId++}`,
       parameterId,
@@ -1233,8 +1263,8 @@ export function addAutoBindings(state) {
       property,
       inputMin: parameter?.min ?? 0,
       inputMax: parameter?.max ?? 1,
-      outputMin: outMin,
-      outputMax: outMax,
+      outputMin: ratio ? base * dMin : base + dMin,
+      outputMax: ratio ? base * dMax : base + dMax,
       enabled: true,
       createdAt: Date.now()
     });
@@ -1250,6 +1280,12 @@ export function addAutoBindings(state) {
     const eyeParam = left ? "ParamEyeLOpen" : "ParamEyeROpen";
     const gazeX = Math.max(1.5, Math.min(6, part.width * 0.08));
     const gazeY = Math.max(1, Math.min(4, part.height * 0.08));
+    // 頭パーツは全部、首軸で一緒に傾く。体には顔の傾きを付けない
+    if (isHeadPart(part)) {
+      add(part, "ParamAngleZ", "rotation", -4, 4);
+      add(part, "ParamAngleX", "x", -5, 5);
+      add(part, "ParamAngleY", "y", -4, 5);
+    }
     switch (cat) {
       case "体": case "上半身の服": case "下半身の服":
         add(part, "ParamBreath", "y", 0, -6); break;
@@ -1264,17 +1300,17 @@ export function addAutoBindings(state) {
       case "虹彩": case "瞳孔":
         add(part, "ParamEyeBallX", "x", -gazeX, gazeX);
         add(part, "ParamEyeBallY", "y", -gazeY, gazeY);
-        add(part, eyeParam, "scaleY", 0.12, 1);
+        add(part, eyeParam, "scaleY", 0.05, 1, true);
         break;
       case "白目": case "まつ毛":
-        add(part, eyeParam, "scaleY", 0.12, 1); break;
+        add(part, eyeParam, "scaleY", 0.05, 1, true); break;
       case "眉":
         add(part, "ParamAngleZ", "rotation", -4, 4);
         add(part, eyeParam, "y", 2, 0);
         break;
       case "口":
-        add(part, "ParamMouthOpenY", "scaleY", 0.25, 1.15);
-        add(part, "ParamMouthForm", "scaleX", 0.92, 1.08);
+        add(part, "ParamMouthOpenY", "scaleY", 0.55, 1.25, true);
+        add(part, "ParamMouthForm", "scaleX", 0.92, 1.08, true);
         break;
       case "耳":
         add(part, "ParamAngleZ", "rotation", -6, 6); break;
