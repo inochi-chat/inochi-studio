@@ -18,6 +18,20 @@ const PART_PROPERTIES = [
 function refreshPlayback(state) {
   state.requestRender?.();
   state.requestTimelineRender?.();
+  state.syncPlayButton?.();
+}
+
+// 再生ヘッドが画面外に出たら追いかけてスクロールする
+function followPlayhead(state, time) {
+  const timeline = state.timeline;
+  if (!timeline) return;
+  const pps = timeline.pixelsPerSecond * timeline.zoom;
+  const width = timeline.viewportWidth || 0;
+  if (!width || !pps) return;
+  const x = time * pps - timeline.scrollX;
+  if (x > width - 40 || x < 0) {
+    timeline.scrollX = Math.max(0, time * pps - 40);
+  }
 }
 
 export function initializePlayback(state) {
@@ -165,6 +179,7 @@ function playbackLoop(state, timestamp) {
     controller.currentTime
   );
 
+  followPlayhead(state, controller.currentTime);
   refreshPlayback(state);
 
   controller.animationFrameId = requestAnimationFrame(
