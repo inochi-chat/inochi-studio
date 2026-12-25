@@ -10,7 +10,7 @@
 // 「試しにまばたきを作る」で目のパーツにキーフレームを自動で打つ。
 //
 // main.js に2行足すだけ:
-//   import { initializePartSliders } from "./ui/part-sliders.js?v=3600";
+//   import { initializePartSliders } from "./ui/part-sliders.js?v=3700";
 //   safe("パーツスライダー", () => initializePartSliders(state));
 // =========================
 
@@ -203,7 +203,11 @@ export function initializePartSliders(state) {
       ${quickRows || "<p>パーツがまだありません</p>"}`;
 
     panel.querySelector("[data-close]").addEventListener("click", () => {
-      panel.hidden = true;
+      if (document.body.classList.contains("side-panels-on")) {
+        state.closeSidePanel?.();
+      } else {
+        panel.hidden = true;
+      }
     });
     panel.querySelector("[data-guide]").addEventListener("click", () => {
       openAnimationGuide(state);
@@ -296,6 +300,15 @@ export function initializePartSliders(state) {
     });
   }
 
+  // サイドパネル等から開くための入口
+  state.openPartSliders = () => {
+    panel.hidden = false;
+    render();
+  };
+  state.closePartSliders = () => {
+    panel.hidden = true;
+  };
+
   // 便利機能グリッドにボタンを足す（無ければ数秒リトライ）
   let tries = 0;
   const addButtons = () => {
@@ -310,6 +323,10 @@ export function initializePartSliders(state) {
       button.id = "partSlidersButton";
       button.textContent = "🎚️ パーツスライダー";
       button.addEventListener("click", () => {
+        if (document.body.classList.contains("side-panels-on")) {
+          state.openSidePanel?.("sliders");
+          return;
+        }
         panel.hidden = !panel.hidden;
         if (!panel.hidden) render();
       });
@@ -377,14 +394,18 @@ export function openAnimationGuide(state) {
     modal.remove());
   modal.querySelector("[data-open-timeline]").addEventListener("click", () => {
     modal.remove();
-    document.body.classList.add("mobile-panel-timeline");
+    if (!state.openSidePanel?.("timeline")) {
+      document.body.classList.add("mobile-panel-timeline");
+    }
     state.requestTimelineRender?.();
   });
   modal.querySelector("[data-demo]").addEventListener("click", () => {
     const result = makeBlinkDemo(state);
     if (result.ok) {
       modal.remove();
-      document.body.classList.add("mobile-panel-timeline");
+      if (!state.openSidePanel?.("timeline")) {
+        document.body.classList.add("mobile-panel-timeline");
+      }
       toast("まばたきを作りました。▶ 再生を押してみてね");
     } else {
       toast(result.reason);
