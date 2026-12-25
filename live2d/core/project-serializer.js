@@ -1,6 +1,22 @@
 
 function cloneData(value) {
-  return JSON.parse(JSON.stringify(value ?? null));
+  // 経路上の循環だけを落とす（共有参照は通常どおり複製される）
+  const stack = [];
+  return JSON.parse(JSON.stringify(value ?? null, function (key, item) {
+    if (item && typeof item === "object") {
+      // 画像・キャンバス等のDOM要素はJSON化できないので落とす
+      // （本体は assets 側に別途入る）
+      if (typeof Element !== "undefined" && item instanceof Element) {
+        return undefined;
+      }
+      while (stack.length && stack[stack.length - 1] !== this) {
+        stack.pop();
+      }
+      if (stack.includes(item)) return undefined;
+      stack.push(item);
+    }
+    return item;
+  }));
 }
 
 const VALID_BLEND_MODES = new Set([
@@ -87,8 +103,23 @@ function restorePhysics(state, data) {
   state.physics = collectPhysics(state.parts);
 }
 
+// HTMLImageElement は src が変わらない限り中身も不変なので、
+// PNG化結果を控えて自動保存・バックアップ・書き出しを軽くする。
+// キャンバスは中身が書き換わる可能性があるため毎回作る。
+const imageDataCache = new WeakMap();
+
 function getImageData(image) {
   if (!image) return null;
+
+  const cacheable =
+    typeof HTMLImageElement !== "undefined" &&
+    image instanceof HTMLImageElement &&
+    typeof image.src === "string" && image.src;
+
+  if (cacheable) {
+    const cached = imageDataCache.get(image);
+    if (cached && cached.src === image.src) return cached.data;
+  }
 
   const width = image.naturalWidth || image.width;
   const height = image.naturalHeight || image.height;
@@ -109,7 +140,11 @@ function getImageData(image) {
     }
 
     context.drawImage(image, 0, 0);
-    return canvas.toDataURL("image/png");
+    const data = canvas.toDataURL("image/png");
+    if (cacheable) {
+      imageDataCache.set(image, { src: image.src, data });
+    }
+    return data;
   } finally {
     canvas.width = 1;
     canvas.height = 1;
@@ -387,7 +422,12 @@ export async function restoreProjectData(state, data) {
     })
   );
 
-  const images = (data.images || []).map(image => {
+  const savedImages = Array.isArray(data.images) ? data.images : [];
+  const savedParts = Array.isArray(data.parts) ? data.parts : [];
+
+  const images = savedImages
+    .filter(image => image && typeof image === "object")
+    .map(image => {
     const {
       assetIndex,
       ...properties
@@ -400,19 +440,35 @@ export async function restoreProjectData(state, data) {
   });
 
   const savedPartIds = new Set(
-    (data.parts || []).map(part => part.id)
+    savedParts.map(part => part?.id)
   );
 
-  const parts = (data.parts || []).map(part => {
+  const usedPartIds = new Set();
+  const parts = savedParts
+    .filter(part => part && typeof part === "object")
+    .map(part => {
     const {
       assetIndex,
       ...properties
     } = part;
 
+    // IDが無い・重複しているパーツは一意なIDを付け直して残す
+    // （選択やクリッピング参照が壊れるのを防ぐ。参照は先勝ち）
+    let id = typeof properties.id === "string" && properties.id
+      ? properties.id
+      : null;
+    if (!id || usedPartIds.has(id)) {
+      let n = usedPartIds.size + 1;
+      while (usedPartIds.has(`part_${n}`)) n++;
+      id = `part_${n}`;
+    }
+    usedPartIds.add(id);
+
     return {
       ...properties,
+      id,
       // クリッピング先が無い・自分自身なら解除して復元
-      ...normalizeClipFields(properties, savedPartIds),
+      ...normalizeClipFields({ ...properties, id }, savedPartIds),
       image: restoreAsset(assetIndex, loadedAssets)
     };
   });
@@ -504,22 +560,29 @@ export async function restoreProjectData(state, data) {
     modified: false
   };
 
-  state.zoom = data.view?.zoom ?? 1;
-  state.panX = data.view?.panX ?? 0;
-  state.panY = data.view?.panY ?? 0;
+  const finiteOr = (value, fallback) =>
+    Number.isFinite(value) ? value : fallback;
+  state.zoom = Math.max(0.05, Math.min(20,
+    finiteOr(data.view?.zoom, 1)));
+  state.panX = finiteOr(data.view?.panX, 0);
+  state.panY = finiteOr(data.view?.panY, 0);
 
   state.selectedPartId = null;
 
-  state.partManager.selectedPartId = null;
-  state.partManager.nextId = getNextId(
-    state.parts,
-    "part_"
-  );
+  if (state.partManager) {
+    state.partManager.selectedPartId = null;
+    state.partManager.nextId = getNextId(
+      state.parts,
+      "part_"
+    );
+  }
 
-  state.meshManager.nextId = getNextId(
-    state.meshes,
-    "mesh_"
-  );
+  if (state.meshManager) {
+    state.meshManager.nextId = getNextId(
+      state.meshes,
+      "mesh_"
+    );
+  }
 
   if (state.meshEditor) {
     state.meshEditor.selectedVertexIndex = null;
@@ -534,34 +597,46 @@ export async function restoreProjectData(state, data) {
     state.deformerManager.selectedDeformerId = null;
   }
 
-  state.parameterManager.nextId = getNextId(
-    state.parameters,
-    "parameter_"
-  );
+  if (state.parameterManager) {
+    state.parameterManager.nextId = getNextId(
+      state.parameters,
+      "parameter_"
+    );
+  }
 
-  state.bindingManager.nextId = getNextId(
-    state.bindings,
-    "binding_"
-  );
+  if (state.bindingManager) {
+    state.bindingManager.nextId = getNextId(
+      state.bindings,
+      "binding_"
+    );
+  }
 
-  state.animationManager.nextId = getNextId(
-    state.animations,
-    "animation_"
-  );
+  if (state.animationManager) {
+    state.animationManager.nextId = getNextId(
+      state.animations,
+      "animation_"
+    );
+  }
 
-  state.animationManager.selectedAnimationId =
-    state.animations[0]?.id || null;
+  if (state.animationManager) {
+    state.animationManager.selectedAnimationId =
+      state.animations[0]?.id || null;
+  }
 
   state.currentAnimationId =
     state.animations[0]?.id || null;
 
-  state.imageManager.nextId = getNextId(
-    state.images,
-    "image_"
-  );
+  if (state.imageManager) {
+    state.imageManager.nextId = getNextId(
+      state.images,
+      "image_"
+    );
+  }
 
-  state.imageManager.selectedImageId =
-    state.images[0]?.id || null;
+  if (state.imageManager) {
+    state.imageManager.selectedImageId =
+      state.images[0]?.id || null;
+  }
 
   state.history = [];
   state.historyIndex = -1;
