@@ -458,9 +458,18 @@ export function initializeMobileUsability(state) {
       <span>前回の作業が残っています（${when}）</span>
       <button type="button" data-restore="yes">続きから作る</button>
       <button type="button" data-restore="no">新しく始める</button>
+      <button type="button" data-restore="close" aria-label="閉じる（自動保存は残ります）" title="閉じる（自動保存は残ります）">✕</button>
     `;
 
     document.body.appendChild(banner);
+
+    const onBannerKey = event => {
+      if (event.key === "Escape") {
+        banner.remove();
+        document.removeEventListener("keydown", onBannerKey);
+      }
+    };
+    document.addEventListener("keydown", onBannerKey);
 
     banner.addEventListener("click", async event => {
       const button = event.target.closest("[data-restore]");
@@ -470,6 +479,9 @@ export function initializeMobileUsability(state) {
       const choice = button.dataset.restore;
 
       banner.remove();
+      document.removeEventListener("keydown", onBannerKey);
+
+      if (choice === "close") return; // 自動保存は残したまま閉じるだけ
 
       if (choice === "no") {
         await dbClear().catch(() => {});
