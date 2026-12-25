@@ -33,4 +33,21 @@ export function initializeSeeThroughUI() {
 
   importButton.after(button);
   button.after(guide);
+  // ✨便利機能グリッドができたらそちらへ移す（部品ペインの奥に埋まらないよう ?v=4600）
+  {
+    let tries = 0;
+    const place = () => {
+      const grid = document.querySelector("#featurePack .feature-grid");
+      if (!grid) return false;
+      button.style.marginTop = "";
+      guide.style.gridColumn = "1 / -1";
+      grid.append(button, guide);
+      return true;
+    };
+    if (!place()) {
+      const timer = setInterval(() => {
+        if (place() || ++tries > 40) clearInterval(timer);
+      }, 250);
+    }
+  }
 }
