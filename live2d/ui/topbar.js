@@ -211,6 +211,9 @@ export function initializeTopBar(state) {
   // =====================================
 
   function placeToolSection() {
+    // サイドパネル表示中はツール欄の置き場所をそちらに任せる
+    if (document.body.classList.contains("side-panels-on")) return;
+
     if (mq.matches) {
       if (toolSection.parentElement !== boxBody) {
         boxBody.appendChild(toolSection);
@@ -231,6 +234,12 @@ export function initializeTopBar(state) {
   // =====================================
 
   function showToolBox() {
+    // サイドパネル表示中はツールカテゴリを開く
+    if (document.body.classList.contains("side-panels-on")) {
+      state.openSidePanel?.("tools");
+      return;
+    }
+
     boxState.hidden = false;
     boxState.collapsed = false;
     // 画面外に保存された位置は初期位置に戻す
