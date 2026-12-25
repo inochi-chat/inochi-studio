@@ -451,8 +451,6 @@
   /* 上部バー・メニュー: 横スクロールできることが分かる右端フェード＋押しやすい高さ */
   .editor-header, .editor-menu {
     -webkit-overflow-scrolling: touch;
-    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
     padding-right: 28px;
   }
   .editor-header button, .back-button {
@@ -1437,4 +1435,21 @@
 
   /* レールの戻す/進むをはっきり */
   .side-rail-btn.side-rail-icon-only, .side-rail-btn.side-rail-icon-only .side-rail-icon { font-size: 21px; font-weight: 700; color: #3a2b32; }
+}
+
+/* =================================
+   監査修正 ?v=4300
+   キーボード操作時のフォーカス表示と、動きを減らす設定への配慮
+================================= */
+:focus-visible {
+  outline: 3px solid #ff5fa2 !important;
+  outline-offset: 2px !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
