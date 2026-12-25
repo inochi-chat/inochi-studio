@@ -353,8 +353,18 @@ export function initializePanelResizer(state) {
     window.dispatchEvent(new Event("resize"));
   });
 
-  window.addEventListener("resize", restoreSizes);
-  window.addEventListener("orientationchange", restoreSizes);
+  // resize 連発で何度もレイアウト計算しないよう1フレームにまとめる
+  let restoreQueued = false;
+  const queueRestoreSizes = () => {
+    if (restoreQueued) return;
+    restoreQueued = true;
+    requestAnimationFrame(() => {
+      restoreQueued = false;
+      restoreSizes();
+    });
+  };
+  window.addEventListener("resize", queueRestoreSizes);
+  window.addEventListener("orientationchange", queueRestoreSizes);
 }
 
 /* =====================================
