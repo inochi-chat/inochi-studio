@@ -21,6 +21,9 @@ import {
   openRatioToScaleY, scaleYToOpenPercent
 } from "./part-sliders.js";
 import { recordHistory } from "../core/history-manager.js";
+import {
+  repairRig, isHeadPart, isBodyPart
+} from "../parameters/rig-anchors.js";
 
 export const SLIDER_PARAMS = [
   { id: "ParamBreath", name: "呼吸", min: 0, max: 1, def: 0 },
@@ -146,6 +149,10 @@ const BIND_RULES = [
   [/(^|\s)顔(\s|$)|face|頭|head/, "ParamAngleY", "y", -5, 7, false],
   [/(^|\s)顔(\s|$)|face|頭|head/, "ParamAngleX", "x", -6, 6, false],
   [/前髪|front.?hair|bangs/, "ParamAngleZ", "rotation", -5, 5, false],
+  // 目・眉・鼻・口・頭飾りも頭と一緒に (首軸で) 傾く。体には付けない
+  [/目|瞳|虹彩|まつ毛|白目|eye|iris|lash|眉|brow|鼻|nose|口|mouth|帽子|headwear|花飾り/, "ParamAngleZ", "rotation", -4, 4, false],
+  [/目|瞳|虹彩|まつ毛|白目|eye|iris|lash|眉|brow|鼻|nose|口|mouth|帽子|headwear|花飾り/, "ParamAngleX", "x", -5, 5, false],
+  [/目|瞳|虹彩|まつ毛|白目|eye|iris|lash|眉|brow|鼻|nose|口|mouth|帽子|headwear|花飾り/, "ParamAngleY", "y", -4, 5, false],
   [/前髪|front.?hair|bangs/, "ParamHairSway", "rotation", -3, 3, false],
   [/横髪|side.?hair/, "ParamHairSway", "rotation", -4, 4, false],
   [/後ろ髪|back.?hair/, "ParamHairSway", "rotation", -2.5, 2.5, false],
@@ -153,17 +160,19 @@ const BIND_RULES = [
   [/髪|hair/, "ParamHairSway", "rotation", -3, 3, false],
   [/虹彩|irides|iris|瞳/, "ParamEyeBallX", "x", -4, 4, false],
   [/虹彩|irides|iris|瞳/, "ParamEyeBallY", "y", -3, 3, false],
-  [/(^|\s)口(\s|$)|mouth/, "ParamMouthOpenY", "scaleY", 0.25, 1.3, true],
-  [/(^|\s)口(\s|$)|mouth/, "ParamMouthForm", "scaleX", 0.85, 1.15, true],
+  [/(^|\s)口(\s|$)|mouth/, "ParamMouthOpenY", "scaleY", 0.55, 1.25, true],
+  [/(^|\s)口(\s|$)|mouth/, "ParamMouthForm", "scaleX", 0.92, 1.08, true],
   [/耳|ear/, "ParamEar", "rotation", -7, 7, false],
   [/耳|ear/, "ParamAngleZ", "rotation", -5, 5, false],
   [/しっぽ|尻尾|tail/, "ParamTail", "rotation", -9, 9, false],
   [/しっぽ|尻尾|tail/, "ParamBreath", "rotation", -3, 3, false],
-  [/(^|\s)体(\s|$)|body|胴/, "ParamBodyAngleX", "rotation", -3, 3, false]
+  [/(^|\s)体(\s|$)|body|胴/, "ParamBodyAngleX", "x", -4, 4, false]
 ];
 
 export function ensureSliderBindings(state) {
   ensureSliderParams(state);
+  // 口=上唇固定 / 目=下まぶた固定 / 頭=首軸。体へ漏れた顔連動は外す
+  repairRig(state);
   if (!Array.isArray(state.bindings)) state.bindings = [];
   let nextId = Math.max(0, ...state.bindings.map(
     b => Number(String(b.id).match(/binding_(\d+)/)?.[1] || 0))) + 1;
@@ -190,12 +199,15 @@ export function ensureSliderBindings(state) {
     if (String(part.name || "").startsWith("expression:")) continue;
     const text = `${part.category || ""} ${part.name || ""}`.toLowerCase();
     for (const [pattern, pid, prop, dMin, dMax, ratio] of BIND_RULES) {
+      // 顔の傾きは頭だけ。体パーツには絶対に付けない
+      if (["ParamAngleZ", "ParamAngleX", "ParamAngleY"].includes(pid)
+          && !isHeadPart(part)) continue;
       if (pattern.test(text)) add(part, pid, prop, dMin, dMax, ratio);
     }
     const side = sideOf(part);
     if (/まつ毛|虹彩|白目|eye|目|瞳|irides|iris|lash/.test(text)) {
-      if (side !== "r") add(part, "ParamEyeLOpen", "scaleY", 0.08, 1, true);
-      if (side !== "l") add(part, "ParamEyeROpen", "scaleY", 0.08, 1, true);
+      if (side !== "r") add(part, "ParamEyeLOpen", "scaleY", 0.05, 1, true);
+      if (side !== "l") add(part, "ParamEyeROpen", "scaleY", 0.05, 1, true);
     }
     if (/眉|brow/.test(text)) {
       if (side !== "r") add(part, "ParamBrowLY", "y", 4, -4, false);
