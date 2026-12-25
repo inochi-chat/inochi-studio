@@ -17,6 +17,22 @@ export function initializeSegmentationUI(state) {
   aiButton.className = "wide-button";
   aiButton.style.marginTop = "8px";
   importButton.after(aiButton);
+  // ✨便利機能グリッドができたらそちらへ移す（部品ペインの奥に埋まらないよう ?v=4600）
+  {
+    let tries = 0;
+    const place = () => {
+      const grid = document.querySelector("#featurePack .feature-grid");
+      if (!grid) return false;
+      aiButton.style.marginTop = "";
+      grid.appendChild(aiButton);
+      return true;
+    };
+    if (!place()) {
+      const timer = setInterval(() => {
+        if (place() || ++tries > 40) clearInterval(timer);
+      }, 250);
+    }
+  }
 
   let tool = null;
   let source = null;
