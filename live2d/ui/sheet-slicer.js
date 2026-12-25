@@ -6,11 +6,28 @@
 
 import { createPart } from "../parts/part-manager.js";
 
-import { NAME_OPTIONS, CATEGORY_OF, detectSheetParts, assignNames }
-  from "./sheet-slicer-core.js?v=3300";
+import { NAME_OPTIONS, CATEGORY_OF, detectSheetParts, assignNames, classifyParts }
+  from "./sheet-slicer-core.js?v=5200";
 
-export { detectSheetParts, assignNames };
+export { detectSheetParts, assignNames, classifyParts };
 
+
+function ensureStyles() {
+  if (document.getElementById("sheetSlicerRecogStyle")) return;
+  const st = document.createElement("style");
+  st.id = "sheetSlicerRecogStyle";
+  st.textContent = `
+    .sheet-slicer-badge{display:inline-block;font-size:11px;line-height:1.5;
+      padding:0 6px;border-radius:999px;background:#ffe3ee;color:#a33;
+      margin:2px 0;word-break:break-all}
+    .sheet-slicer-badge.low{background:#eee;color:#777}
+    .sheet-slicer-badge.figure{background:#333;color:#fff}
+    .sheet-slicer-thumb{cursor:pointer}
+    .sheet-slicer-split{font-size:12px;padding:4px 8px;border-radius:999px;
+      border:1px solid #f2b8cc;background:#fff;color:#a33}
+  `;
+  document.head.appendChild(st);
+}
 
 function toast(message) {
   let el = document.getElementById("sheetSlicerToast");
@@ -71,6 +88,7 @@ function cutPartCanvas(source, detected, part) {
 
 // ---------- モーダル ----------
 function openSlicerModal(state) {
+  ensureStyles();
   const modal = document.createElement("div");
   modal.className = "sheet-slicer-modal";
 
@@ -123,6 +141,11 @@ function openSlicerModal(state) {
           背景の白さを自動調整
         </label>
 
+        <label class="sheet-slicer-check">
+          <input type="checkbox" class="sheet-slicer-exclude-figure" checked>
+          立ち絵・完成形は最初から外す
+        </label>
+
         <div class="sheet-slicer-bulk">
           <button type="button" data-bulk="all">全部選ぶ</button>
           <button type="button" data-bulk="none">全部外す</button>
@@ -130,6 +153,7 @@ function openSlicerModal(state) {
           <button type="button" data-bulk="big">大きいものだけ</button>
           <button type="button" data-bulk="rename">名前の頭に付ける</button>
           <button type="button" data-bulk="delete">選んだものを一覧から消す</button>
+          <button type="button" data-bulk="merge">選んだものを1つに合体</button>
         </div>
 
         <div class="sheet-slicer-bulk">
@@ -218,16 +242,20 @@ function openSlicerModal(state) {
 
         detected = detectSheetParts(imageData, options());
 
-        const assigned = assignNames(
+        const classified = classifyParts(
           detected.parts,
           source.width,
           source.height
         );
+        const excludeFigure =
+          modal.querySelector(".sheet-slicer-exclude-figure")?.checked;
 
         entries = [];
         grid.innerHTML = "";
 
         for (const part of detected.parts) {
+          const info = classified.get(part.id) ||
+            { name: "その他", confidence: 0.2, reason: "", candidates: [] };
           const canvas = cutPartCanvas(source, detected, part);
 
           const cell = document.createElement("div");
@@ -247,7 +275,9 @@ function openSlicerModal(state) {
 
           const checkbox = document.createElement("input");
           checkbox.type = "checkbox";
-          checkbox.checked = part.area >= 300;
+          checkbox.checked = part.area >= 300 &&
+            info.confidence >= 0.32 &&
+            !(excludeFigure && info.isFigure);
 
           const size = document.createElement("span");
           size.textContent =
@@ -264,22 +294,61 @@ function openSlicerModal(state) {
             select.appendChild(opt);
           }
 
-          select.value = assigned.get(part.id) || "その他";
+          select.value = info.name;
+          if (select.value !== info.name) {
+            const opt = document.createElement("option");
+            opt.value = info.name;
+            opt.textContent = info.name;
+            select.appendChild(opt);
+            select.value = info.name;
+          }
 
-          cell.append(thumb, row, select);
-          grid.appendChild(cell);
+          const badge = document.createElement("span");
+          badge.className = "sheet-slicer-badge" +
+            (info.isFigure ? " figure" : info.confidence < 0.4 ? " low" : "");
+          badge.textContent =
+            `${info.isFigure ? "完成形 " : ""}確信度${Math.round(info.confidence * 100)}% ${info.reason}`;
+          badge.title = "画像タップで候補を切り替え";
 
-          entries.push({
-            part,
-            canvas,
-            checkbox,
-            select,
-            cell
+          const splitBtn = document.createElement("button");
+          splitBtn.type = "button";
+          splitBtn.className = "sheet-slicer-split";
+          splitBtn.textContent = "✂ 分ける";
+
+          const entry = {
+            part, canvas, checkbox, select, cell, info, badge
+          };
+
+          // 画像タップで候補を順に切り替え（名前の直し直し）
+          thumb.title = "タップで候補を切り替え";
+          thumb.addEventListener("click", () => {
+            const cands = (info.candidates || []).map(c => c.name);
+            if (!cands.length) return;
+            const i = cands.indexOf(select.value);
+            const next = cands[(i + 1) % cands.length];
+            if (![...select.options].some(o => o.value === next)) {
+              const opt = document.createElement("option");
+              opt.value = next;
+              opt.textContent = next;
+              select.appendChild(opt);
+            }
+            select.value = next;
+            badge.textContent = `候補: ${next}（タップで次）`;
           });
+
+          splitBtn.addEventListener("click", () => splitEntry(entry));
+
+          cell.append(thumb, row, badge, select, splitBtn);
+          grid.appendChild(cell);
+          entries.push(entry);
         }
 
+        const hist = {};
+        for (const r of classified.values()) hist[r.name] = (hist[r.name] || 0) + 1;
+        const top = Object.entries(hist).sort((a, b) => b[1] - a[1])
+          .slice(0, 6).map(([n, c]) => `${n}×${c}`).join("、");
         status.textContent =
-          `${detected.parts.length}個のパーツが見つかりました。名前とチェックを確認してね。`;
+          `${detected.parts.length}個見つかりました（${top}）。画像タップで候補切替、✂で分割できます。`;
 
         addBtn.disabled =
           addAllBtn.disabled =
@@ -350,6 +419,8 @@ function openSlicerModal(state) {
   });
 
   modal.querySelector(".sheet-slicer-adaptive")
+    .addEventListener("change", render);
+  modal.querySelector(".sheet-slicer-exclude-figure")
     .addEventListener("change", render);
 
   // ---------- 並び替え ----------
@@ -423,6 +494,10 @@ function openSlicerModal(state) {
       toast("名前を変更しました");
     }
 
+    if (action === "merge") {
+      mergeSelected();
+    }
+
     if (action === "delete") {
       const before = entries.length;
 
@@ -443,6 +518,124 @@ function openSlicerModal(state) {
           entries.length === 0;
     }
   });
+
+  // ---------- 分割・合体 ----------
+  function makeEntry(part, canvas, info) {
+    const cell = document.createElement("div");
+    cell.className = "sheet-slicer-cell";
+    const thumb = document.createElement("div");
+    thumb.className = "sheet-slicer-thumb";
+    const img = document.createElement("img");
+    img.src = canvas.toDataURL("image/png");
+    thumb.appendChild(img);
+    const row = document.createElement("label");
+    row.className = "sheet-slicer-row";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = true;
+    const size = document.createElement("span");
+    size.textContent = `${canvas.width}×${canvas.height}`;
+    row.append(checkbox, size);
+    const select = document.createElement("select");
+    for (const [name] of NAME_OPTIONS) {
+      const opt = document.createElement("option");
+      opt.value = name;
+      opt.textContent = name;
+      select.appendChild(opt);
+    }
+    select.value = info?.name || "その他";
+    const badge = document.createElement("span");
+    badge.className = "sheet-slicer-badge";
+    badge.textContent = info
+      ? `確信度${Math.round(info.confidence * 100)}% ${info.reason}` : "";
+    const entry = { part, canvas, checkbox, select, cell, info, badge };
+    thumb.addEventListener("click", () => {
+      const cands = (info?.candidates || []).map(c => c.name);
+      if (!cands.length) return;
+      const i = cands.indexOf(select.value);
+      select.value = cands[(i + 1) % cands.length];
+    });
+    cell.append(thumb, row, badge, select);
+    return entry;
+  }
+
+  function splitEntry(entry) {
+    if (!source) return;
+    const { part } = entry;
+    const w = part.x1 - part.x0 + 1;
+    const h = part.y1 - part.y0 + 1;
+    const ctx = source.getContext("2d", { willReadFrequently: true });
+    const img = ctx.getImageData(part.x0, part.y0, w, h);
+    // このパーツの画素以外は白にして、橋を強く切って再検出
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const si = (part.y0 + y) * source.width + part.x0 + x;
+        if (detected.label[si] !== part.id) {
+          const di = (y * w + x) * 4;
+          img.data[di] = img.data[di + 1] = img.data[di + 2] = 255;
+          img.data[di + 3] = 255;
+        }
+      }
+    }
+    let sub;
+    try {
+      sub = detectSheetParts(img, {
+        ...options(), bridge: Math.min(6, (options().bridge || 2) + 2),
+        minArea: 60
+      });
+    } catch { toast("分けられませんでした"); return; }
+    if (sub.parts.length < 2) {
+      toast("これ以上分けられませんでした（橋を切る強さを上げてみて）");
+      return;
+    }
+    const crop = document.createElement("canvas");
+    crop.width = w; crop.height = h;
+    crop.getContext("2d").putImageData(img, 0, 0);
+    const classified = classifyParts(
+      sub.parts.map(p => ({
+        ...p, x0: p.x0 + part.x0, x1: p.x1 + part.x0,
+        y0: p.y0 + part.y0, y1: p.y1 + part.y0
+      })),
+      source.width, source.height
+    );
+    const idx = entries.indexOf(entry);
+    const newEntries = sub.parts.map(sp => {
+      const canvas = cutPartCanvas(crop, sub, sp);
+      const globalPart = {
+        ...sp, x0: sp.x0 + part.x0, x1: sp.x1 + part.x0,
+        y0: sp.y0 + part.y0, y1: sp.y1 + part.y0
+      };
+      const info = classified.get(sp.id);
+      return makeEntry(globalPart, canvas, info);
+    });
+    entry.cell.replaceWith(...newEntries.map(e => e.cell));
+    entries.splice(idx, 1, ...newEntries);
+    toast(`${newEntries.length}個に分けました`);
+  }
+
+  function mergeSelected() {
+    const list = entries.filter(e => e.checkbox.checked);
+    if (list.length < 2) { toast("合体するパーツを2つ以上選んでね"); return; }
+    const x0 = Math.min(...list.map(e => e.part.x0));
+    const y0 = Math.min(...list.map(e => e.part.y0));
+    const x1 = Math.max(...list.map(e => e.part.x1));
+    const y1 = Math.max(...list.map(e => e.part.y1));
+    const canvas = document.createElement("canvas");
+    canvas.width = x1 - x0 + 1;
+    canvas.height = y1 - y0 + 1;
+    const ctx = canvas.getContext("2d");
+    for (const e of list) ctx.drawImage(e.canvas, e.part.x0 - x0, e.part.y0 - y0);
+    const part = { id: -Date.now(), area: list.reduce((s, e) => s + e.part.area, 0), x0, y0, x1, y1 };
+    const merged = makeEntry(part, canvas, {
+      name: list[0].select.value, confidence: 1,
+      reason: `${list.length}個を合体`, candidates: list[0].info?.candidates || []
+    });
+    list[0].cell.replaceWith(merged.cell);
+    for (const e of list.slice(1)) e.cell.remove();
+    entries = entries.filter(e => !list.includes(e));
+    entries.push(merged);
+    toast(`${list.length}個を1つに合体しました`);
+  }
 
   // ---------- ZIP書き出し ----------
   async function exportZip() {
