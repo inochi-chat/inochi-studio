@@ -400,6 +400,35 @@ function restorePaintLayers(state, data) {
   state.refreshPaintLayerEffectsUI?.();
 }
 
+function pauseProjectPlayback(state) {
+  const controller = state.playbackController;
+
+  if (controller) {
+    controller.playing = false;
+    controller.lastTimestamp = null;
+
+    if (controller.animationFrameId != null) {
+      cancelAnimationFrame(controller.animationFrameId);
+      controller.animationFrameId = null;
+    }
+
+    controller.currentTime = 0;
+  }
+
+  state.playback = false;
+
+  if (state.animationManager) {
+    state.animationManager.playing = false;
+    state.animationManager.currentTime = 0;
+  }
+
+  if (state.timeline) {
+    state.timeline.currentTime = 0;
+  }
+
+  state.currentFrame = 0;
+}
+
 export async function restoreProjectData(state, data) {
   if (
     !data ||
