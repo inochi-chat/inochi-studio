@@ -762,6 +762,10 @@ export function initializeAiCutout(state) {
   button.id = "aiCutoutButton";
   button.className = "wide-button ai-cutout-open";
   button.textContent = "🤖 AI切り抜き（花・風景背景OK）";
-  anchor.after(button);
+  // ✨便利機能グリッドの中に入れる（セクションの後ろに置くと
+  // サイドパネルが拾えず、隠れた左パネルに取り残される ?v=4600）
+  const grid = document.querySelector("#featurePack .feature-grid");
+  if (grid) grid.appendChild(button);
+  else anchor.after(button);
   button.addEventListener("click", () => openAiCutoutModal(state));
 }
