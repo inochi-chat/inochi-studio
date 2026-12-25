@@ -82,20 +82,20 @@ export function initializeWorkspaceControls() {
 
   const controls = [
     {
-      label: "ツールを隠す",
-      activeLabel: "ツールを表示",
+      label: "工具",
+      activeLabel: "工具✓",
       className: "hide-tools",
       active: false
     },
     {
-      label: "設定を隠す",
-      activeLabel: "設定を表示",
+      label: "設定",
+      activeLabel: "設定✓",
       className: "hide-properties",
       active: false
     },
     {
-      label: "集中表示",
-      activeLabel: "通常表示",
+      label: "集中",
+      activeLabel: "通常",
       className: "workspace-focus",
       active: false
     }
@@ -106,6 +106,7 @@ export function initializeWorkspaceControls() {
 
     button.type = "button";
     button.className = "workspace-control-button";
+    button.dataset.control = control.className;
     button.textContent = control.label;
 
     button.addEventListener("click", () => {
