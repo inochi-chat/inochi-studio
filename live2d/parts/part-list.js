@@ -335,6 +335,8 @@ export function renderPartList(state) {
   }
 }
 
+const thumbnailCache = new WeakMap();
+
 function createPartItem(state, part) {
   const item = document.createElement("div");
   item.className = "part-list-item";
@@ -365,8 +367,17 @@ function createPartItem(state, part) {
   thumb.alt = "";
   thumb.loading = "lazy";
   try {
-    thumb.src = part.image?.src ||
-      (part.image?.toDataURL ? part.image.toDataURL("image/png") : "");
+    if (part.image?.src) {
+      thumb.src = part.image.src;
+    } else if (part.image?.toDataURL) {
+      // キャンバスのPNG化は重いので、同じ画像なら控えを使う
+      let cached = thumbnailCache.get(part.image);
+      if (!cached) {
+        cached = part.image.toDataURL("image/png");
+        thumbnailCache.set(part.image, cached);
+      }
+      thumb.src = cached;
+    }
   } catch (_) { thumb.src = ""; }
   Object.assign(thumb.style, {
     width: "44px", height: "44px", objectFit: "contain",
@@ -390,8 +401,8 @@ const icons = [
 ].filter(Boolean).join(" ");
 
 name.textContent = icons
-  ? `${icons} ${part.name}`
-  : part.name;
+  ? `${icons} ${part.name || "パーツ"}`
+  : (part.name || "パーツ");
 
   Object.assign(name.style, {
     flex: "1",
