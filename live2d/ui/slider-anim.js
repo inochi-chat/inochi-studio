@@ -456,6 +456,15 @@ export function initializeSliderAnim(state) {
     restoreBase();
   }
 
+function cancelLoop() {
+  if (rafId !== null) {
+    cancelAnimationFrame(rafId);
+  }
+
+  rafId = null;
+  startAt = null;
+}
+  
   function rebuild() {
     const result = buildAutoAnimation(state, settings, base);
     lastWritten = JSON.stringify(result.animation.sliderAuto);
