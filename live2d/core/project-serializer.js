@@ -438,19 +438,20 @@ export async function restoreProjectData(state, data) {
     throw new Error("対応していないプロジェクトファイルです");
   }
 
-  const loadedAssets = await Promise.all(
-    data.assets.map(asset => {
-      if (
-        !asset ||
-        typeof asset.data !== "string"
-      ) {
-        throw new Error("画像データが正しくありません");
-      }
+const loadedAssets = await Promise.all(
+  data.assets.map(asset => {
+    if (
+      !asset ||
+      typeof asset.data !== "string"
+    ) {
+      throw new Error("画像データが正しくありません");
+    }
 
-      return loadImage(asset.data);
-      pauseProjectPlayback(state);
-    })
-  );
+    return loadImage(asset.data);
+  })
+);
+
+pauseProjectPlayback(state);
 
   const savedImages = Array.isArray(data.images) ? data.images : [];
   const savedParts = Array.isArray(data.parts) ? data.parts : [];
