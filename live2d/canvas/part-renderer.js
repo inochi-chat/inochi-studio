@@ -464,22 +464,25 @@ function drawNormalPart(
 ) {
   const scale = state.zoom || 1;
 
-  const centerX = x + width * scale / 2;
-  const centerY = y + height * scale / 2;
+  // anchor = 拡縮の中心 (口=上唇, 目=下まぶた), pivot = 回転の中心 (頭=首)
+  const anchorX = width * (Number.isFinite(part.anchorX) ? part.anchorX : 0.5);
+  const anchorY = height * (Number.isFinite(part.anchorY) ? part.anchorY : 0.5);
+  const pivotX = width * (Number.isFinite(part.pivotX) ? part.pivotX
+    : (Number.isFinite(part.anchorX) ? part.anchorX : 0.5));
+  const pivotY = height * (Number.isFinite(part.pivotY) ? part.pivotY
+    : (Number.isFinite(part.anchorY) ? part.anchorY : 0.5));
 
-  context.translate(centerX, centerY);
-
+  context.translate(x + pivotX * scale, y + pivotY * scale);
   context.rotate(
     ((part.rotation || 0) + (part.physicsRotation || 0)) *
     Math.PI / 180
   );
-
+  context.translate((anchorX - pivotX) * scale, (anchorY - pivotY) * scale);
   context.scale(part.scaleX ?? 1, part.scaleY ?? 1);
-
   context.drawImage(
     sourceImage,
-    -width * scale / 2,
-    -height * scale / 2,
+    -anchorX * scale,
+    -anchorY * scale,
     width * scale,
     height * scale
   );
@@ -645,28 +648,29 @@ function drawFallbackPart(
   const { width, height } = getPartSize(part);
   const scale = state.zoom || 1;
 
-  const centerX =
-    ((part.x || 0) + width / 2) * scale +
-    (state.panX || 0);
-
-  const centerY =
-    ((part.y || 0) + height / 2) * scale +
-    (state.panY || 0);
+  const anchorX = width * (Number.isFinite(part.anchorX) ? part.anchorX : 0.5);
+  const anchorY = height * (Number.isFinite(part.anchorY) ? part.anchorY : 0.5);
+  const pivotX = width * (Number.isFinite(part.pivotX) ? part.pivotX
+    : (Number.isFinite(part.anchorX) ? part.anchorX : 0.5));
+  const pivotY = height * (Number.isFinite(part.pivotY) ? part.pivotY
+    : (Number.isFinite(part.anchorY) ? part.anchorY : 0.5));
 
   context.save();
-  context.translate(centerX, centerY);
+  context.translate(
+    ((part.x || 0) + pivotX) * scale + (state.panX || 0),
+    ((part.y || 0) + pivotY) * scale + (state.panY || 0));
 
   context.rotate(
     ((part.rotation || 0) + (part.physicsRotation || 0)) *
     Math.PI / 180
   );
-
+  context.translate((anchorX - pivotX) * scale, (anchorY - pivotY) * scale);
   context.scale(part.scaleX ?? 1, part.scaleY ?? 1);
 
   context.drawImage(
     sourceImage,
-    -width * scale / 2,
-    -height * scale / 2,
+    -anchorX * scale,
+    -anchorY * scale,
     width * scale,
     height * scale
   );
