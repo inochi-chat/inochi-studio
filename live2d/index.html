@@ -11,33 +11,33 @@
   <link rel="stylesheet" href="../shared/home.css">
 
   <!-- 既存CSS -->
-  <link rel="stylesheet" href="./styles/editor.css?v=4100">
-  <link rel="stylesheet" href="./styles/workspace-layout.css?v=4100">
-  <link rel="stylesheet" href="./styles/workspace-features.css?v=4100">
+  <link rel="stylesheet" href="./styles/editor.css?v=4200">
+  <link rel="stylesheet" href="./styles/workspace-layout.css?v=4200">
+  <link rel="stylesheet" href="./styles/workspace-features.css?v=4200">
 
   <!-- 分割CSS -->
-  <link rel="stylesheet" href="./styles/base.css?v=4100">
-  <link rel="stylesheet" href="./styles/header.css?v=4100">
-  <link rel="stylesheet" href="./styles/panels.css?v=4100">
-  <link rel="stylesheet" href="./styles/canvas.css?v=4100">
-  <link rel="stylesheet" href="./styles/tools.css?v=4100">
-  <link rel="stylesheet" href="./styles/parts.css?v=4100">
-  <link rel="stylesheet" href="./styles/painting.css?v=4100">
-  <link rel="stylesheet" href="./styles/parameters.css?v=4100">
-  <link rel="stylesheet" href="./styles/deformers.css?v=4100">
-  <link rel="stylesheet" href="./styles/timeline.css?v=4100">
-  <link rel="stylesheet" href="./styles/physics.css?v=4100">
-  <link rel="stylesheet" href="./styles/features.css?v=4100">
+  <link rel="stylesheet" href="./styles/base.css?v=4200">
+  <link rel="stylesheet" href="./styles/header.css?v=4200">
+  <link rel="stylesheet" href="./styles/panels.css?v=4200">
+  <link rel="stylesheet" href="./styles/canvas.css?v=4200">
+  <link rel="stylesheet" href="./styles/tools.css?v=4200">
+  <link rel="stylesheet" href="./styles/parts.css?v=4200">
+  <link rel="stylesheet" href="./styles/painting.css?v=4200">
+  <link rel="stylesheet" href="./styles/parameters.css?v=4200">
+  <link rel="stylesheet" href="./styles/deformers.css?v=4200">
+  <link rel="stylesheet" href="./styles/timeline.css?v=4200">
+  <link rel="stylesheet" href="./styles/physics.css?v=4200">
+  <link rel="stylesheet" href="./styles/features.css?v=4200">
 
   <!-- モバイルCSSは最後 -->
-  <link rel="stylesheet" href="./styles/mobile-redesign.css?v=4100">
+  <link rel="stylesheet" href="./styles/mobile-redesign.css?v=4200">
 </head>
 
 <body class="live2d-editor">
 
   <header class="editor-header">
     <div class="header-left">
-      <a href="../index.html" class="back-button">← HOME</a>
+      <a href="../index.html" class="back-button" title="HOME" aria-label="HOME">⌂</a>
       <div class="editor-logo">イノチツーディ</div>
       <div class="editor-mode">Inochi2D</div>
     </div>
@@ -47,10 +47,10 @@
     </div>
 
     <div class="header-right">
-      <button id="undoButton">↶</button>
-      <button id="redoButton">↷</button>
+      <button id="undoButton" title="戻す" aria-label="戻す">↶</button>
+      <button id="redoButton" title="進む" aria-label="進む">↷</button>
       <button id="saveButton">保存</button>
-      <button id="exportButton">書き出し</button>
+      <button id="exportButton" title="書き出し">出力</button>
     </div>
   </header>
 
@@ -60,8 +60,8 @@
     <button data-menu="view">表示</button>
     <button data-menu="model">モデル</button>
     <button data-menu="mesh">メッシュ</button>
-    <button data-menu="animation">アニメーション</button>
-    <button data-menu="help">ヘルプ</button>
+    <button data-menu="animation" title="アニメーション">動き</button>
+    <button data-menu="help" title="ヘルプ">？</button>
   </nav>
 
   <div id="menuDropdown" class="menu-dropdown" hidden></div>
@@ -147,7 +147,7 @@
           <button id="zoomOutButton">－</button>
           <span id="zoomValue">100%</span>
           <button id="zoomInButton">＋</button>
-          <button id="fitCanvasButton">全体表示</button>
+          <button id="fitCanvasButton" title="全体表示">全体</button>
         </div>
       </div>
 
@@ -237,7 +237,7 @@
   </section>
 
   <!-- メインJavaScript -->
-  <script type="module" src="./main.js?v=4100"></script>
+  <script type="module" src="./main.js?v=4200"></script>
 
 </body>
 </html>
