@@ -1,5 +1,6 @@
 
 import { recordHistory } from "../core/history-manager.js";
+import { trimImage, adjustGeometryForTrim } from "./part-trim.js";
 
 export function initializePartManager(state) {
   if (!Array.isArray(state.parts)) {
@@ -18,14 +19,33 @@ export function initializePartManager(state) {
 export function createPart(state, options = {}) {
   recordHistory(state);
 
+  // 分けたパーツが元画像サイズのままにならないよう透明余白を自動トリム
+  // （切り取った分だけ位置をずらすので見た目は変わらない）
+  let image = options.image || null;
+  let geom = {
+    x: options.x ?? 0, y: options.y ?? 0,
+    width: options.width || image?.naturalWidth || image?.width || 0,
+    height: options.height || image?.naturalHeight || image?.height || 0
+  };
+  if (image && options.trim !== false) {
+    const trimmed = trimImage(image);
+    if (trimmed) {
+      geom = { ...geom, ...adjustGeometryForTrim(
+        { ...geom, scaleX: 1, scaleY: 1, rotation: 0,
+          anchorX: options.anchorX, anchorY: options.anchorY,
+          pivotX: options.pivotX, pivotY: options.pivotY }, trimmed.frac) };
+      image = trimmed.canvas;
+    }
+  }
+
   const part = {
     id: `part_${state.partManager.nextId++}`,
     name: options.name || "新しいパーツ",
-    image: options.image || null,
-    x: options.x ?? 0,
-    y: options.y ?? 0,
-    width: options.width || options.image?.naturalWidth || 0,
-    height: options.height || options.image?.naturalHeight || 0,
+    image,
+    x: geom.x,
+    y: geom.y,
+    width: geom.width,
+    height: geom.height,
     rotation: 0,
     scaleX: 1,
     scaleY: 1,
@@ -39,6 +59,10 @@ export function createPart(state, options = {}) {
     saturation: 0,
     hue: 0,
 
+    ...(typeof geom.anchorX === "number" ? { anchorX: geom.anchorX } : {}),
+    ...(typeof geom.anchorY === "number" ? { anchorY: geom.anchorY } : {}),
+    ...(typeof geom.pivotX === "number" ? { pivotX: geom.pivotX } : {}),
+    ...(typeof geom.pivotY === "number" ? { pivotY: geom.pivotY } : {}),
     parentId: null,
     meshId: null,
     deformerIds: [],
