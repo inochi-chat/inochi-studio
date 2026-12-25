@@ -1628,3 +1628,9 @@
     z-index: 13000 !important;
   }
 }
+
+/* ?v=5500: スマホではタイムラインを表示しない（動きはスライダー式）。
+   データ・再生・書き出しはそのまま。広い画面では従来どおり表示。 */
+body.side-panels-on .timeline-panel {
+  display: none !important;
+}
