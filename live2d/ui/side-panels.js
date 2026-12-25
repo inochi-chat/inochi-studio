@@ -46,6 +46,7 @@ const TAB_FOR = {
 function categorize(node, fromRight) {
   if (node.id === "toolSection") return "tools";
   if (node.id === "partSlidersPanel") return "sliders";
+  if (node.id === "sliderAnimPanel") return "timeline";
   if (node.classList.contains("timeline-panel")) return "timeline";
   if (node.classList.contains("parts-section")) return "parts";
   if (["paintSettings", "maskSettings",
@@ -180,6 +181,7 @@ export function initializeSidePanels(state) {
 
     // スライダーパネルとタイムライン
     moveNode(document.getElementById("partSlidersPanel"), panes.sliders);
+    moveNode(document.getElementById("sliderAnimPanel"), panes.timeline);
     moveNode(document.querySelector(".timeline-panel"), panes.timeline);
   }
 
