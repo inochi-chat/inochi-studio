@@ -15,6 +15,7 @@ import {
   restoreProjectData
 } from "../core/project-serializer.js";
 import { initializeHistory } from "../core/history-manager.js";
+import { renderParameterUI } from "../parameters/parameter-ui.js";
 
 const DB_NAME = "inochi-studio-backups";
 const DB_VERSION = 1;
@@ -314,6 +315,10 @@ export function initializeProjectBackup(state) {
             state.refreshPartList?.();
             state.refreshDeformerList?.();
             state.refreshPaintUI?.();
+
+            // パラメータ画面を最新のプロジェクト内容に更新
+            renderParameterUI(state);
+
             state.refreshAnimationSelect?.();
             state.refreshTrackUI?.();
             state.requestRender?.();
