@@ -1602,3 +1602,29 @@
   .side-pane #featuresAllPanel .panel-title,
   .side-pane #featuresAllPanel .settings-organizer-item { grid-column: 1 / -1; }
 }
+
+/* =================================
+   修正3 ?v=4600
+   「…」メニューの1項目目がメニュー行の裏に隠れる問題
+   原因: ヘッダーとメニュー行が同じ z-index(12000) で、
+   後にあるメニュー行がヘッダー全体（はみ出したパネル含む）の上に描かれていた。
+   ヘッダーをメニュー行より上にして、はみ出しも許可する。
+================================= */
+@media (max-width: 820px) {
+  body.live2d-editor .editor-header {
+    position: relative !important;
+    z-index: 12500 !important;
+    overflow: visible !important;
+  }
+  body.live2d-editor .editor-menu {
+    position: relative !important;
+    z-index: 12000 !important;
+  }
+  body.live2d-editor .header-more { position: relative; z-index: 1; }
+  body.live2d-editor .header-more-panel {
+    position: absolute !important;
+    top: calc(100% + 8px) !important;
+    right: 0 !important;
+    z-index: 13000 !important;
+  }
+}
