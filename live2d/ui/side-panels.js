@@ -1,5 +1,5 @@
 // =========================
-// サイドパネル（クリスタ風レール＋ドロワー）?v=3700
+// サイドパネル（クリスタ風レール＋ドロワー）?v=3800
 //
 // スマホ縦画面で、左端にカテゴリレールを常時表示し、
 // パネルは横からドロワーで開く。キャンバスは残り幅に縮んで
@@ -13,20 +13,22 @@
 // 横幅が広い画面では元の場所へ戻す。
 //
 // main.js に2行足すだけ（初期化の最後に置くこと）:
-//   import { initializeSidePanels } from "./ui/side-panels.js?v=3700";
+//   import { initializeSidePanels } from "./ui/side-panels.js?v=3800";
 //   safe("サイドパネル", () => initializeSidePanels(state));
 // =========================
 
 const MOBILE = "(max-width: 820px)";
 const WIDTH_KEY = "inochi-side-drawer-width";
 
+// label=正式名（ドロワー見出し・aria-label・title用）
+// short=レール表示用の短い名前（アイコン＋2文字で幅を取らない）
 const CATEGORIES = [
-  { id: "tools", icon: "🧰", label: "ツール" },
-  { id: "parts", icon: "🧩", label: "パーツ" },
-  { id: "sliders", icon: "🎚️", label: "スライダー" },
-  { id: "features", icon: "✨", label: "便利" },
-  { id: "settings", icon: "⚙️", label: "設定" },
-  { id: "timeline", icon: "🎬", label: "アニメ" }
+  { id: "tools", icon: "🧰", label: "ツール", short: "工具" },
+  { id: "parts", icon: "🧩", label: "パーツ", short: "部品" },
+  { id: "sliders", icon: "🎚️", label: "スライダー", short: "調整" },
+  { id: "features", icon: "✨", label: "便利機能", short: "便利" },
+  { id: "settings", icon: "⚙️", label: "設定", short: "設定" },
+  { id: "timeline", icon: "🎬", label: "アニメーション", short: "動き" }
 ];
 
 // カテゴリ → 既存タブ状態への対応（同期用）
@@ -70,26 +72,25 @@ export function initializeSidePanels(state) {
   rail.className = "side-rail";
   rail.setAttribute("aria-label", "機能カテゴリ");
   rail.innerHTML = `
-    <button type="button" data-cat="canvas" class="side-rail-btn">
+    <button type="button" data-cat="canvas" class="side-rail-btn"
+      aria-label="全体表示（パネルを閉じる）" title="全体表示">
       <span class="side-rail-icon">🖼</span>
-      <span class="side-rail-label">全体</span>
+      <span class="side-rail-label">絵</span>
     </button>
     ${CATEGORIES.map(cat => `
     <button type="button" data-cat="${cat.id}" class="side-rail-btn"
-      aria-pressed="false">
+      aria-pressed="false" aria-label="${cat.label}" title="${cat.label}">
       <span class="side-rail-icon">${cat.icon}</span>
-      <span class="side-rail-label">${cat.label}</span>
+      <span class="side-rail-label">${cat.short}</span>
     </button>`).join("")}
     <div class="side-rail-spacer"></div>
-    <button type="button" data-cat="undo" class="side-rail-btn"
-      aria-label="戻す">
+    <button type="button" data-cat="undo" class="side-rail-btn side-rail-icon-only"
+      aria-label="戻す" title="戻す">
       <span class="side-rail-icon">↶</span>
-      <span class="side-rail-label">戻す</span>
     </button>
-    <button type="button" data-cat="redo" class="side-rail-btn"
-      aria-label="やり直し">
+    <button type="button" data-cat="redo" class="side-rail-btn side-rail-icon-only"
+      aria-label="やり直し" title="やり直し">
       <span class="side-rail-icon">↷</span>
-      <span class="side-rail-label">進む</span>
     </button>`;
 
   const drawer = document.createElement("aside");
@@ -119,7 +120,7 @@ export function initializeSidePanels(state) {
   // 保存されたドロワー幅（画面外に出ないようCSS側でも上限を掛ける）
   try {
     const savedWidth = Number(localStorage.getItem(WIDTH_KEY));
-    if (Number.isFinite(savedWidth) && savedWidth >= 168) {
+    if (Number.isFinite(savedWidth) && savedWidth >= 156) {
       document.body.style.setProperty("--side-w", `${savedWidth}px`);
     }
   } catch { /* 保存が読めなくても既定幅で動く */ }
@@ -380,9 +381,9 @@ export function initializeSidePanels(state) {
 
   resizeHandle.addEventListener("pointermove", event => {
     if (dragPointerId !== event.pointerId) return;
-    const railWidth = rail.getBoundingClientRect().width || 46;
-    const maxWidth = Math.min(window.innerWidth * 0.8, 420);
-    const width = Math.max(168,
+    const railWidth = rail.getBoundingClientRect().width || 40;
+    const maxWidth = Math.min(window.innerWidth * 0.78, 420);
+    const width = Math.max(156,
       Math.min(event.clientX - railWidth, maxWidth));
     document.body.style.setProperty("--side-w", `${Math.round(width)}px`);
     state.requestRender?.();
