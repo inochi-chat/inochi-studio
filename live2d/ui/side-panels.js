@@ -251,7 +251,29 @@ export function initializeSidePanels(state) {
     Object.entries(panes).forEach(([name, pane]) => {
       pane.classList.toggle("active", name === id);
     });
-    drawer.querySelector(".side-drawer-body")?.scrollTo(0, 0);
+    // 設定整理の検索・お気に入り・折りたたみで隠れたセクションを
+    // ドロワーでは必ず表示する（便利機能が見えなくなる対策）。
+    // あわせて ✨便利機能 を 🌟新機能 より前に並べ直す。
+    const activePane = panes[id];
+    activePane.querySelectorAll(".panel-section, .editor-section")
+      .forEach(section => {
+        section.classList.remove("settings-organizer-hidden");
+        section.hidden = false;
+        section.querySelectorAll(".settings-organizer-content")
+          .forEach(content => { content.hidden = false; });
+        section.querySelectorAll(".settings-organizer-toggle")
+          .forEach(toggle =>
+            toggle.setAttribute("aria-expanded", "true"));
+      });
+    const featurePack = activePane.querySelector("#featurePack");
+    const featuresAll = activePane.querySelector("#featuresAllPanel");
+    if (featurePack && featuresAll &&
+        featurePack.compareDocumentPosition(featuresAll) &
+          Node.DOCUMENT_POSITION_PRECEDING) {
+      activePane.insertBefore(featurePack, featuresAll);
+    }
+    const drawerBody = drawer.querySelector(".side-drawer-body");
+    if (drawerBody) drawerBody.scrollTop = 0;
     const cat = CATEGORIES.find(item => item.id === id);
     titleEl.textContent = cat ? `${cat.icon} ${cat.label}` : "";
     syncRail();
