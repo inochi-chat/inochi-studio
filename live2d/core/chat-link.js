@@ -355,6 +355,34 @@ export function initializeChatLink(state) {
   const buttonArea = saveButton?.parentElement;
   if (!buttonArea || document.getElementById("chatExportButton")) return;
 
+  // ヘッダーがはみ出さないよう、追加ボタンは「…」メニューにまとめる
+  const moreWrap = document.createElement("div");
+  moreWrap.className = "header-more";
+  const moreButton = document.createElement("button");
+  moreButton.type = "button";
+  moreButton.className = "header-more-button";
+  moreButton.textContent = "…";
+  moreButton.title = "チャット連携メニュー";
+  moreButton.setAttribute("aria-label", "チャット連携メニュー");
+  moreButton.setAttribute("aria-expanded", "false");
+  const morePanel = document.createElement("div");
+  morePanel.className = "header-more-panel";
+  morePanel.hidden = true;
+  moreButton.addEventListener("click", event => {
+    event.stopPropagation();
+    morePanel.hidden = !morePanel.hidden;
+    moreButton.setAttribute("aria-expanded", String(!morePanel.hidden));
+  });
+  document.addEventListener("click", event => {
+    if (!moreWrap.contains(event.target)) {
+      morePanel.hidden = true;
+      moreButton.setAttribute("aria-expanded", "false");
+    }
+  });
+  moreWrap.append(moreButton, morePanel);
+  buttonArea.appendChild(moreWrap);
+  const menuArea = morePanel;
+
   const exportButton = document.createElement("button");
   exportButton.id = "chatExportButton";
   exportButton.type = "button";
@@ -370,7 +398,7 @@ export function initializeChatLink(state) {
       alert("書き出しに失敗しました: " + error.message);
     }
   });
-  buttonArea.appendChild(exportButton);
+  menuArea.appendChild(exportButton);
 
   for (const presetName of ["es", "maru"]) {
     const presetButton = document.createElement("button");
@@ -388,7 +416,7 @@ export function initializeChatLink(state) {
         alert(error.message);
       }
     });
-    buttonArea.appendChild(presetButton);
+    menuArea.appendChild(presetButton);
   }
 
   const chatButton = document.createElement("button");
@@ -399,5 +427,5 @@ export function initializeChatLink(state) {
   chatButton.addEventListener("click", () => {
     window.open(CHAT_URL, "_blank");
   });
-  buttonArea.appendChild(chatButton);
+  menuArea.appendChild(chatButton);
 }
