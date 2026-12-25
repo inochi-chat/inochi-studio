@@ -7,6 +7,17 @@
 // =========================
 
 import { createPart } from "../parts/part-manager.js";
+import {
+  applyChatRigPreset,
+  downloadChatCharacter
+} from "../core/chat-link.js";
+import { generateMesh } from "../mesh/mesh-generator.js";
+import { recordHistory } from "../core/history-manager.js";
+import {
+  buildLightData,
+  formatSize,
+  LIGHT_PRESETS
+} from "./light-export.js";
 
 export const EXPRESSIONS = [
   { key: "smile", label: "😊 笑顔" },
@@ -233,7 +244,7 @@ async function canvasImage(canvas) {
 const AUTO_EXPRESSION_RE =
   /^expression:(smile|closed-eyes|half-eyes|sad|surprise|closed-mouth|open-mouth)/;
 
-export async function generateExpressions(state) {
+export async function generateExpressions(state, options = {}) {
   const regions = faceRegions(state);
   if (!regions) { toast("先に画像を読み込んでね"); return 0; }
   SKIN = sampleSkin(state, regions);
@@ -284,9 +295,11 @@ export async function generateExpressions(state) {
     (c, w, h) => openMouth(c, w, h, 0.7), "口・驚き口");
   state.refreshPartList?.();
   state.requestRender?.();
-  toast(`目・口の表情差分を${made.length}個作りました`
-    + (regions.fromParts ? "（目・口パーツの位置に合わせました）" : ""));
-  openExpressionPreview(state, made);
+  if (options.preview !== false) {
+    toast(`目・口の表情差分を${made.length}個作りました`
+      + (regions.fromParts ? "（目・口パーツの位置に合わせました）" : ""));
+    openExpressionPreview(state, made);
+  }
   return made.length;
 }
 
@@ -882,39 +895,634 @@ function openPreviewModal(state) {
   return openMotionPreview(state);
 }
 
-// 3. ワンタップ完成
-async function oneTapComplete(state) {
-  const steps = [];
-  const run = async (label, fn) => {
-    toast(`ワンタップ完成：${label}…`);
-    steps.push(label);
-    await fn();
-    await new Promise(r => setTimeout(r, 350));
+// 3. ワンタップ完成（高完成度版）
+// 切り抜き確認→名前/カテゴリ整備→表情差分→自動セットアップ→
+// 不足メッシュ→物理→クリッピング→警告チェック→全身プレビュー→
+// 軽量書き出し。手作りパーツ・既存メッシュ・既存連動・既存物理は
+// 壊さず、不足分だけ補う。全部端末内（無料）。
+
+const ONETAP_CATEGORY_RULES = [
+  ["前髪", /front[\s_-]?hair|fronthair|bang|fringe|前髪/i],
+  ["後ろ髪", /back[\s_-]?hair|backhair|後ろ髪|後髪/i],
+  ["横髪", /side[\s_-]?hair|sidehair|横髪/i],
+  ["しっぽ", /tail|しっぽ|尻尾/i],
+  ["眉", /eyebrow|brow|眉/i],
+  ["白目", /eye[\s_-]?white|eyewhite|sclera|白目/i],
+  ["虹彩", /irides|iris|虹彩/i],
+  ["瞳孔", /pupil|瞳孔/i],
+  ["まつ毛", /eyelash|lash|まつ毛|睫毛/i],
+  ["鼻", /nose|鼻/i],
+  ["口", /mouth|lip|口/i],
+  ["耳", /ears?|耳/i],
+  ["首", /neck|首/i],
+  ["手袋", /handwear|glove|手袋|手/i],
+  ["靴", /footwear|shoe|靴/i],
+  ["下半身の服", /bottomwear|legwear|skirt|pants|スカート|下半身/i],
+  ["上半身の服", /topwear|cloth|dress|shirt|jacket|上半身|服|着物|袖/i],
+  ["帽子", /headwear|earwear|neckwear|hat|ribbon|帽子|リボン|飾り/i],
+  ["顔", /face|skin|顔|肌/i],
+  ["体", /body|torso|体|胴/i],
+  ["その他", /hair|髪/i]
+];
+
+export function classifyPartName(name) {
+  const text = String(name || "");
+  if (text.startsWith("expression:") || text.startsWith("region:")) {
+    return null;
+  }
+  for (const [category, re] of ONETAP_CATEGORY_RULES) {
+    if (re.test(text)) return category;
+  }
+  // 「目」単体は白目/虹彩が分からないので、まばたき対象として
+  // まつ毛カテゴリに寄せる（自動まばたき・連動の対象になる）
+  if (/eye|目|瞳/i.test(text)) return "まつ毛";
+  return null;
+}
+
+const GENERIC_NAME_RE =
+  /^(新しいパーツ|パーツ|part|image|画像|レイヤー|layer|untitled|objects?|その他)[\s_-]*\d*$/i;
+
+export function fixPartNamesAndCategories(state) {
+  const report = { categoriesFixed: 0, renamed: 0, deduped: 0 };
+  const parts = (state.parts || []).filter(part =>
+    !String(part.name || "").startsWith("region:"));
+  const bounds = previewPartsBounds(
+    parts.filter(part => part.visible !== false));
+  const centerX = bounds ? bounds.x + bounds.w / 2 : 0;
+  for (const part of parts) {
+    const guessed = classifyPartName(part.name);
+    if (guessed && (!part.category || part.category === "未分類"
+        || part.category === "その他")) {
+      part.category = guessed;
+      report.categoriesFixed++;
+    }
+    // 汎用名だけ、カテゴリ＋左右が分かる名前にする
+    if (GENERIC_NAME_RE.test(String(part.name || "").trim())
+        && part.category && part.category !== "未分類") {
+      const side = ["虹彩", "白目", "まつ毛", "眉", "耳"].includes(part.category)
+        ? ((part.x + part.width / 2) < centerX ? "左" : "右") : "";
+      part.name = `${side}${part.category}`;
+      report.renamed++;
+    }
+  }
+  // 同名が並ぶとチャット側で取り違えるので番号を付ける
+  // （expression:* は同名でも意味があるので触らない）
+  const seen = new Map();
+  for (const part of parts) {
+    const name = String(part.name || "");
+    if (!name || name.startsWith("expression:")) continue;
+    const count = (seen.get(name) || 0) + 1;
+    seen.set(name, count);
+    if (count > 1) {
+      part.name = `${name}${count}`;
+      report.deduped++;
+    }
+  }
+  return report;
+}
+
+// 切り抜きが要るか判定（縁ピクセルから）。data は RGBA 配列。
+export function analyzeCutoutNeed(data, width, height) {
+  const border = [];
+  for (let x = 0; x < width; x += 2) {
+    border.push(x, (height - 1) * width + x);
+  }
+  for (let y = 0; y < height; y += 2) {
+    border.push(y * width, y * width + width - 1);
+  }
+  let opaque = 0;
+  const sums = [0, 0, 0], sq = [0, 0, 0];
+  for (const p of border) {
+    const i = p * 4;
+    if (data[i + 3] > 200) opaque++;
+    for (let c = 0; c < 3; c++) {
+      sums[c] += data[i + c];
+      sq[c] += data[i + c] * data[i + c];
+    }
+  }
+  const n = border.length || 1;
+  const mean = sums.map(v => v / n);
+  const std = Math.sqrt(sq.reduce(
+    (acc, v, c) => acc + Math.max(0, v / n - mean[c] * mean[c]), 0));
+  return {
+    opaqueRatio: opaque / n,
+    borderStd: std,
+    bg: mean,
+    // 縁がほぼ不透明で単色に近い＝背景が残っていて自動切り抜き向き
+    needsCutout: opaque / n > 0.9 && std < 28,
+    alreadyCut: opaque / n < 0.35
   };
+}
+
+// 縁からつながる背景色だけ透明化（キャラ内部の同色は残す）
+export function floodRemoveBackground(data, width, height,
+  bg, tolerance = 42) {
+  const removed = new Uint8Array(width * height);
+  const stack = [];
+  const push = (x, y) => {
+    if (x < 0 || y < 0 || x >= width || y >= height) return;
+    const p = y * width + x;
+    if (removed[p]) return;
+    const i = p * 4;
+    const d = Math.hypot(data[i] - bg[0], data[i + 1] - bg[1],
+      data[i + 2] - bg[2]);
+    if (d <= tolerance) { removed[p] = 1; stack.push(p); }
+  };
+  for (let x = 0; x < width; x++) { push(x, 0); push(x, height - 1); }
+  for (let y = 0; y < height; y++) { push(0, y); push(width - 1, y); }
+  while (stack.length) {
+    const p = stack.pop();
+    const x = p % width, y = (p / width) | 0;
+    push(x + 1, y); push(x - 1, y); push(x, y + 1); push(x, y - 1);
+  }
+  let count = 0;
+  for (let p = 0; p < width * height; p++) {
+    const i = p * 4;
+    if (removed[p]) { data[i + 3] = 0; count++; }
+    else {
+      // 縁の白フリンジを弱める
+      const d = Math.hypot(data[i] - bg[0], data[i + 1] - bg[1],
+        data[i + 2] - bg[2]);
+      if (d < tolerance * 1.8 && data[i + 3] > 0) {
+        data[i + 3] = Math.round(data[i + 3]
+          * Math.max(0.25, d / (tolerance * 1.8)));
+      }
+    }
+  }
+  return count / (width * height);
+}
+
+function checkAndCutout(state) {
+  const visible = previewVisibleParts(state)
+    .filter(part => !String(part.name).startsWith("expression:"));
+  if (!visible.length) return { status: "skip", note: "パーツなし" };
+  if (visible.length >= 4) {
+    return { status: "skip",
+      note: `パーツ分け済み（${visible.length}個）なので切り抜き不要` };
+  }
+  const part = [...visible].sort(
+    (a, b) => b.width * b.height - a.width * a.height)[0];
+  try {
+    const iw = part.image.naturalWidth || part.image.width;
+    const ih = part.image.naturalHeight || part.image.height;
+    const scale = Math.min(1, 1600 / Math.max(iw, ih));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(iw * scale));
+    canvas.height = Math.max(1, Math.round(ih * scale));
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(part.image, 0, 0, canvas.width, canvas.height);
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const analysis = analyzeCutoutNeed(
+      imageData.data, canvas.width, canvas.height);
+    if (analysis.alreadyCut) {
+      return { status: "done", note: "切り抜き済みでした" };
+    }
+    if (!analysis.needsCutout) {
+      return { status: "skip",
+        note: "背景が複雑そうなので自動切り抜きは見送り（🤖AI抜きがおすすめ）" };
+    }
+    const ratio = floodRemoveBackground(imageData.data,
+      canvas.width, canvas.height, analysis.bg);
+    if (ratio < 0.03 || ratio > 0.92) {
+      return { status: "skip",
+        note: "切り抜き結果が怪しいので見送り（🤖AI抜きがおすすめ）" };
+    }
+    ctx.putImageData(imageData, 0, 0);
+    part.image = canvas;
+    return { status: "done",
+      note: `背景を切り抜きました（約${Math.round(ratio * 100)}%透明化）` };
+  } catch (error) {
+    return { status: "skip", note: `切り抜き確認できず（${error.message}）` };
+  }
+}
+
+// 自動セットアップ：パラメータ＋カテゴリ別連動（不足分だけ追加）
+export function addAutoBindings(state) {
+  applyChatRigPreset(state);
+  if (!Array.isArray(state.bindings)) state.bindings = [];
+  const bounds = previewPartsBounds(previewVisibleParts(state));
+  const centerX = bounds ? bounds.x + bounds.w / 2 : 0;
+  let nextId = Math.max(0, ...state.bindings.map(
+    b => Number(String(b.id).match(/binding_(\d+)/)?.[1] || 0))) + 1;
+  let added = 0;
+  const add = (part, parameterId, property, outMin, outMax) => {
+    const exists = state.bindings.some(b =>
+      b.targetId === part.id && b.parameterId === parameterId
+      && b.property === property);
+    if (exists) return;
+    const parameter = (state.parameters || []).find(
+      p => p.id === parameterId);
+    state.bindings.push({
+      id: `binding_${nextId++}`,
+      parameterId,
+      targetType: "part",
+      targetId: part.id,
+      property,
+      inputMin: parameter?.min ?? 0,
+      inputMax: parameter?.max ?? 1,
+      outputMin: outMin,
+      outputMax: outMax,
+      enabled: true,
+      createdAt: Date.now()
+    });
+    added++;
+  };
+  for (const part of state.parts || []) {
+    const name = String(part.name || "");
+    if (name.startsWith("region:") || name.startsWith("expression:")) {
+      continue;
+    }
+    const cat = part.category;
+    const left = (part.x + part.width / 2) < centerX;
+    const eyeParam = left ? "ParamEyeLOpen" : "ParamEyeROpen";
+    const gazeX = Math.max(1.5, Math.min(6, part.width * 0.08));
+    const gazeY = Math.max(1, Math.min(4, part.height * 0.08));
+    switch (cat) {
+      case "体": case "上半身の服": case "下半身の服":
+        add(part, "ParamBreath", "y", 0, -6); break;
+      case "顔": case "鼻":
+        add(part, "ParamAngleZ", "rotation", -4, 4); break;
+      case "前髪":
+        add(part, "ParamAngleZ", "rotation", -5, 5); break;
+      case "横髪":
+        add(part, "ParamAngleZ", "rotation", -5.5, 5.5); break;
+      case "後ろ髪":
+        add(part, "ParamAngleZ", "rotation", -3, 3); break;
+      case "虹彩": case "瞳孔":
+        add(part, "ParamEyeBallX", "x", -gazeX, gazeX);
+        add(part, "ParamEyeBallY", "y", -gazeY, gazeY);
+        add(part, eyeParam, "scaleY", 0.12, 1);
+        break;
+      case "白目": case "まつ毛":
+        add(part, eyeParam, "scaleY", 0.12, 1); break;
+      case "眉":
+        add(part, "ParamAngleZ", "rotation", -4, 4);
+        add(part, eyeParam, "y", 2, 0);
+        break;
+      case "口":
+        add(part, "ParamMouthOpenY", "scaleY", 0.25, 1.15);
+        add(part, "ParamMouthForm", "scaleX", 0.92, 1.08);
+        break;
+      case "耳":
+        add(part, "ParamAngleZ", "rotation", -6, 6); break;
+      case "しっぽ":
+        add(part, "ParamBreath", "rotation", -3, 3); break;
+      default:
+        if (/hair|髪/i.test(name)) {
+          add(part, "ParamAngleZ", "rotation", -4, 4);
+        }
+    }
+  }
+  return added;
+}
+
+// 不足メッシュだけ作る（既存メッシュの頂点は壊さない）
+export function addMissingMeshes(state) {
+  if (!Array.isArray(state.meshes)) state.meshes = [];
+  let created = 0, kept = 0;
+  for (const part of state.parts || []) {
+    const name = String(part.name || "");
+    if (!part.image || name.startsWith("region:")
+        || name.startsWith("expression:")) continue;
+    if (state.meshes.some(mesh => mesh.partId === part.id)) {
+      kept++;
+      continue;
+    }
+    const clamp = v => Math.max(2, Math.min(12, Math.round(v)));
+    try {
+      generateMesh(state, part.id, {
+        columns: clamp((part.width || 64) / 64),
+        rows: clamp((part.height || 64) / 64),
+        skipHistory: true
+      });
+      created++;
+    } catch (error) { /* 作れないパーツは飛ばす */ }
+  }
+  return { created, kept };
+}
+
+// 髪・しっぽ・耳・スカート系に物理（既存設定は保持）
+export function addAutoPhysics(state) {
+  const presets = [
+    [/前髪|横髪|後ろ髪/, { strength: 0.7, speed: 1.1, damping: 0.86, angleLimit: 5, horizontal: 1.5, vertical: 0.5 }],
+    [/しっぽ/, { strength: 1.1, speed: 0.9, damping: 0.88, angleLimit: 9, horizontal: 3, vertical: 1 }],
+    [/耳/, { strength: 0.5, speed: 1.4, damping: 0.84, angleLimit: 4, horizontal: 0.5, vertical: 0.3 }],
+    [/下半身の服/, { strength: 0.6, speed: 0.8, damping: 0.88, angleLimit: 4, horizontal: 2, vertical: 0.5 }]
+  ];
+  let added = 0, kept = 0;
+  for (const part of state.parts || []) {
+    const name = String(part.name || "");
+    if (name.startsWith("region:") || name.startsWith("expression:")) {
+      continue;
+    }
+    const hit = presets.find(([re]) =>
+      re.test(part.category || "") || re.test(name)
+      || (/hair|髪/i.test(name) && re.source.includes("髪"))
+      || (/tail/i.test(name) && re.source.includes("しっぽ"))
+      || (/ear/i.test(name) && re.source.includes("耳")));
+    if (!hit) continue;
+    if (part.physics) { kept++; continue; }
+    part.physics = {
+      enabled: true,
+      ...hit[1],
+      angle: 0, velocity: 0,
+      phase: Math.random() * Math.PI * 2
+    };
+    added++;
+  }
+  return { added, kept };
+}
+
+// 虹彩を同じ側の白目でクリッピング（視線移動ではみ出さない）
+export function applyAutoClipping(state) {
+  const bounds = previewPartsBounds(previewVisibleParts(state));
+  const centerX = bounds ? bounds.x + bounds.w / 2 : 0;
+  const side = part => (part.x + part.width / 2) < centerX;
+  const whites = (state.parts || []).filter(
+    part => part.category === "白目" && part.image);
+  let added = 0;
+  for (const iris of (state.parts || []).filter(part =>
+    ["虹彩", "瞳孔"].includes(part.category) && part.image)) {
+    if (iris.clipToPartId) continue;
+    const white = whites.find(w => side(w) === side(iris) && w.id !== iris.id);
+    if (!white || white.clipToPartId === iris.id) continue;
+    iris.clipToPartId = white.id;
+    iris.clipMode = "alpha";
+    added++;
+  }
+  return added;
+}
+
+export function collectOneTapWarnings(state) {
+  const warnings = [];
+  const parts = previewVisibleParts(state)
+    .filter(part => !String(part.name).startsWith("expression:"));
+  if (!parts.length) return ["パーツがまだありません"];
+  const categories = new Set(parts.map(part => part.category));
+  const hasGuide = (state.parts || []).some(
+    part => String(part.name || "").startsWith("region:"));
+  if (!hasGuide) {
+    if (!categories.has("口")) {
+      warnings.push("口パーツがありません（口パクは表情差分で代用します）");
+    }
+    if (!["虹彩", "まつ毛", "白目"].some(c => categories.has(c))) {
+      warnings.push("目パーツがありません（まばたきは表情差分で代用します）");
+    }
+    if (parts.length === 1) {
+      warnings.push("パーツが1つだけです。パーツ分けするともっと自然に動きます");
+    }
+  }
+  const unclassified = parts.filter(
+    part => !part.category || part.category === "未分類").length;
+  if (unclassified) {
+    warnings.push(`未分類パーツが${unclassified}個あります（名前を付けると動きが付きます）`);
+  }
+  const hidden = (state.parts || []).filter(part =>
+    part.visible === false
+    && !String(part.name || "").startsWith("expression:")).length;
+  if (hidden) {
+    warnings.push(`非表示パーツが${hidden}個あります（そのまま書き出します）`);
+  }
+  return warnings;
+}
+
+function fixBrokenValues(state) {
+  let fixed = 0;
+  for (const part of state.parts || []) {
+    for (const key of ["x", "y", "width", "height", "rotation",
+        "scaleX", "scaleY", "opacity"]) {
+      if (part[key] !== undefined && !Number.isFinite(Number(part[key]))) {
+        part[key] = key.startsWith("scale") || key === "opacity" ? 1 : 0;
+        fixed++;
+      }
+    }
+    if (part.opacity !== undefined) {
+      const clamped = Math.max(0, Math.min(1, part.opacity));
+      if (clamped !== part.opacity) { part.opacity = clamped; fixed++; }
+    }
+  }
+  return fixed;
+}
+
+async function exportLightChatCharacter(state, onProgress) {
+  // 全身表示の目安を chat 設定へ（既存設定は壊さない）
+  const bounds = previewPartsBounds(previewVisibleParts(state));
+  state.chat = (state.chat && typeof state.chat === "object")
+    ? state.chat : {};
+  if (bounds && bounds.h > bounds.w * 1.15
+      && state.chat.fullBody === undefined) {
+    state.chat.fullBody = true;
+    state.chat.display = {
+      ...(state.chat.display || {}), fullBody: true
+    };
+  }
+  const result = await buildLightData(
+    state, LIGHT_PRESETS.mid, onProgress);
+  const data = result.data;
+  const clone = value => JSON.parse(JSON.stringify(value ?? []));
+  const clips = (data.parts || [])
+    .filter(part => part.clipToPartId)
+    .map(part => ({
+      partId: part.id,
+      clipToPartId: part.clipToPartId,
+      clipMode: part.clipMode === "inverse" ? "inverse" : "alpha"
+    }));
+  data.chat = {
+    ...(data.chat || {}),
+    version: 2,
+    name: state.project?.name || data.chat?.name || "",
+    animations: clone(data.animations),
+    parameters: clone(data.parameters),
+    parameterIds: (data.parameters || []).map(p => p.id).filter(Boolean),
+    bindings: clone(data.bindings),
+    meshes: clone(data.meshes),
+    deformers: clone(data.deformers),
+    physics: clone(data.physics),
+    expressions: clone(data.expressions),
+    clips,
+    counts: {
+      parts: (data.parts || []).length,
+      parameters: (data.parameters || []).length,
+      bindings: (data.bindings || []).length,
+      meshes: (data.meshes || []).length,
+      physics: (data.physics || []).length,
+      clips: clips.length
+    },
+    note: "inochi-chat の「キャラ読込」で読み込めます"
+  };
+  const text = JSON.stringify(data);
+  const blob = new Blob([text], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${state.project?.name || "inochi-model"}-light.inochi.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return {
+    size: blob.size,
+    originalSize: result.originalSize,
+    stats: result.stats
+  };
+}
+
+export async function runOneTapPipeline(state, onStep) {
+  const report = [];
+  const step = async (label, fn) => {
+    onStep?.(label, "running");
+    try {
+      const note = await fn();
+      if (note && typeof note === "object" && note.skip) {
+        report.push({ label, status: "skip", note: note.skip });
+        onStep?.(label, "skip", note.skip);
+        await new Promise(r => setTimeout(r, 60));
+        return;
+      }
+      report.push({ label, status: "done", note: note || "" });
+      onStep?.(label, "done", note || "");
+    } catch (error) {
+      console.error(error);
+      report.push({ label, status: "skip",
+        note: `見送り（${error.message}）` });
+      onStep?.(label, "skip", error.message);
+    }
+    await new Promise(r => setTimeout(r, 60));
+  };
+
+  recordHistory(state); // undo 1回で一発完成前に戻れる
+  await step("✂️ 切り抜き確認", () => {
+    const result = checkAndCutout(state);
+    if (result.status === "skip") return { skip: result.note };
+    return result.note;
+  });
+  await step("🏷️ 名前・カテゴリ整備", () => {
+    const r = fixPartNamesAndCategories(state);
+    const fixed = fixBrokenValues(state);
+    return `カテゴリ${r.categoriesFixed}件・名前${r.renamed}件`
+      + (r.deduped ? `・同名整理${r.deduped}件` : "")
+      + (fixed ? `・壊れた値${fixed}件修正` : "");
+  });
+  await step("👁👄 目・口の表情差分", async () => {
+    const count = await generateExpressions(state, { preview: false });
+    if (!count) return { skip: "作れませんでした" };
+    return `${count}個作りました`;
+  });
+  await step("⚙️ 自動セットアップ", () => {
+    const added = addAutoBindings(state);
+    return added ? `連動${added}件追加` : "もうセットアップ済み";
+  });
+  await step("🕸️ 自動メッシュ", () => {
+    const r = addMissingMeshes(state);
+    return `新規${r.created}件`
+      + (r.kept ? `・既存${r.kept}件は保持` : "");
+  });
+  await step("🍃 物理（髪・しっぽゆれ）", () => {
+    const r = addAutoPhysics(state);
+    if (!r.added && !r.kept) {
+      return { skip: "髪・しっぽ・耳パーツがありません" };
+    }
+    return `新規${r.added}件`
+      + (r.kept ? `・既存${r.kept}件は保持` : "");
+  });
+  await step("✂️ クリッピング", () => {
+    const added = applyAutoClipping(state);
+    if (!added) return { skip: "虹彩＋白目の組み合わせがありません（設定済み含む）" };
+    return `虹彩${added}件を白目で切り抜き`;
+  });
+  await step("👁 自動まばたき", () => {
+    if (!state.autoBlink) return { skip: "準備できていません" };
+    if (!state.autoBlink.isEnabled()) state.autoBlink.toggle();
+    return "ONにしました";
+  });
+  const warnings = collectOneTapWarnings(state);
+  state.refreshPartList?.();
+  state.requestRender?.();
+  recordHistory(state);
+  return { report, warnings };
+}
+
+async function oneTapComplete(state) {
   if (!basePart(state)) {
     toast("先に画像を読み込んでね（①画像読込）");
     return;
   }
-  try {
-    // 切り抜き：AIボタンがあれば案内、無ければ自動切り抜きへ
-    await run("表情差分を作っています", () => generateExpressions(state));
-    await run("自動セットアップしています", () => {
-      const button = [...document.querySelectorAll("button")]
-        .find(b => (b.dataset.fullLabel || b.textContent).includes("自動セットアップ"));
-      button?.click();
+  document.querySelector(".onetap-modal")?.remove();
+  const modal = document.createElement("div");
+  modal.className = "features-all-modal onetap-modal";
+  modal.innerHTML = `
+    <div class="features-all-sheet" style="max-height:92dvh;overflow:auto">
+      <h3>🚀 一発完成</h3>
+      <div class="onetap-steps" style="text-align:left;font-size:14px;
+        line-height:1.9"></div>
+      <div class="onetap-warnings" style="text-align:left;font-size:13px;
+        color:#a04a63"></div>
+      <div class="features-all-row onetap-actions" style="display:none">
+        <button type="button" data-act="preview">▶️ 全身で動き確認</button>
+        <button type="button" data-act="light">🪶 軽量で書き出し</button>
+      </div>
+      <div class="features-all-row onetap-actions2" style="display:none">
+        <button type="button" data-act="export">通常書き出し</button>
+        <button type="button" data-act="close">閉じる</button>
+      </div>
+      <p class="features-all-note">手作りパーツ・既存メッシュ・連動は壊しません。
+      undo（↶）で一発完成前に戻れます。</p>
+    </div>`;
+  document.body.appendChild(modal);
+  const stepsEl = modal.querySelector(".onetap-steps");
+  const lines = new Map();
+  const { report, warnings } = await runOneTapPipeline(state,
+    (label, status, note) => {
+      if (!lines.has(label)) {
+        const div = document.createElement("div");
+        lines.set(label, div);
+        stepsEl.appendChild(div);
+      }
+      const icon = status === "running" ? "⏳"
+        : status === "done" ? "✅" : "⏭️";
+      lines.get(label).textContent =
+        `${icon} ${label}${note ? `：${note}` : ""}`;
     });
-    await run("書き出しています", () => {
-      const button = document.getElementById("chatExportButton")
-        || [...document.querySelectorAll("button")]
-          .find(b => (b.dataset.fullLabel || b.textContent).includes("チェックして書き出し"));
-      if (!button) throw new Error("書き出しボタンが見つかりません");
-      button.click();
-    });
-    toast("完成！書き出したファイルをチャットの「キャラ読込」で選んでね");
-  } catch (error) {
-    console.error(error);
-    toast(`途中で止まりました（${error.message}）。手動で続きをどうぞ`);
+  const doneCount = report.filter(r => r.status === "done").length;
+  modal.querySelector("h3").textContent =
+    `🚀 一発完成（${doneCount}/${report.length} できました）`;
+  if (warnings.length) {
+    modal.querySelector(".onetap-warnings").textContent =
+      "気になるところ：\n・" + warnings.join("\n・");
+    modal.querySelector(".onetap-warnings").style.whiteSpace = "pre-line";
   }
+  modal.querySelector(".onetap-actions").style.display = "";
+  modal.querySelector(".onetap-actions2").style.display = "";
+  modal.addEventListener("click", async event => {
+    const act = event.target.dataset?.act;
+    if (!act) return;
+    if (act === "close") modal.remove();
+    if (act === "preview") openMotionPreview(state);
+    if (act === "export") {
+      try {
+        downloadChatCharacter(state);
+        toast("書き出しました。チャットの「キャラ読込」で選んでね");
+      } catch (error) {
+        toast(`書き出しに失敗しました（${error.message}）`);
+      }
+    }
+    if (act === "light") {
+      event.target.disabled = true;
+      event.target.textContent = "🪶 軽くしています…";
+      try {
+        const result = await exportLightChatCharacter(state);
+        toast(`軽量書き出し完了 ${formatSize(result.originalSize)}`
+          + ` → ${formatSize(result.size)}`);
+        event.target.textContent = "🪶 軽量で書き出し";
+      } catch (error) {
+        console.error(error);
+        toast(`軽量書き出しに失敗（${error.message}）。通常書き出しをどうぞ`);
+        event.target.textContent = "🪶 軽量で書き出し";
+      } finally {
+        event.target.disabled = false;
+      }
+    }
+  });
 }
 
 export function initializeFeaturesAll(state) {
