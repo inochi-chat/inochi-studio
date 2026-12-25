@@ -448,96 +448,406 @@ function openBackgroundModal() {
   });
 }
 
-// 2+5. 動きプレビュー＋声プレビュー
-function openPreviewModal(state) {
-  const base = basePart(state);
-  if (!base) { toast("先に画像を読み込んでね"); return; }
+// 2+5. 動き確認（全身）＋声プレビュー
+// 全パーツを重ねて描き、頭から足先まで収まる倍率で表示する。
+// ピンチ／ドラッグ／ボタンで拡大でき、「全身」でいつでも戻れる。
+
+const PREVIEW_EYE_RE = /eye|目|瞳|虹彩|白目|まつ毛|eyelash|iris/i;
+const PREVIEW_IRIS_RE = /iris|瞳|虹彩|pupil/i;
+const PREVIEW_MOUTH_RE = /mouth|口/i;
+const PREVIEW_HAIR_RE = /hair|髪/i;
+const PREVIEW_EAR_RE = /ear|耳/i;
+const PREVIEW_TAIL_RE = /tail|しっぽ|尻尾/i;
+
+export function previewVisibleParts(state) {
+  return (state.parts || []).filter(part =>
+    part.image && part.visible !== false
+    && Number(part.width) > 0 && Number(part.height) > 0
+    && !String(part.name || "").startsWith("region:"));
+}
+
+// 回転・反転込みでパーツ全体の範囲を求める
+export function previewPartsBounds(parts) {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const part of parts || []) {
+    const w = Math.abs(part.width * (part.scaleX ?? 1));
+    const h = Math.abs(part.height * (part.scaleY ?? 1));
+    const cx = part.x + part.width / 2;
+    const cy = part.y + part.height / 2;
+    const rad = (part.rotation || 0) * Math.PI / 180;
+    const cos = Math.abs(Math.cos(rad)), sin = Math.abs(Math.sin(rad));
+    const halfW = (w * cos + h * sin) / 2;
+    const halfH = (w * sin + h * cos) / 2;
+    minX = Math.min(minX, cx - halfW);
+    maxX = Math.max(maxX, cx + halfW);
+    minY = Math.min(minY, cy - halfH);
+    maxY = Math.max(maxY, cy + halfH);
+  }
+  if (!Number.isFinite(minX)) return null;
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+}
+
+// 全身が余白付きで収まる倍率と、中央に置くためのずらし量
+export function computePreviewFit(bounds, viewW, viewH, padding = 14) {
+  if (!bounds || bounds.w <= 0 || bounds.h <= 0
+      || viewW <= 0 || viewH <= 0) return null;
+  const scale = Math.min(
+    Math.max(10, viewW - padding * 2) / bounds.w,
+    Math.max(10, viewH - padding * 2) / bounds.h);
+  return {
+    scale,
+    offsetX: viewW / 2 - (bounds.x + bounds.w / 2) * scale,
+    offsetY: viewH / 2 - (bounds.y + bounds.h / 2) * scale
+  };
+}
+
+function previewPartKind(part) {
+  const name = String(part.name || "");
+  const cat = String(part.category || "");
+  if (name.startsWith("expression:")) return "expression";
+  if (/眉|brow/i.test(name)) return "brow";
+  if (PREVIEW_IRIS_RE.test(name) || cat === "虹彩") return "iris";
+  if (PREVIEW_EYE_RE.test(name)
+      || ["目", "まつ毛", "白目"].includes(cat)) return "eye";
+  if (PREVIEW_MOUTH_RE.test(name) || cat === "口") return "mouth";
+  if (PREVIEW_TAIL_RE.test(name)) return "tail";
+  if (PREVIEW_EAR_RE.test(name) || cat === "耳") return "ear";
+  if (PREVIEW_HAIR_RE.test(name) || cat === "髪") return "hair";
+  return "body";
+}
+
+export function openMotionPreview(state) {
+  const parts = previewVisibleParts(state);
+  // 表情差分は普段隠れているので、範囲は通常パーツで決める
+  const bodyParts = parts.filter(p => previewPartKind(p) !== "expression");
+  const bounds = previewPartsBounds(bodyParts.length ? bodyParts : parts);
+  if (!bounds) { toast("先に画像を読み込んでね"); return null; }
+  const regions = faceRegions(state);
+  const openMouthPart = (state.parts || []).find(part =>
+    part.image && /^expression:open-mouth/.test(String(part.name || "")));
+  const hasEyeParts = bodyParts.some(p =>
+    ["eye", "iris"].includes(previewPartKind(p)));
+  const hasMouthPart = bodyParts.some(p => previewPartKind(p) === "mouth");
+
+  document.querySelector(".motion-preview-modal")?.remove();
   const modal = document.createElement("div");
-  modal.className = "features-all-modal";
+  modal.className = "features-all-modal motion-preview-modal";
   modal.innerHTML = `
-    <div class="features-all-sheet">
-      <h3>▶️ 動きプレビュー</h3>
-      <canvas class="features-all-preview" width="390" height="520"></canvas>
-      <div class="features-all-row">
+    <div class="motion-preview-sheet" style="width:min(640px,100%);
+      height:100dvh;max-height:100dvh;display:flex;flex-direction:column;
+      padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+      border-radius:20px 20px 0 0;background:#fff7fa;color:#5b3a44;
+      box-sizing:border-box">
+      <div style="display:flex;align-items:center;gap:8px">
+        <h3 style="margin:4px 0;font-size:17px;flex:1">▶️ 動き確認（全身）</h3>
+        <span class="motion-preview-info" style="font-size:12px;opacity:.75"></span>
+        <button type="button" data-act="close"
+          style="min-height:44px;min-width:56px;border-radius:12px;
+          border:1px solid #f3c3d4;background:#fff">閉じる</button>
+      </div>
+      <div class="motion-preview-stage" style="position:relative;flex:1;
+        min-height:0;border-radius:14px;overflow:hidden;background:#fff">
+        <canvas class="motion-preview-canvas"
+          style="display:block;width:100%;height:100%;touch-action:none"></canvas>
+      </div>
+      <div class="features-all-row" style="margin-top:8px">
+        <button type="button" data-act="fit">🧍 全身</button>
+        <button type="button" data-act="face">😊 顔アップ</button>
+        <button type="button" data-act="zoom-out">－</button>
+        <button type="button" data-act="zoom-in">＋</button>
+        <button type="button" data-act="bg">🎨 背景</button>
+      </div>
+      <div class="features-all-row" style="margin-top:6px">
         <button type="button" data-act="play">⏸ 止める</button>
         <button type="button" data-act="speak">🗣 話す動き</button>
-        <button type="button" data-act="close">閉じる</button>
-      </div>
-      <div class="features-all-row">
-        <input class="features-all-voice-text" type="text"
-          value="こんにちは！今日も会えてうれしいな" aria-label="声プレビューの文">
         <button type="button" data-act="voice">🔊 声で再生</button>
       </div>
-      <p class="features-all-note">声は端末の読み上げ機能を使います（日本語の声が無い端末では出ないことがあります）</p>
+      <div class="features-all-row motion-preview-toggles"
+        style="margin-top:6px"></div>
+      <div class="features-all-row" style="margin-top:6px">
+        <input class="features-all-voice-text" type="text"
+          value="こんにちは！今日も会えてうれしいな" aria-label="声プレビューの文"
+          style="background:#fff;color:#5b3a44;border:1px solid #f3c3d4">
+      </div>
+      <p class="features-all-note" style="color:#8a6470;opacity:1">
+        ピンチで拡大、ドラッグで移動できます。「全身」で頭から足先まで戻ります。
+        声は端末の読み上げ機能を使います。</p>
     </div>`;
   document.body.appendChild(modal);
-  const canvas = modal.querySelector("canvas");
+  const stage = modal.querySelector(".motion-preview-stage");
+  const canvas = modal.querySelector(".motion-preview-canvas");
   const ctx = canvas.getContext("2d");
-  const regions = faceRegions(state);
+  const info = modal.querySelector(".motion-preview-info");
+
+  const motions = { breath: true, blink: true, gaze: true,
+    tilt: true, hair: true };
+  const toggleLabels = { breath: "呼吸", blink: "まばたき",
+    gaze: "視線", tilt: "傾き", hair: "髪ゆれ" };
+  const toggles = modal.querySelector(".motion-preview-toggles");
+  for (const key of Object.keys(motions)) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.motion = key;
+    const paint = () => {
+      button.textContent = `${motions[key] ? "☑" : "☐"} ${toggleLabels[key]}`;
+      button.style.background = motions[key] ? "#ffd7e6" : "#fff";
+    };
+    button.style.cssText = "min-height:44px;border-radius:12px;"
+      + "border:1px solid #f3c3d4;color:#5b3a44";
+    paint();
+    button.addEventListener("click", () => {
+      motions[key] = !motions[key];
+      paint();
+    });
+    toggles.appendChild(button);
+  }
+  modal.querySelectorAll(".features-all-row button").forEach(button => {
+    if (!button.style.background) {
+      button.style.background = "#fff";
+      button.style.border = "1px solid #f3c3d4";
+      button.style.color = "#5b3a44";
+      button.style.borderRadius = "12px";
+    }
+  });
+
+  let viewW = 390, viewH = 520, dpr = 1;
+  let userZoom = 1, panX = 0, panY = 0;
   let playing = true, speaking = false, raf = 0;
+  let bgKind = "white"; // white → checker → pink
   const start = performance.now();
-  function frame(now) {
-    raf = requestAnimationFrame(frame);
-    const t = (now - start) / 1000;
-    drawBackground(ctx, 390, 520, "white");
-    const img = base.image;
-    const scale = Math.min(390 / img.naturalWidth, 520 / img.naturalHeight) * 1.15;
-    const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
-    const breath = playing ? Math.sin(t * Math.PI * 2 / 4.4) : 0;
-    const tilt = playing ? Math.sin(t * 0.5) * 0.02 : 0;
-    ctx.save();
-    ctx.translate(195, 520);
-    ctx.rotate(tilt);
-    ctx.translate(-195, -520);
-    ctx.drawImage(img, (390 - w) / 2, 520 - h + breath * 3, w, h);
-    ctx.restore();
-    // まばたきと口（ガイド位置を画面座標へ）
-    if (regions && playing) {
-      const sx = scale, ox = (390 - w) / 2 - base.x * scale;
-      const oy = 520 - h - base.y * scale;
-      const blinkPhase = t % 3.4;
-      const blink = blinkPhase < 0.22
-        ? Math.sin(blinkPhase / 0.22 * Math.PI) : 0;
-      if (blink > 0.05) {
-        for (const eye of regions.eyes) {
-          ctx.save();
-          ctx.globalAlpha = blink;
-          ctx.fillStyle = "#f7e3dc";
-          ctx.beginPath();
-          ctx.ellipse(ox + (eye.x + eye.w/2) * sx,
-            oy + (eye.y + eye.h/2) * sx,
-            eye.w * sx * 0.55, eye.h * sx * 0.7, 0, 0, Math.PI*2);
-          ctx.fill();
-          ctx.strokeStyle = "rgba(70,40,45,.9)";
-          ctx.lineWidth = 2.5;
-          ctx.beginPath();
-          ctx.moveTo(ox + eye.x * sx, oy + (eye.y + eye.h/2) * sx);
-          ctx.lineTo(ox + (eye.x + eye.w) * sx, oy + (eye.y + eye.h/2) * sx);
-          ctx.stroke();
-          ctx.restore();
-        }
-      }
-      if (speaking) {
-        const m = regions.mouth;
-        const open = 0.5 + 0.5 * Math.sin(t * 10);
-        ctx.save();
-        ctx.fillStyle = "rgba(214,130,145,.95)";
-        ctx.beginPath();
-        ctx.ellipse(ox + (m.x + m.w/2) * sx, oy + (m.y + m.h/2) * sx,
-          m.w * sx * 0.28, m.h * sx * (0.12 + open * 0.3), 0, 0, Math.PI*2);
-        ctx.fill();
-        ctx.restore();
+  let elapsed = 0, lastNow = start;
+
+  function resize() {
+    const rect = stage.getBoundingClientRect();
+    viewW = Math.max(50, rect.width);
+    viewH = Math.max(50, rect.height);
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(viewW * dpr);
+    canvas.height = Math.round(viewH * dpr);
+  }
+  resize();
+  const resizeObserver = typeof ResizeObserver !== "undefined"
+    ? new ResizeObserver(resize) : null;
+  resizeObserver?.observe(stage);
+  window.addEventListener("resize", resize);
+
+  function currentFit() {
+    return computePreviewFit(bounds, viewW, viewH, 14);
+  }
+  function resetView() { userZoom = 1; panX = 0; panY = 0; }
+
+  function drawChecker() {
+    const size = 18;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, viewW, viewH);
+    ctx.fillStyle = "#f3dbe4";
+    for (let y = 0; y < viewH / size; y++) {
+      for (let x = 0; x < viewW / size; x++) {
+        if ((x + y) % 2 === 0) ctx.fillRect(x * size, y * size, size, size);
       }
     }
   }
+
+  function drawPart(part, t, blink, gazeX, gazeY, mouthOpen) {
+    const kind = previewPartKind(part);
+    if (speaking && openMouthPart && kind === "mouth") return;
+    let dx = 0, dy = 0, extraRot = 0, scaleYMul = 1, scaleXMul = 1;
+    if (playing && motions.blink && (kind === "eye" || kind === "iris")) {
+      scaleYMul = 1 - blink * 0.92;
+    }
+    if (playing && motions.gaze && kind === "iris") {
+      dx += gazeX * part.width * 0.10;
+      dy += gazeY * part.height * 0.08;
+    }
+    if (speaking && kind === "mouth") {
+      scaleYMul = 0.45 + mouthOpen * 1.15;
+      scaleXMul = 1 - mouthOpen * 0.08;
+    }
+    if (playing && motions.hair && kind === "hair") {
+      extraRot = Math.sin(t * 1.7 + part.x * 0.004) * 1.1;
+    }
+    if (playing && kind === "ear") {
+      const twitchPhase = (t + (part.x > bounds.x + bounds.w / 2 ? 1.7 : 0)) % 5.3;
+      extraRot = twitchPhase < 0.28
+        ? Math.sin(twitchPhase / 0.28 * Math.PI) * 4 : 0;
+    }
+    if (playing && motions.hair && kind === "tail") {
+      extraRot = Math.sin(t * 2.1) * 3;
+    }
+    const cx = part.x + part.width / 2 + dx;
+    const cy = part.y + part.height / 2 + dy;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, part.opacity ?? 1));
+    ctx.translate(cx, cy);
+    ctx.rotate(((part.rotation || 0) + extraRot) * Math.PI / 180);
+    ctx.scale((part.scaleX ?? 1) * scaleXMul,
+      (part.scaleY ?? 1) * scaleYMul);
+    ctx.drawImage(part.image,
+      -part.width / 2, -part.height / 2, part.width, part.height);
+    ctx.restore();
+  }
+
+  function frame(now) {
+    raf = requestAnimationFrame(frame);
+    const dt = Math.min(0.1, (now - lastNow) / 1000);
+    lastNow = now;
+    if (playing) elapsed += dt;
+    const t = elapsed;
+    const fit = currentFit();
+    if (!fit) return;
+    const scale = fit.scale * userZoom;
+    info.textContent = `${bodyParts.length}パーツ・${Math.round(scale * 100)}%`;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (bgKind === "checker") drawChecker();
+    else if (bgKind === "pink") {
+      ctx.fillStyle = "#ffd7e6";
+      ctx.fillRect(0, 0, viewW, viewH);
+    } else drawBackground(ctx, viewW, viewH, "white");
+
+    // まばたき（たまに二重）・視線・口の開き
+    const blinkPhase = t % 3.4;
+    let blink = blinkPhase < 0.22
+      ? Math.sin(blinkPhase / 0.22 * Math.PI) : 0;
+    const blinkPhase2 = (t + 0.55) % 11.9;
+    if (blinkPhase2 < 0.22) {
+      blink = Math.max(blink, Math.sin(blinkPhase2 / 0.22 * Math.PI));
+    }
+    const gazeX = Math.sin(t * 0.45) * 0.7 + Math.sin(t * 1.13) * 0.3;
+    const gazeY = Math.sin(t * 0.62 + 1.2) * 0.5;
+    const mouthOpen = speaking
+      ? 0.5 + 0.5 * Math.sin(t * 10) * Math.sin(t * 3.7) : 0;
+
+    ctx.save();
+    ctx.translate(panX, panY);
+    ctx.translate(fit.offsetX, fit.offsetY);
+    ctx.scale(scale, scale);
+    // 呼吸と傾きは足元を軸に全身へ
+    const footX = bounds.x + bounds.w / 2;
+    const footY = bounds.y + bounds.h;
+    const breath = playing && motions.breath
+      ? Math.sin(t * Math.PI * 2 / 4.4) : 0;
+    const tilt = playing && motions.tilt
+      ? Math.sin(t * 0.5) * 0.012 + Math.sin(t * 0.23) * 0.008 : 0;
+    ctx.translate(footX, footY);
+    ctx.rotate(tilt);
+    ctx.scale(1, 1 + breath * 0.006);
+    ctx.translate(-footX, -footY - breath * bounds.h * 0.004);
+
+    for (const part of bodyParts) {
+      drawPart(part, t, blink, gazeX, gazeY, mouthOpen);
+    }
+    // 話すときは開き口の表情差分を出す
+    if (speaking && openMouthPart) {
+      const part = openMouthPart;
+      ctx.save();
+      ctx.translate(part.x + part.width / 2, part.y + part.height / 2);
+      ctx.scale(part.scaleX ?? 1,
+        (part.scaleY ?? 1) * (0.4 + mouthOpen * 0.9));
+      ctx.drawImage(part.image, -part.width / 2, -part.height / 2,
+        part.width, part.height);
+      ctx.restore();
+    }
+    // 目パーツが無いモデルは肌色パッチでまばたきを表す
+    if (playing && motions.blink && !hasEyeParts && regions && blink > 0.05) {
+      for (const eye of regions.eyes) {
+        ctx.save();
+        ctx.globalAlpha = blink;
+        ctx.fillStyle = "#f7e3dc";
+        ctx.beginPath();
+        ctx.ellipse(eye.x + eye.w / 2, eye.y + eye.h / 2,
+          eye.w * 0.55, eye.h * 0.7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(70,40,45,.9)";
+        ctx.lineWidth = Math.max(1.5, eye.h * 0.08);
+        ctx.beginPath();
+        ctx.moveTo(eye.x, eye.y + eye.h / 2);
+        ctx.lineTo(eye.x + eye.w, eye.y + eye.h / 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    // 口パーツも開き口も無いモデルは楕円で口パク
+    if (speaking && !hasMouthPart && !openMouthPart && regions) {
+      const m = regions.mouth;
+      ctx.save();
+      ctx.fillStyle = "rgba(214,130,145,.95)";
+      ctx.beginPath();
+      ctx.ellipse(m.x + m.w / 2, m.y + m.h / 2,
+        m.w * 0.28, m.h * (0.12 + mouthOpen * 0.35), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
   raf = requestAnimationFrame(frame);
+
+  // ピンチ拡大・ドラッグ移動・ホイール
+  const pointers = new Map();
+  let pinchDist = 0, pinchZoom = 1, pinchMid = null, pinchPan = null;
+  canvas.addEventListener("pointerdown", event => {
+    canvas.setPointerCapture?.(event.pointerId);
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      pinchDist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      pinchZoom = userZoom;
+      pinchMid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      pinchPan = { x: panX, y: panY };
+    }
+  });
+  canvas.addEventListener("pointermove", event => {
+    const prev = pointers.get(event.pointerId);
+    if (!prev) return;
+    const dx = event.clientX - prev.x, dy = event.clientY - prev.y;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.size === 1) {
+      panX += dx; panY += dy;
+    } else if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      userZoom = Math.max(0.5, Math.min(8, pinchZoom * dist / pinchDist));
+      panX = pinchPan.x + ((a.x + b.x) / 2 - pinchMid.x);
+      panY = pinchPan.y + ((a.y + b.y) / 2 - pinchMid.y);
+    }
+  });
+  const endPointer = event => pointers.delete(event.pointerId);
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+  canvas.addEventListener("wheel", event => {
+    event.preventDefault();
+    userZoom = Math.max(0.5, Math.min(8,
+      userZoom * (event.deltaY < 0 ? 1.12 : 0.89)));
+  }, { passive: false });
+  canvas.addEventListener("dblclick", resetView);
+
+  function close() {
+    cancelAnimationFrame(raf);
+    resizeObserver?.disconnect();
+    window.removeEventListener("resize", resize);
+    speechSynthesis?.cancel();
+    modal.remove();
+  }
+
   modal.addEventListener("click", event => {
     const act = event.target.dataset?.act;
     if (!act) return;
-    if (act === "close") {
-      cancelAnimationFrame(raf);
-      speechSynthesis?.cancel();
-      modal.remove();
+    if (act === "close") close();
+    if (act === "fit") resetView();
+    if (act === "face") {
+      // 上部（顔まわり）を大きく。全身ボタンで戻れる
+      userZoom = 2.4;
+      const fit = currentFit();
+      panX = 0;
+      panY = fit ? bounds.h * fit.scale * (userZoom - 1) * 0.42 : 0;
+    }
+    if (act === "zoom-in") userZoom = Math.min(8, userZoom * 1.3);
+    if (act === "zoom-out") userZoom = Math.max(0.5, userZoom / 1.3);
+    if (act === "bg") {
+      bgKind = bgKind === "white" ? "checker"
+        : bgKind === "checker" ? "pink" : "white";
+      toast(bgKind === "checker" ? "背景：市松（透明チェック）"
+        : bgKind === "pink" ? "背景：ピンク" : "背景：白い風景");
     }
     if (act === "play") {
       playing = !playing;
@@ -565,6 +875,11 @@ function openPreviewModal(state) {
       speechSynthesis.speak(utter);
     }
   });
+  return modal;
+}
+
+function openPreviewModal(state) {
+  return openMotionPreview(state);
 }
 
 // 3. ワンタップ完成
