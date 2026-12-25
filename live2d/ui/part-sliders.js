@@ -364,25 +364,22 @@ export function openAnimationGuide(state) {
           style="min-width:44px;min-height:44px">✕</button>
       </div>
       <ol style="line-height:1.9;font-size:14px;padding-left:22px;margin:10px 0">
-        <li>下のタブで <b>「タイムライン」</b> を開く</li>
-        <li>動かしたい <b>パーツを選ぶ</b>（キャンバスでタップ、または「パーツ」タブの一覧から）</li>
-        <li><b>「＋ キーフレーム」</b> を押す → 今の姿が記録される</li>
-        <li>タイムラインの再生ヘッド（縦線）を少し右へ動かす</li>
-        <li><b>🎚️ パーツスライダー</b> で目を閉じたり、位置や回転を変える</li>
-        <li>もう一度 <b>「＋ キーフレーム」</b> を押す → 変わった姿が記録される</li>
-        <li><b>▶ 再生</b> で動くか確認。間は自動でなめらかにつながる</li>
+        <li>左のレールで <b>「動き」</b> を開く（タイムラインも記録ボタンもありません）</li>
+        <li><b>スライダーを動かす</b> → その場でキャラが動きます</li>
+        <li>まばたきや呼吸は <b>「自動で動く」</b> をONにするだけ。量と速さもスライダーで調整できます</li>
+        <li>パーツごとは下の <b>パーツスライダー</b> で目を閉じたり、位置や回転を変えられます</li>
         <li>できたら <b>「チャット用に書き出し」</b> → チャットでもその動きが再生される</li>
       </ol>
       <p style="font-size:13px;opacity:.85;line-height:1.7">
         コツ：最初と最後を同じ姿にすると、ループしても跳ねません。
-        まばたきなら「開く → 閉じる → 開く」の3つで十分です。</p>
+        「自動で動く」のまばたきと呼吸をONにするだけでも、生きてる感じになります。</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
         <button type="button" data-demo
           style="min-height:48px;padding:0 16px;flex:1">
           ✨ 試しにまばたきを作る</button>
         <button type="button" data-open-timeline
           style="min-height:48px;padding:0 16px;flex:1">
-          タイムラインを開く</button>
+          動きを開く</button>
       </div>
     </div>`;
   document.body.appendChild(modal);
@@ -406,7 +403,7 @@ export function openAnimationGuide(state) {
       if (!state.openSidePanel?.("timeline")) {
         document.body.classList.add("mobile-panel-timeline");
       }
-      toast("まばたきを作りました。▶ 再生を押してみてね");
+      toast("まばたきを作りました。「動き」で自動まばたきもONにできます");
     } else {
       toast(result.reason);
     }
