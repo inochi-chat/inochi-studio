@@ -438,7 +438,8 @@ export function initializePanelReset() {
   button.id = "panelResetButton";
   button.type = "button";
   button.className = "workspace-control-button";
-  button.textContent = "サイズ初期化";
+  button.textContent = "大きさ";
+  button.title = "サイズ初期化";
 
   button.addEventListener("click", () => {
     try {
