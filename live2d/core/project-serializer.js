@@ -738,4 +738,7 @@ export async function readProjectFile(state, file) {
   }
 
   return restoreProjectData(state, data);
+  state.physicsManager?.reset?.();
+  state.refreshPhysicsUI?.();
+  state.refreshSliderAnim?.({ force: true });
 }
