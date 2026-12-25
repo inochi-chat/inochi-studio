@@ -1,75 +1,75 @@
 
-import { createEditorState } from "./core/editor-state.js?v=5600";
-import { initializeEditor } from "./core/editor-init.js?v=5600";
-import { renderCanvas } from "./canvas/canvas-renderer.js?v=5600";
+import { createEditorState } from "./core/editor-state.js?v=5700";
+import { initializeEditor } from "./core/editor-init.js?v=5700";
+import { renderCanvas } from "./canvas/canvas-renderer.js?v=5700";
 
-import { initializePhysicsManager } from "./physics/physics-manager.js?v=5600";
-import { initializePhysicsUI } from "./physics/physics-ui.js?v=5600";
-import { initializePartGroups } from "./parts/part-groups.js?v=5600";
+import { initializePhysicsManager } from "./physics/physics-manager.js?v=5700";
+import { initializePhysicsUI } from "./physics/physics-ui.js?v=5700";
+import { initializePartGroups } from "./parts/part-groups.js?v=5700";
 
-import { initializeDeformerManager } from "./deformers/deformer-manager.js?v=5600";
-import { initializeDeformerUI } from "./deformers/deformer-ui.js?v=5600";
+import { initializeDeformerManager } from "./deformers/deformer-manager.js?v=5700";
+import { initializeDeformerUI } from "./deformers/deformer-ui.js?v=5700";
 
-import { initializeHistory } from "./core/history-manager.js?v=5600";
-import { initializeHistoryControls } from "./core/history-controls.js?v=5600";
+import { initializeHistory } from "./core/history-manager.js?v=5700";
+import { initializeHistoryControls } from "./core/history-controls.js?v=5700";
 
 import {
   initializePanelResizer,
   initializeTimelineToggle,
   initializePanelReset
-} from "./core/panel-controls.js?v=5600";
+} from "./core/panel-controls.js?v=5700";
 
-import { initializeProjectControls } from "./core/project-controls.js?v=5600";
+import { initializeProjectControls } from "./core/project-controls.js?v=5700";
 
-import { initializeParameterControls } from "./parameters/parameter-controls.js?v=5600";
-import { renderParameterUI } from "./parameters/parameter-ui.js?v=5600";
+import { initializeParameterControls } from "./parameters/parameter-controls.js?v=5700";
+import { renderParameterUI } from "./parameters/parameter-ui.js?v=5700";
 
-import { initializeAutoBlink } from "./animation/auto-blink.js?v=5600";
-import { initializeSimpleBlinkSetup } from "./animation/simple-blink-setup.js?v=5600";
-import { initializeAnimationControls } from "./animation/animation-controls.js?v=5600";
-import { initializeKeyframeEditor } from "./animation/keyframe-editor.js?v=5600";
-import { initializeTimelineUI } from "./animation/timeline-ui.js?v=5600";
+import { initializeAutoBlink } from "./animation/auto-blink.js?v=5700";
+import { initializeSimpleBlinkSetup } from "./animation/simple-blink-setup.js?v=5700";
+import { initializeAnimationControls } from "./animation/animation-controls.js?v=5700";
+import { initializeKeyframeEditor } from "./animation/keyframe-editor.js?v=5700";
+import { initializeTimelineUI } from "./animation/timeline-ui.js?v=5700";
 
-import { initializeMeshManager } from "./mesh/mesh-manager.js?v=5600";
-import { initializeMeshEditor } from "./mesh/mesh-editor.js?v=5600";
-import { initializeMeshControls } from "./mesh/mesh-controls.js?v=5600";
+import { initializeMeshManager } from "./mesh/mesh-manager.js?v=5700";
+import { initializeMeshEditor } from "./mesh/mesh-editor.js?v=5700";
+import { initializeMeshControls } from "./mesh/mesh-controls.js?v=5700";
 
-import { initializeEditorMenu } from "./ui/editor-menu.js?v=5600";
-import { initializeChatLink } from "./core/chat-link.js?v=5600";
+import { initializeEditorMenu } from "./ui/editor-menu.js?v=5700";
+import { initializeChatLink } from "./core/chat-link.js?v=5700";
 
-import { initializeMobileUsability } from "./ui/mobile-usability.js?v=5600";
-import { initializeTopBar } from "./ui/topbar.js?v=5600";
+import { initializeMobileUsability } from "./ui/mobile-usability.js?v=5700";
+import { initializeTopBar } from "./ui/topbar.js?v=5700";
 
-import { initializeFeaturePack } from "./ui/feature-pack.js?v=5600";
-import { initializeFeaturesAll } from "./ui/features-all.js?v=5600";
+import { initializeFeaturePack } from "./ui/feature-pack.js?v=5700";
+import { initializeFeaturesAll } from "./ui/features-all.js?v=5700";
 
-import { initializeAiCutout } from "./ai/ai-cutout.js?v=5600";
-import { initializeSheetSlicer } from "./ui/sheet-slicer.js?v=5600";
-import { initializeSheetPartsImport } from "./ui/sheet-parts-import.js?v=5600";
-import { initializeInpaint } from "./ui/inpaint.js?v=5600";
+import { initializeAiCutout } from "./ai/ai-cutout.js?v=5700";
+import { initializeSheetSlicer } from "./ui/sheet-slicer.js?v=5700";
+import { initializeSheetPartsImport } from "./ui/sheet-parts-import.js?v=5700";
+import { initializeInpaint } from "./ui/inpaint.js?v=5700";
 
-import { initializeSelectTools } from "./ui/select-tools.js?v=5600";
-import { initializePartWand } from "./ui/part-wand.js?v=5600";
-import { initializePartExport } from "./ui/part-export.js?v=5600";
-import { initializeScaleTool } from "./ui/scale-tool.js?v=5600";
+import { initializeSelectTools } from "./ui/select-tools.js?v=5700";
+import { initializePartWand } from "./ui/part-wand.js?v=5700";
+import { initializePartExport } from "./ui/part-export.js?v=5700";
+import { initializeScaleTool } from "./ui/scale-tool.js?v=5700";
 
-import { initializeMeshPoints } from "./ui/mesh-points.js?v=5600";
-import { initializePartSelect } from "./ui/part-select.js?v=5600";
-import { initializeSoloLock } from "./ui/solo-lock.js?v=5600";
+import { initializeMeshPoints } from "./ui/mesh-points.js?v=5700";
+import { initializePartSelect } from "./ui/part-select.js?v=5700";
+import { initializeSoloLock } from "./ui/solo-lock.js?v=5700";
 
-import { initializeLightExport } from "./ui/light-export.js?v=5600";
-import { initializeClippingMask } from "./ui/clipping-mask.js?v=5600";
-import { initializeAutoMesh } from "./ui/auto-mesh.js?v=5600";
-import { initializeProjectBackup } from "./ui/project-backup.js?v=5600";
-import { initializePartSliders } from "./ui/part-sliders.js?v=5600";
-import { initializeSliderAnim } from "./ui/slider-anim.js?v=5600";
+import { initializeLightExport } from "./ui/light-export.js?v=5700";
+import { initializeClippingMask } from "./ui/clipping-mask.js?v=5700";
+import { initializeAutoMesh } from "./ui/auto-mesh.js?v=5700";
+import { initializeProjectBackup } from "./ui/project-backup.js?v=5700";
+import { initializePartSliders } from "./ui/part-sliders.js?v=5700";
+import { initializeSliderAnim } from "./ui/slider-anim.js?v=5700";
 
-import { initializeSettingsOrganizer } from "./ui/settings-organizer.js?v=5600";
-import { initializeSettingsPanelLayout } from "./ui/settings-panel-layout.js?v=5600";
-import { initializeSidePanels } from "./ui/side-panels.js?v=5600";
-import { initializeShortLabels } from "./ui/short-labels.js?v=5600";
-import { initializeUsabilityPolish } from "./ui/usability-polish.js?v=5600";
-import { installAppDialog, showAppMessage } from "./ui/app-dialog.js?v=5600";
+import { initializeSettingsOrganizer } from "./ui/settings-organizer.js?v=5700";
+import { initializeSettingsPanelLayout } from "./ui/settings-panel-layout.js?v=5700";
+import { initializeSidePanels } from "./ui/side-panels.js?v=5700";
+import { initializeShortLabels } from "./ui/short-labels.js?v=5700";
+import { initializeUsabilityPolish } from "./ui/usability-polish.js?v=5700";
+import { installAppDialog, showAppMessage } from "./ui/app-dialog.js?v=5700";
 
 // alert をアプリ内ダイアログへ（confirm/prompt は同期戻り値のため標準のまま）
 installAppDialog();
