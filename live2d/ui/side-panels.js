@@ -139,7 +139,19 @@ export function initializeSidePanels(state) {
     moved.push({ node, placeholder, pane });
   }
 
+  // ✨便利機能／🌟新機能は、どこに埋まっていても便利ペインへ救出する。
+  // （feature-pack の挿入バグでパーツ一覧の中に入っていた経緯があるため、
+  //   直接の子だけを見る collect では拾えない場合への保険 ?v=4600）
+  function rescueFeatureSections() {
+    moveNode(document.getElementById("featurePack"), panes.features);
+    moveNode(document.getElementById("featuresAllPanel"), panes.features);
+  }
+
   function collectAndMove() {
+    // 先に便利機能を救出してから他を振り分ける
+    // （パーツ一覧の中に埋まっていると一緒に部品ペインへ行ってしまう）
+    rescueFeatureSections();
+
     // ツール欄（モバイルではツール箱の中にある）
     moveNode(document.getElementById("toolSection"), panes.tools);
 
@@ -245,6 +257,8 @@ export function initializeSidePanels(state) {
       closeDrawer();
       return true;
     }
+    // 後から作られた／埋まった便利機能セクションも開くたびに救出する
+    if (id === "features") rescueFeatureSections();
     current = id;
     document.body.dataset.drawer = id;
     document.body.classList.add("side-drawer-open");
