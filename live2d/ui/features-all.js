@@ -50,24 +50,83 @@ function guideRect(state, name) {
   return part ? { x: part.x, y: part.y, w: part.width, h: part.height } : null;
 }
 
-// 目・口の位置：ガイドがあればそれ、無ければ顔の目安
+// 目・口の位置：実際の目・口パーツ → ガイド → 顔の目安 の順
+const EYE_RE = /eye|目|瞳|虹彩|白目|まつ毛|eyelash|iris/i;
+const MOUTH_RE = /mouth|口/i;
+const NOT_FACE_RE = /眉|brow|expression:|region:/i;
+
+function partRect(part) {
+  return { x: part.x, y: part.y, w: part.width, h: part.height, part };
+}
+
 function faceRegions(state) {
   const base = basePart(state);
   if (!base) return null;
-  const eyes = [guideRect(state, "region:eye0"),
+  const parts = (state.parts || []).filter(part =>
+    part.image && part.visible !== false
+    && !NOT_FACE_RE.test(String(part.name || "")));
+  const eyeParts = parts.filter(part =>
+    EYE_RE.test(String(part.name || ""))
+    || ["目", "虹彩", "まつ毛", "白目"].includes(part.category));
+  // 虹彩だけのパーツは小さいので、まつ毛・目を優先し左右で2つに絞る
+  const ranked = [...eyeParts].sort((a, b) =>
+    (b.width * b.height) - (a.width * a.height));
+  const picked = [];
+  for (const part of ranked) {
+    const cx = part.x + part.width / 2;
+    if (picked.some(q => Math.abs(q.x + q.width / 2 - cx)
+        < Math.max(part.width, q.width) * 0.6)) continue;
+    picked.push(part);
+    if (picked.length >= 2) break;
+  }
+  const eyes = picked.sort((a, b) => a.x - b.x).map(partRect);
+  const mouthPart = parts
+    .filter(part => MOUTH_RE.test(String(part.name || ""))
+      || part.category === "口")
+    .sort((a, b) => b.width * b.height - a.width * a.height)[0];
+  const guideEyes = [guideRect(state, "region:eye0"),
     guideRect(state, "region:eye1")].filter(Boolean);
-  const mouth = guideRect(state, "region:mouth");
-  if (eyes.length && mouth) return { base, eyes, mouth };
+  const guideMouth = guideRect(state, "region:mouth");
   const w = base.width, h = base.height;
   return {
     base,
-    eyes: [
+    eyes: eyes.length ? eyes : (guideEyes.length ? guideEyes : [
       { x: base.x + w * 0.34, y: base.y + h * 0.20, w: w * 0.12, h: h * 0.045 },
       { x: base.x + w * 0.54, y: base.y + h * 0.20, w: w * 0.12, h: h * 0.045 }
-    ],
-    mouth: { x: base.x + w * 0.45, y: base.y + h * 0.30, w: w * 0.10, h: h * 0.04 }
+    ]),
+    mouth: mouthPart ? partRect(mouthPart) : (guideMouth || {
+      x: base.x + w * 0.45, y: base.y + h * 0.30, w: w * 0.10, h: h * 0.04
+    }),
+    fromParts: Boolean(eyes.length || mouthPart)
   };
 }
+
+// 肌色をイラストから拾う（失敗したら既定色）
+function sampleSkin(state, regions) {
+  try {
+    const img = regions.base.image;
+    const canvas = document.createElement("canvas");
+    canvas.width = 64; canvas.height = 64;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, 64, 64);
+    const data = ctx.getImageData(0, 0, 64, 64).data;
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const [R, G, B, A] = [data[i], data[i+1], data[i+2], data[i+3]];
+      // 肌っぽい明るい暖色だけ集める
+      if (A > 200 && R > 200 && G > 150 && B > 120
+          && R >= G && G >= B && R - B < 90) {
+        r += R; g += G; b += B; n++;
+      }
+    }
+    if (n > 20) {
+      return `rgb(${Math.round(r/n)},${Math.round(g/n)},${Math.round(b/n)})`;
+    }
+  } catch (error) { /* 拾えなければ既定色 */ }
+  return "#f7e3dc";
+}
+
+let SKIN = "#f7e3dc";
 
 function patchCanvas(w, h, draw) {
   const canvas = document.createElement("canvas");
@@ -79,8 +138,8 @@ function patchCanvas(w, h, draw) {
 
 function skinPatch(ctx, w, h) {
   const grad = ctx.createRadialGradient(w/2, h/2, h*0.15, w/2, h/2, w*0.55);
-  grad.addColorStop(0, "#f7e3dc");
-  grad.addColorStop(0.75, "#f7e3dc");
+  grad.addColorStop(0, SKIN);
+  grad.addColorStop(0.75, SKIN);
   grad.addColorStop(1, "rgba(247,227,220,0)");
   ctx.fillStyle = grad;
   ctx.beginPath();
@@ -110,6 +169,59 @@ function mouthLine(ctx, w, h, curve) {
   ctx.stroke();
 }
 
+function closedEye(ctx, w, h, curve) {
+  eyeLine(ctx, w, h, curve);
+  // まつ毛の小さい線
+  ctx.strokeStyle = "rgba(70,40,45,.85)";
+  ctx.lineWidth = Math.max(2, h * 0.06);
+  ctx.lineCap = "round";
+  for (const t of [0.25, 0.5, 0.75]) {
+    const x = w * (0.12 + 0.76 * t);
+    const y = h * (0.5 + curve * 2 * t * (1 - t) * 2 - curve * 0.0)
+      + h * curve * 0.5;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - w * 0.02, y + h * 0.10);
+    ctx.stroke();
+  }
+}
+
+function halfEye(ctx, w, h) {
+  // 上半分を肌色で覆って半目にし、まぶたの線を引く
+  skinPatch(ctx, w, h);
+  ctx.strokeStyle = "rgba(70,40,45,.9)";
+  ctx.lineWidth = Math.max(2.5, h * 0.09);
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(w * 0.12, h * 0.52);
+  ctx.quadraticCurveTo(w / 2, h * 0.66, w * 0.88, h * 0.52);
+  ctx.stroke();
+}
+
+function openMouth(ctx, w, h, openness = 1) {
+  skinPatch(ctx, w, h);
+  const mw = w * 0.30, mh = h * 0.34 * openness;
+  // 口の中（薄いピンク、怖くならない色）
+  ctx.fillStyle = "rgba(216,130,145,.95)";
+  ctx.beginPath();
+  ctx.ellipse(w / 2, h / 2, mw, mh, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // 舌の明るい部分
+  ctx.fillStyle = "rgba(244,170,180,.95)";
+  ctx.beginPath();
+  ctx.ellipse(w / 2, h / 2 + mh * 0.45, mw * 0.62, mh * 0.42,
+    0, 0, Math.PI * 2);
+  ctx.fill();
+  // 上唇の線
+  ctx.strokeStyle = "rgba(196,112,122,.9)";
+  ctx.lineWidth = Math.max(2, h * 0.06);
+  ctx.beginPath();
+  ctx.moveTo(w / 2 - mw, h / 2 - mh * 0.35);
+  ctx.quadraticCurveTo(w / 2, h / 2 - mh * 1.05,
+    w / 2 + mw, h / 2 - mh * 0.35);
+  ctx.stroke();
+}
+
 async function canvasImage(canvas) {
   const img = new Image();
   img.src = canvas.toDataURL("image/png");
@@ -117,46 +229,110 @@ async function canvasImage(canvas) {
   return img;
 }
 
-// 1. 表情差分を生成して expression:* パーツとして追加
+// 1. 目・口の表情差分を自動生成（expression:* パーツ、チャット互換名）
+const AUTO_EXPRESSION_RE =
+  /^expression:(smile|closed-eyes|half-eyes|sad|surprise|closed-mouth|open-mouth)/;
+
 export async function generateExpressions(state) {
   const regions = faceRegions(state);
   if (!regions) { toast("先に画像を読み込んでね"); return 0; }
-  // 古い表情差分を消す
-  state.parts = state.parts.filter(
-    p => !String(p.name).startsWith("expression:"));
-  let count = 0;
-  const add = async (name, rect, draw) => {
-    const canvas = patchCanvas(rect.w * 1.5, rect.h * 2.2, draw);
+  SKIN = sampleSkin(state, regions);
+  // 前回自動生成した分だけ消す（手作りの表情パーツは残す）
+  state.parts = state.parts.filter(part =>
+    !(part.autoExpression
+      || AUTO_EXPRESSION_RE.test(String(part.name || ""))));
+  const made = [];
+  const add = async (name, rect, draw, label) => {
+    // 元パーツより少し大きく、高解像度で描いて配置は元の大きさに合わせる
+    const dispW = Math.max(24, rect.w * 1.35);
+    const dispH = Math.max(16, rect.h * 2.0);
+    const scale = Math.max(1, 160 / dispW);
+    const canvas = patchCanvas(dispW * scale, dispH * scale, draw);
     const image = await canvasImage(canvas);
     const part = createPart(state, {
       name, image,
-      x: rect.x + rect.w/2 - canvas.width/2,
-      y: rect.y + rect.h/2 - canvas.height/2,
-      width: canvas.width, height: canvas.height
+      x: rect.x + rect.w / 2 - dispW / 2,
+      y: rect.y + rect.h / 2 - dispH / 2,
+      width: dispW, height: dispH
     });
     part.visible = false; // チャット側で必要なときだけ出す
-    count++;
+    part.autoExpression = true;
+    part.category = name.includes("mouth") ? "口" : "目";
+    made.push({ part, label, url: canvas.toDataURL("image/png") });
   };
   for (const [i, eye] of regions.eyes.entries()) {
-    await add(`expression:smile-eye${i}`, eye, (c,w,h) => eyeLine(c,w,h,-0.28));
-    await add(`expression:closed-eyes-eye${i}`, eye, (c,w,h) => eyeLine(c,w,h,0.22));
-    await add(`expression:sad-eye${i}`, eye, (c,w,h) => eyeLine(c,w,h,0.30));
+    const side = regions.eyes.length > 1 ? (i === 0 ? "左" : "右") : "";
+    await add(`expression:closed-eyes-eye${i}`, eye,
+      (c, w, h) => closedEye(c, w, h, 0.20), `${side}目・閉じ目`);
+    await add(`expression:half-eyes-eye${i}`, eye,
+      (c, w, h) => halfEye(c, w, h), `${side}目・半目`);
+    await add(`expression:smile-eye${i}`, eye,
+      (c, w, h) => closedEye(c, w, h, -0.30), `${side}目・笑い目`);
+    await add(`expression:sad-eye${i}`, eye,
+      (c, w, h) => closedEye(c, w, h, 0.32), `${side}目・困り目`);
   }
   const m = regions.mouth;
-  await add("expression:smile-mouth", m, (c,w,h) => mouthLine(c,w,h,0.34));
-  await add("expression:sad-mouth", m, (c,w,h) => mouthLine(c,w,h,-0.30));
-  await add("expression:closed-mouth-mouth", m, (c,w,h) => mouthLine(c,w,h,0));
-  await add("expression:surprise-mouth", m, (c,w,h) => {
-    skinPatch(c,w,h);
-    c.fillStyle = "rgba(190,110,120,.9)";
-    c.beginPath();
-    c.ellipse(w/2, h/2, w*0.16, h*0.30, 0, 0, Math.PI*2);
-    c.fill();
-  });
+  await add("expression:closed-mouth-mouth", m,
+    (c, w, h) => mouthLine(c, w, h, 0), "口・閉じ口");
+  await add("expression:smile-mouth", m,
+    (c, w, h) => mouthLine(c, w, h, 0.36), "口・笑い口");
+  await add("expression:open-mouth-mouth", m,
+    (c, w, h) => openMouth(c, w, h, 1), "口・開き口");
+  await add("expression:sad-mouth", m,
+    (c, w, h) => mouthLine(c, w, h, -0.30), "口・困り口");
+  await add("expression:surprise-mouth", m,
+    (c, w, h) => openMouth(c, w, h, 0.7), "口・驚き口");
   state.refreshPartList?.();
   state.requestRender?.();
-  toast(`表情差分を${count}個作りました。書き出しに含まれます`);
-  return count;
+  toast(`目・口の表情差分を${made.length}個作りました`
+    + (regions.fromParts ? "（目・口パーツの位置に合わせました）" : ""));
+  openExpressionPreview(state, made);
+  return made.length;
+}
+
+// 作った差分のプレビュー（タップでキャンバス表示を切り替え）
+function openExpressionPreview(state, made) {
+  document.querySelector(".expression-preview-modal")?.remove();
+  const modal = document.createElement("div");
+  modal.className = "features-all-modal expression-preview-modal";
+  modal.innerHTML = `
+    <div class="features-all-sheet">
+      <h3>👁👄 作った目・口（${made.length}個）</h3>
+      <p class="features-all-note">タップするとキャンバスに出して確認できます。
+      もう一度タップで隠れます。普段は隠れたままでOK（チャットで自動で出ます）</p>
+      <div class="expression-preview-grid"
+        style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"></div>
+      <div class="features-all-row">
+        <button type="button" data-act="hide-all">全部隠す</button>
+        <button type="button" data-act="close">閉じる</button>
+      </div>
+    </div>`;
+  const grid = modal.querySelector(".expression-preview-grid");
+  for (const item of made) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.style.cssText = "min-height:64px;border-radius:12px;padding:6px";
+    button.innerHTML =
+      `<img alt="" src="${item.url}" style="max-width:100%;max-height:40px">`
+      + `<div style="font-size:12px">${item.label}</div>`;
+    button.addEventListener("click", () => {
+      item.part.visible = !item.part.visible;
+      button.style.outline = item.part.visible
+        ? "3px solid #f48fb1" : "";
+      state.requestRender?.();
+    });
+    grid.appendChild(button);
+  }
+  modal.addEventListener("click", event => {
+    const act = event.target.dataset?.act;
+    if (act === "hide-all") {
+      for (const item of made) item.part.visible = false;
+      grid.querySelectorAll("button").forEach(b => b.style.outline = "");
+      state.requestRender?.();
+    }
+    if (act === "close") modal.remove();
+  });
+  document.body.appendChild(modal);
 }
 
 // 4. 背景生成（canvas描画、外部サービス不要）
@@ -433,7 +609,8 @@ export function initializeFeaturesAll(state) {
   panel.className = "panel-section features-all-panel";
   panel.innerHTML = `
     <div class="panel-title">🌟 新機能</div>
-    <button type="button" data-fa="expressions">😊 表情差分を作る</button>
+    <button type="button" data-fa="expressions">👁👄 目・口を自動で作る</button>
+    <button type="button" data-fa="autoblink">👁 自動まばたき：OFF</button>
     <button type="button" data-fa="preview">▶️ 動き・声プレビュー</button>
     <button type="button" data-fa="background">🖼 背景を作る</button>
     <button type="button" data-fa="onetap">🚀 ワンタップ完成</button>
@@ -441,9 +618,22 @@ export function initializeFeaturesAll(state) {
   const leftPanel = document.querySelector(".left-panel");
   if (leftPanel) leftPanel.appendChild(panel);
   else document.body.appendChild(panel);
+  const blinkButton = panel.querySelector('[data-fa="autoblink"]');
+  const syncBlink = () => {
+    if (blinkButton) {
+      blinkButton.textContent = state.autoBlink?.isEnabled()
+        ? "👁 自動まばたき：ON" : "👁 自動まばたき：OFF";
+    }
+  };
+  document.addEventListener("inochi:auto-blink", syncBlink);
+  syncBlink();
   panel.addEventListener("click", event => {
     const action = event.target.dataset?.fa;
     if (action === "expressions") generateExpressions(state);
+    if (action === "autoblink") {
+      if (state.autoBlink) state.autoBlink.toggle();
+      else toast("自動まばたきの準備ができていません。再読み込みしてね");
+    }
     if (action === "preview") openPreviewModal(state);
     if (action === "background") openBackgroundModal();
     if (action === "onetap") oneTapComplete(state);
