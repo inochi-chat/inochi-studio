@@ -4,34 +4,47 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#191a27">
+  <meta name="theme-color" content="#fff7f9">
 
   <title>Inochi Studio - Live2D Editor</title>
 
   <!-- 共通ホームCSS -->
   <link rel="stylesheet" href="../shared/home.css">
+  <style>
+    /* 初期ちらつき防止: サイドパネルが付くまで旧レイアウトを見せない */
+    html { background: #fff7f9; }
+    @media (max-width: 820px) {
+      body:not(.side-panels-on) .left-panel,
+      body:not(.side-panels-on) .right-panel,
+      body:not(.side-panels-on) .timeline-panel {
+        visibility: hidden;
+        animation: inochi-reveal 0s 1.5s forwards;
+      }
+      @keyframes inochi-reveal { to { visibility: visible; } }
+    }
+  </style>
 
   <!-- 既存CSS -->
-  <link rel="stylesheet" href="./styles/editor.css?v=4300">
-  <link rel="stylesheet" href="./styles/workspace-layout.css?v=4300">
-  <link rel="stylesheet" href="./styles/workspace-features.css?v=4300">
+  <link rel="stylesheet" href="./styles/editor.css?v=4400">
+  <link rel="stylesheet" href="./styles/workspace-layout.css?v=4400">
+  <link rel="stylesheet" href="./styles/workspace-features.css?v=4400">
 
   <!-- 分割CSS -->
-  <link rel="stylesheet" href="./styles/base.css?v=4300">
-  <link rel="stylesheet" href="./styles/header.css?v=4300">
-  <link rel="stylesheet" href="./styles/panels.css?v=4300">
-  <link rel="stylesheet" href="./styles/canvas.css?v=4300">
-  <link rel="stylesheet" href="./styles/tools.css?v=4300">
-  <link rel="stylesheet" href="./styles/parts.css?v=4300">
-  <link rel="stylesheet" href="./styles/painting.css?v=4300">
-  <link rel="stylesheet" href="./styles/parameters.css?v=4300">
-  <link rel="stylesheet" href="./styles/deformers.css?v=4300">
-  <link rel="stylesheet" href="./styles/timeline.css?v=4300">
-  <link rel="stylesheet" href="./styles/physics.css?v=4300">
-  <link rel="stylesheet" href="./styles/features.css?v=4300">
+  <link rel="stylesheet" href="./styles/base.css?v=4400">
+  <link rel="stylesheet" href="./styles/header.css?v=4400">
+  <link rel="stylesheet" href="./styles/panels.css?v=4400">
+  <link rel="stylesheet" href="./styles/canvas.css?v=4400">
+  <link rel="stylesheet" href="./styles/tools.css?v=4400">
+  <link rel="stylesheet" href="./styles/parts.css?v=4400">
+  <link rel="stylesheet" href="./styles/painting.css?v=4400">
+  <link rel="stylesheet" href="./styles/parameters.css?v=4400">
+  <link rel="stylesheet" href="./styles/deformers.css?v=4400">
+  <link rel="stylesheet" href="./styles/timeline.css?v=4400">
+  <link rel="stylesheet" href="./styles/physics.css?v=4400">
+  <link rel="stylesheet" href="./styles/features.css?v=4400">
 
   <!-- モバイルCSSは最後 -->
-  <link rel="stylesheet" href="./styles/mobile-redesign.css?v=4300">
+  <link rel="stylesheet" href="./styles/mobile-redesign.css?v=4400">
 </head>
 
 <body class="live2d-editor">
@@ -239,7 +252,7 @@
 
   <!-- メインJavaScript -->
   <noscript><p style="padding:20px">Inochi Studio を使うには JavaScript を有効にしてね。</p></noscript>
-  <script type="module" src="./main.js?v=4300"></script>
+  <script type="module" src="./main.js?v=4400"></script>
 
 </body>
 </html>
