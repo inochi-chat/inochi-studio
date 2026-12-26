@@ -447,15 +447,21 @@ export function initializeMobileUsability(state) {
 
   dbGet().then(saved => {
     if (!saved?.data || (state.parts || []).length) return;
+    // バナーは1つだけ (再初期化・縦横回転でも重ねない) (?v=7600)
+    if (document.querySelector(".restore-banner")) return;
 
     const banner = document.createElement("div");
 
     banner.className = "restore-banner";
+    banner.id = "restoreBanner";
 
     const when = new Date(saved.savedAt).toLocaleString("ja-JP");
+    // 復元できる中身が分かるようパーツ数も出す (1パーツでも表示)
+    const savedPartCount = Array.isArray(saved.data.parts)
+      ? saved.data.parts.length : 0;
 
     banner.innerHTML = `
-      <span>前回の作業が残っています（${when}）</span>
+      <span>前回の作業が残っています（${when}／パーツ${savedPartCount}個）</span>
       <button type="button" data-restore="yes">続きから作る</button>
       <button type="button" data-restore="no">新しく始める</button>
       <button type="button" data-restore="close" aria-label="閉じる（自動保存は残ります）" title="閉じる（自動保存は残ります）">✕</button>
@@ -503,10 +509,12 @@ export function initializeMobileUsability(state) {
 
         state.requestRender?.();
         state.requestTimelineRender?.();
+        state.syncCanvasEmpty?.();
 
         updateGuide();
 
-        showToast("前回の作業を復元しました");
+        showToast("前回の作業を復元しました（パーツ"
+          + `${(state.parts || []).length}個）`);
       } catch (error) {
         console.error(error);
 
