@@ -14,7 +14,8 @@ import { recordHistory } from "../core/history-manager.js";
 import {
   applyChatRigPreset,
   downloadChatCharacter
-} from "../core/chat-link.js?v=1210";
+} from "../core/chat-link.js?v=6100";
+import { normalizeExportPose } from "../core/project-serializer.js?v=6100";
 
 // ---------- 共通 ----------
 function toast(message) {
@@ -521,10 +522,22 @@ function enhancePart(state) {
 
 // ---------- PNG書き出し ----------
 function exportPng(state) {
-  const parts = (state.parts || []).filter(
+  const liveParts = (state.parts || []).filter(
     part => part.visible !== false && part.image
       && !String(part.name || "").startsWith("region:"));
-  if (!parts.length) { toast("パーツがありません"); return; }
+  if (!liveParts.length) { toast("パーツがありません"); return; }
+  // D-1: PNGも基準姿勢で書き出す。複製パーツだけを正規化し、
+  // 画面上の姿勢・自動モーションはそのまま継続する。
+  const exportData = {
+    parts: liveParts.map(part => ({ ...part })),
+    parameters: (state.parameters || []).map(item => ({ ...item })),
+    bindings: state.bindings || [],
+    animations: state.animations || [],
+    deformers: [],
+    meshes: []
+  };
+  normalizeExportPose(exportData, state);
+  const parts = exportData.parts;
   const minX = Math.min(...parts.map(p => p.x));
   const minY = Math.min(...parts.map(p => p.y));
   const maxX = Math.max(...parts.map(p => p.x + p.width));
