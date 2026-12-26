@@ -148,7 +148,7 @@ export function createPaintLayer(state) {
 
   recordHistory(state);
 
-  state.paintLayers.push(layer);
+  state.paintLayers.unshift(layer); // 先頭=最前面。追加直後から上に描ける
   state.activePaintLayerId = layer.id;
 
   recordHistory(state);
