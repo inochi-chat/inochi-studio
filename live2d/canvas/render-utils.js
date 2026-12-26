@@ -10,10 +10,9 @@ export function shouldShowMeshPoints(state) {
   if (mode === "always") return true;
   if (mode === "never") return false;
 
-  return (
-    state.activeTool === "mesh" ||
-    state.activeTool === "deform"
-  );
+  // B-1: meshツールではシアンのメッシュだけ、deformではオレンジだけ。
+  // 両方出すと「見えるのに掴めない」点ができる。
+  return state.activeTool === "mesh";
 }
 
 // ========================================
@@ -148,12 +147,12 @@ export function partPointToScreen(state, part, localX, localY) {
 
   return {
     x:
-      ((part.x || 0) + pivotX + rotatedX) *
+      ((part.x || 0) + (part.physicsOffsetX || 0) + pivotX + rotatedX) *
       scale +
       (state.panX || 0),
 
     y:
-      ((part.y || 0) + pivotY + rotatedY) *
+      ((part.y || 0) + (part.physicsOffsetY || 0) + pivotY + rotatedY) *
       scale +
       (state.panY || 0)
   };
