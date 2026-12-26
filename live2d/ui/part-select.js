@@ -87,6 +87,9 @@ export function candidatesAt(state, point, zoom, options = {}) {
   for (let i = parts.length - 1; i >= 0; i--) {
     const part = parts[i];
     if (!part.image) continue;
+    // ガイド表示OFFの間は、見えないガイドがタップを奪わない
+    if (String(part.name || "").startsWith("region:")
+        && state.showRegionGuides !== true) continue;
     if (!part.visible && !options.includeHidden) continue;
     if (part.locked && !options.includeLocked) continue;
     const local = screenToPartLocal(state, point, part, zoom);
