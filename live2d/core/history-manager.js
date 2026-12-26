@@ -59,6 +59,7 @@ function createSnapshot(state) {
     expressions: cloneValue(state.expressions || []),
     bindings: cloneValue(state.bindings || []),
     animations: cloneValue(state.animations || []),
+    partGroups: cloneValue(state.partGroups || []),
 
     // レイヤーの全設定を保存
     paintLayers: cloneValue(state.paintLayers || []),
@@ -300,6 +301,9 @@ function restoreSnapshot(state, snapshot) {
   state.expressions = cloneValue(snapshot.expressions || []);
   state.bindings = cloneValue(snapshot.bindings);
   state.animations = cloneValue(snapshot.animations);
+  if (Array.isArray(snapshot.partGroups) && snapshot.partGroups.length) {
+    state.partGroups = cloneValue(snapshot.partGroups);
+  }
 
   // ペイントレイヤーを復元
   state.paintLayers = normalizePaintLayers(
@@ -492,7 +496,18 @@ export function recordHistory(state) {
   }
 
   const snapshot = createSnapshot(state);
-
+  // 同一スナップショットの連続記録 (前後2回記録) でUndoが空振りしないよう除去
+  try {
+    const key = JSON.stringify(snapshot, (k, v) =>
+      (typeof HTMLImageElement !== "undefined" && v instanceof HTMLImageElement) ||
+      (typeof HTMLCanvasElement !== "undefined" && v instanceof HTMLCanvasElement)
+        ? "[img]" : v);
+    if (state._lastHistoryKey === key && state.historyIndex === state.history.length - 1) {
+      updateHistoryButtons(state);
+      return;
+    }
+    state._lastHistoryKey = key;
+  } catch {}
   state.history = state.history.slice(
     0,
     state.historyIndex + 1
