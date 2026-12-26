@@ -309,7 +309,9 @@ function applyDeformerBinding(target, binding, value) {
   }
 
   if (typeof target[binding.property] !== "number") {
-    return false;
+    // 復元データで未設定のことがある。既定値で初期化して連動を効かせる
+    target[binding.property] =
+      binding.property.startsWith("scale") ? 1 : 0;
   }
   if ((binding.property === "width" || binding.property === "height") && target.warp?.vertices) {
     const old = target[binding.property] || 1;
@@ -438,7 +440,10 @@ function applyPartBinding(target, binding, value) {
   }
 
   if (typeof target[binding.property] !== "number") {
-    return false;
+    // scaleY/opacity 未設定のパーツでも連動が無効にならないよう初期化
+    target[binding.property] =
+      binding.property.startsWith("scale") || binding.property === "opacity"
+        ? 1 : 0;
   }
 
   target[binding.property] = value;
