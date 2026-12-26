@@ -311,9 +311,23 @@ function applyDeformerBinding(target, binding, value) {
   if (typeof target[binding.property] !== "number") {
     return false;
   }
-
+  if ((binding.property === "width" || binding.property === "height") && target.warp?.vertices) {
+    const old = target[binding.property] || 1;
+    const ratio = old ? value / old : 1;
+    if (Number.isFinite(ratio) && ratio > 0) {
+      for (const v of target.warp.vertices) {
+        if (binding.property === "width") { v.x *= ratio; if (Number.isFinite(v.originalX)) v.originalX *= ratio; }
+        else { v.y *= ratio; if (Number.isFinite(v.originalY)) v.originalY *= ratio; }
+      }
+    }
+  }
+  if (binding.property === "rotation") {
+    const lo = target.minRotation, hi = target.maxRotation;
+    if (Number.isFinite(lo)) value = Math.max(lo, value);
+    if (Number.isFinite(hi)) value = Math.min(hi, value);
+  }
+  if ((binding.property === "scaleX" || binding.property === "scaleY") && value === 0) value = 0.001;
   target[binding.property] = value;
-
   return true;
 }
 
