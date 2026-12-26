@@ -33,28 +33,21 @@ export function sanitizeFileName(name) {
     .replace(/[\\/:*?"<>|#%&{}$!'@+=`~]/g, "-")
     .replace(/\s+/g, "-")
     .replace(/-+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .replace(/^[.-]+|[.-]+$/g, "")
     .slice(0, 60);
 
   return cleaned || "part";
 }
 
 export function partFileNames(parts, numbered = true) {
-  const used = new Map();
-
+  const used = new Set();
   return parts.map((part, index) => {
     let base = sanitizeFileName(part.name);
-
-    if (numbered) {
-      base = `${String(index + 1).padStart(2, "0")}_${base}`;
-    }
-
-    const count = (used.get(base) || 0) + 1;
-    used.set(base, count);
-
-    if (count > 1) base = `${base}-${count}`;
-
-    return `${base}.png`;
+    if (numbered) base = `${String(index + 1).padStart(2, "0")}_${base}`;
+    let candidate = base, i = 2;
+    while (used.has(candidate)) candidate = `${base}-${i++}`;
+    used.add(candidate);
+    return `${candidate}.png`;
   });
 }
 
