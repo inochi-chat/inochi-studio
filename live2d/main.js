@@ -1,6 +1,6 @@
 
 import { createEditorState } from "./core/editor-state.js?v=5900";
-import { initializeEditor } from "./core/editor-init.js?v=5900";
+import { initializeEditor } from "./core/editor-init.js?v=6000";
 import { renderCanvas } from "./canvas/canvas-renderer.js?v=5900";
 
 import { initializePhysicsManager } from "./physics/physics-manager.js?v=5900";
@@ -67,7 +67,7 @@ import { initializeSliderAnim } from "./ui/slider-anim.js?v=5900";
 import { initializeSettingsOrganizer } from "./ui/settings-organizer.js?v=5900";
 import { initializeSettingsPanelLayout } from "./ui/settings-panel-layout.js?v=5900";
 import { initializeSidePanels } from "./ui/side-panels.js?v=5900";
-import { initializeShortLabels } from "./ui/short-labels.js?v=5900";
+import { initializeShortLabels } from "./ui/short-labels.js?v=6000";
 import { initializeUsabilityPolish } from "./ui/usability-polish.js?v=5900";
 import { installAppDialog, showAppMessage } from "./ui/app-dialog.js?v=5900";
 
