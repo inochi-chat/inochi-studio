@@ -393,6 +393,7 @@ export function initializeSidePanels(state) {
       event.clientX - tapStart.x, event.clientY - tapStart.y) < 8;
     tapStart = null;
     if (!quick || !still) return;
+    if (["mesh", "deform"].includes(state.activeTool)) return;
     if (!["tools", "parts", "features"].includes(current)) return;
     if (event.target.closest(
       "#sideDrawer, #sideRail, .editor-header, .editor-menu, button")) {
