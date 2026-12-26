@@ -16,8 +16,8 @@ import {
   downloadChatCharacter
 } from "../core/chat-link.js?v=8000";
 import { normalizeExportPose } from "../core/project-serializer.js?v=6100";
-import { ensureGuideAlignButton } from "./guide-align.js?v=8600";
-import { openStage2Modal } from "./stage2-extract.js?v=8600";
+import { ensureGuideAlignButton } from "./guide-align.js?v=8700";
+import { openStage2Modal } from "./stage2-extract.js?v=8700";
 
 // ---------- 共通 ----------
 function toast(message) {
@@ -714,7 +714,11 @@ export function initializeFeaturePack(state) {
     switch (button.dataset.feature) {
       case "cutout": openCutoutModal(state); break;
       case "regions": openRegionModal(state); break;
-      case "stage2": openStage2Modal(state, toast); break;
+      case "stage2":
+        toast("目・口を解析中…");
+        try { openStage2Modal(state, toast); }
+        catch (e) { toast("解析でエラー: " + (e?.message || e)); }
+        break;
       case "auto": autoSetup(state); break;
       case "enhance": enhancePart(state); break;
       case "trim": openTrimModal(state); break;
