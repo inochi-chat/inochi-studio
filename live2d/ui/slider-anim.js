@@ -10,7 +10,7 @@
 // チャットでもそのまま再生される。スマホではタイムライン自体を表示しない。
 // =========================
 
-import { applyParameterBindings } from "../parameters/parameter-binding.js";
+import { applyParameterBindings } from "../parameters/parameter-binding.js?v=6800";
 import { setParameterValue } from "../parameters/parameter-manager.js";
 import {
   createAnimation, selectAnimation
@@ -24,7 +24,7 @@ import { recordHistory } from "../core/history-manager.js";
 import {
   repairRig, isHeadPart, isBodyPart,
   mouthRole, mouthGroupAnchor, MOUTH_OPEN_SCALE, isMouthPart
-} from "../parameters/rig-anchors.js?v=6700";
+} from "../parameters/rig-anchors.js?v=6800";
 
 export const SLIDER_PARAMS = [
   { id: "ParamBreath", name: "呼吸", min: 0, max: 1, def: 0 },
@@ -196,6 +196,18 @@ const BIND_RULES = [
   [/(^|\s)体(\s|$)|body|胴/, "ParamBodyAngleX", "x", -4, 4, false]
 ];
 
+export function isSmileEyePart(part) {
+  const name = String(part?.name || "");
+  return /^expression:smile[-_ ]?eye/.test(name) || /笑い目/.test(name);
+}
+export function isExpressionMouthPart(part, kind) {
+  const name = String(part?.name || "");
+  if (kind === "open") {
+    return /^expression:open[-_ ]?mouth/.test(name) || /開き口/.test(name);
+  }
+  return /^expression:smile[-_ ]?mouth/.test(name) || /笑い口/.test(name);
+}
+
 // 笑い目は早めに不透明になり、元の目は早めに消える。
 // 中間で両方が半透明になって矩形・元の目が透ける時間を短くする。
 // 既存連動の入力範囲だけを寄せ、パーツや保存形式は消さない。
@@ -205,7 +217,7 @@ function normalizeSmileBindings(state) {
         || binding.property !== "opacity") continue;
     const part = (state.parts || []).find(p => p.id === binding.targetId);
     if (!part) continue;
-    if (/^expression:smile-eye/.test(String(part.name || ""))) {
+    if (isSmileEyePart(part)) {
       binding.inputMin = 0; binding.inputMax = 0.65;
       binding.outputMin = 0; binding.outputMax = 1;
     } else if (!String(part.name || "").startsWith("expression:")) {
@@ -290,7 +302,7 @@ export function ensureSliderBindings(state) {
   }
   // ---- 笑顔: 笑い目素材があればクロスフェード、無ければ眉・虹彩だけ ----
   const smileEyes = (state.parts || []).filter(part =>
-    /^expression:smile-eye/.test(String(part.name || "")));
+    isSmileEyePart(part));
   if (smileEyes.length) {
     for (const part of smileEyes) {
       // 普段は不透明度0 (描画側も opacity>0 のときだけ描く)。
@@ -321,6 +333,60 @@ export function ensureSliderBindings(state) {
       add(part, "ParamEyeSmile", "y", 0, -2, false);
     }
   }
+  // ---- 口連動の修復: 無効化・出力が潰れた既存連動だけ直す ----
+  // (手調整の正常な範囲は上書きしない)
+  for (const part of state.parts || []) {
+    const name = String(part.name || "");
+    if (name.startsWith("region:") || name.startsWith("expression:")) continue;
+    if (!isMouthPart(part)) continue;
+    if (!Number.isFinite(part.scaleY)) part.scaleY = 1;
+    if (!Number.isFinite(part.scaleX)) part.scaleX = 1;
+    for (const binding of state.bindings) {
+      if (binding.targetId !== part.id
+          || binding.parameterId !== "ParamMouthOpenY"
+          || binding.property !== "scaleY") continue;
+      const degenerate = !(binding.inputMax > binding.inputMin)
+        || Math.abs((binding.outputMax ?? 0) - (binding.outputMin ?? 0)) < 0.05;
+      if (degenerate) {
+        const [lo, hi] = MOUTH_OPEN_SCALE[mouthRole(part)];
+        const base = Math.abs(part.scaleY) || 1;
+        binding.inputMin = 0; binding.inputMax = 1;
+        binding.outputMin = base * lo; binding.outputMax = base * hi;
+      }
+      if (binding.enabled === false && degenerate) binding.enabled = true;
+    }
+  }
+  // ---- 通常の口パーツが無いモデル: 表情差分の開き口/笑い口で代用 ----
+  // 口が顔画像に焼き付いていると話す/笑うが無反応になるため、
+  // 差分素材を不透明度クロスフェードで出す (既存連動は上書きしない)。
+  const hasNormalMouth = (state.parts || []).some(part =>
+    isMouthPart(part)
+    && !String(part.name || "").startsWith("expression:")
+    && !String(part.name || "").startsWith("region:"));
+  if (!hasNormalMouth) {
+    for (const part of state.parts || []) {
+      const kind = isExpressionMouthPart(part, "open") ? "open"
+        : isExpressionMouthPart(part, "smile") ? "smile" : null;
+      if (!kind) continue;
+      const pid = kind === "open" ? "ParamMouthOpenY" : "ParamMouthForm";
+      const existed = state.bindings.some(b => b.targetId === part.id
+        && b.parameterId === pid && b.property === "opacity");
+      part.expressionCrossfade = true;
+      if (!existed) {
+        if (!Number.isFinite(part.opacity)) part.opacity = 1;
+        const baseOpacity = part.opacity;
+        add(part, pid, "opacity", -baseOpacity, 1 - baseOpacity, false);
+        // パラメータが基準値の間は出さない (初回表示で浮かない)
+        const param = state.parameters.find(q => q.id === pid);
+        if (!param || Math.abs(param.value - param.min) < 0.01
+            || (pid === "ParamMouthForm" && Math.abs(param.value) < 0.01)) {
+          part.opacity = 0;
+        }
+      }
+    }
+  }
+  // 笑い目素材もクロスフェード表示の対象として印を付ける
+  for (const part of smileEyes) part.expressionCrossfade = true;
   normalizeSmileBindings(state);
   return added;
 }
