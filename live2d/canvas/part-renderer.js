@@ -28,54 +28,95 @@ export function isRegionGuidePart(part) {
   return String(part?.name || "").startsWith("region:");
 }
 
-// 既存の笑い目・閉じ目素材には肌色パッチが矩形で焼き付いている。
-// 元画像・保存データは書き換えず、描画時だけパッチ色を透明化して
+// 既存の笑い目・閉じ目素材には肌色パッチが焼き付いている。
+// 生成パッチは楕円グラデーションで四隅が透明なため、四隅だけ見ると
+// 素通りして矩形帯が残る (?v=6800 までの不具合)。縁の輪と全体の
+// 色ヒストグラムから「支配的な肌色」を拾って描画時だけ透明化し、
 // 暗い弧・まつ毛（と虹彩・唇などの色のある部分）だけを残す。
-// パッチ色は画像四隅の不透明ピクセルから取る。四隅が透明な素材
-// （今後の生成分）や、隅が暗い手作り素材には何もしない。
+// 元画像・保存データは書き換えない。
+export function isExpressionPatchPart(part) {
+  const name = String(part?.name || "");
+  if (name.startsWith("region:")) return false;
+  if (name.startsWith("expression:")) return true;
+  if (part?.autoExpression) return true;
+  const text = `${part?.category || ""} ${name}`.toLowerCase();
+  return /(smile|closed|half|sad|surprise|笑い目|閉じ目|半目|困り目|笑い口|開き口|閉じ口)/.test(text)
+    && /(eye|mouth|目|口|唇)/.test(text);
+}
+function skinLike(r, g, b) {
+  const lum = 0.299*r + 0.587*g + 0.114*b;
+  const mx = Math.max(r,g,b), mn = Math.min(r,g,b);
+  const sat = (mx - mn) / Math.max(1, mx);
+  // 肌色は薄いピンク〜褐色。暗い髪色・強い色（虹彩/唇）は除く
+  return lum >= 85 && sat <= 0.6 && r >= b;
+}
 export function keyExpressionPixels(data, width, height) {
-  const corners = [[2,2],[width-3,2],[2,height-3],[width-3,height-3]];
-  let kr=0, kg=0, kb=0, kn=0;
-  for (const [cx,cy] of corners) {
-    if (cx<0||cy<0||cx>=width||cy>=height) continue;
-    const i=(cy*width+cx)*4;
-    if (data[i+3] < 200) continue;
-    kr+=data[i]; kg+=data[i+1]; kb+=data[i+2]; kn++;
+  let opaque = 0;
+  const hist = new Map();
+  const ring = { r:0, g:0, b:0, n:0 };
+  const ringBand = Math.max(2, Math.round(Math.min(width, height) * 0.18));
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      if (data[i+3] < 200) continue;
+      opaque++;
+      const key = `${data[i]>>4},${data[i+1]>>4},${data[i+2]>>4}`;
+      const cell = hist.get(key) || { r:0, g:0, b:0, n:0 };
+      cell.r += data[i]; cell.g += data[i+1]; cell.b += data[i+2]; cell.n++;
+      hist.set(key, cell);
+      if (x < ringBand || y < ringBand
+          || x >= width - ringBand || y >= height - ringBand) {
+        if (skinLike(data[i], data[i+1], data[i+2])) {
+          ring.r += data[i]; ring.g += data[i+1]; ring.b += data[i+2]; ring.n++;
+        }
+      }
+    }
   }
-  if (kn < 3) return false;
-  kr/=kn; kg/=kn; kb/=kn;
-  const lum = 0.299*kr+0.587*kg+0.114*kb;
-  const sat = (Math.max(kr,kg,kb)-Math.min(kr,kg,kb))/Math.max(1,Math.max(kr,kg,kb));
-  // 肌色は薄いピンク〜褐色まで幅がある。暗い髪色や強い色だけ除く。
-  if (lum < 85 || sat > 0.6) return false;
-  for (let i=0;i<data.length;i+=4) {
+  if (!opaque) return false;
+  // 候補1: 全体で支配的な肌色 (楕円パッチでも拾える)
+  let best = null;
+  for (const cell of hist.values()) {
+    const r = cell.r/cell.n, g = cell.g/cell.n, b = cell.b/cell.n;
+    if (!skinLike(r, g, b)) continue;
+    if (!best || cell.n > best.n) best = { r, g, b, n: cell.n };
+  }
+  let kr, kg, kb;
+  if (best && best.n >= opaque * 0.12) {
+    ({ r: kr, g: kg, b: kb } = best);
+  } else if (ring.n >= Math.max(8, opaque * 0.05)) {
+    // 候補2: 縁の輪の肌色平均 (矩形パッチ)
+    kr = ring.r/ring.n; kg = ring.g/ring.n; kb = ring.b/ring.n;
+  } else {
+    return false;
+  }
+  for (let i = 0; i < data.length; i += 4) {
     if (!data[i+3]) continue;
     const d = Math.hypot(data[i]-kr, data[i+1]-kg, data[i+2]-kb);
     // パッチ色そのもの=透明、弧・まつ毛=不透明。境目は滑らかに
-    const t = Math.min(1, Math.max(0, (d-18)/64));
-    const f = t*t*(3-2*t);
-    data[i+3] = Math.round(data[i+3]*f);
+    const t = Math.min(1, Math.max(0, (d - 18) / 64));
+    const f = t * t * (3 - 2 * t);
+    data[i+3] = Math.round(data[i+3] * f);
   }
   return true;
 }
 const expressionImageCache = new WeakMap();
-function keyedExpressionImage(part, image) {
-  if (!/^expression:(smile[-_ ]?eye|closed[-_ ]?eyes?|half[-_ ]?eyes?|sad[-_ ]?eye|.*mouth|.*笑い目|.*閉じ目)/.test(String(part?.name||""))) return image;
-  const w=image?.naturalWidth||image?.width||0;
-  const h=image?.naturalHeight||image?.height||0;
-  if (!w||!h||typeof document==="undefined") return image;
-  const cached=expressionImageCache.get(image);
+export function keyedExpressionImage(part, image) {
+  if (!isExpressionPatchPart(part)) return image;
+  const w = image?.naturalWidth || image?.width || 0;
+  const h = image?.naturalHeight || image?.height || 0;
+  if (!w || !h || typeof document === "undefined") return image;
+  const cached = expressionImageCache.get(image);
   if (cached) return cached;
-  const canvas=document.createElement("canvas");
-  canvas.width=w; canvas.height=h;
-  const ctx=canvas.getContext("2d",{willReadFrequently:true});
+  const canvas = document.createElement("canvas");
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) return image;
-  ctx.drawImage(image,0,0,w,h);
+  ctx.drawImage(image, 0, 0, w, h);
   try {
-    const img=ctx.getImageData(0,0,w,h);
-    if (keyExpressionPixels(img.data,w,h)) ctx.putImageData(img,0,0);
+    const img = ctx.getImageData(0, 0, w, h);
+    if (keyExpressionPixels(img.data, w, h)) ctx.putImageData(img, 0, 0);
   } catch { return image; }
-  expressionImageCache.set(image,canvas);
+  expressionImageCache.set(image, canvas);
   return canvas;
 }
 
@@ -86,7 +127,9 @@ export function isPartEffectivelyVisible(state, part) {
   // 笑い目素材は普段 visible=false で隠れている。笑顔クロスフェードで
   // 不透明度が上がったときだけ描く (保存データの visible は変えない)。
   if (!part.visible
-      && !(/^expression:smile-eye/.test(String(part.name || ""))
+      && !((part.expressionCrossfade === true
+          || /^expression:smile[-_ ]?eye/.test(String(part.name || ""))
+          || /笑い目/.test(String(part.name || "")))
         && Number(part.opacity) > 0.01)) return false;
   if (!part.groupId) return true;
   const group = (state.partGroups || []).find(g => g.id === part.groupId);
