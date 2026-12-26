@@ -1,7 +1,7 @@
 
 import { initializeCanvas } from "../canvas/canvas-manager.js?v=3000";
 import { initializePartManager } from "../parts/part-manager.js";
-import { initializePartList } from "../parts/part-list.js";
+import { initializePartList } from "../parts/part-list.js?v=8000";
 import { initializePartTransformUI } from "../parts/part-transform-ui.js?v=6000";
 import { initializeColorAdjustmentUI } from "../parts/color-adjustment-ui.js";
 import { initializeImageManager } from "../assets/image-manager.js";
