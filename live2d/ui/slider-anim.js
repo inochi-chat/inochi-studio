@@ -196,6 +196,28 @@ const BIND_RULES = [
   [/(^|\s)体(\s|$)|body|胴/, "ParamBodyAngleX", "x", -4, 4, false]
 ];
 
+// 笑い目は早めに不透明になり、元の目は早めに消える。
+// 中間で両方が半透明になって矩形・元の目が透ける時間を短くする。
+// 既存連動の入力範囲だけを寄せ、パーツや保存形式は消さない。
+function normalizeSmileBindings(state) {
+  for (const binding of state.bindings || []) {
+    if (binding.parameterId !== "ParamEyeSmile"
+        || binding.property !== "opacity") continue;
+    const part = (state.parts || []).find(p => p.id === binding.targetId);
+    if (!part) continue;
+    if (/^expression:smile-eye/.test(String(part.name || ""))) {
+      binding.inputMin = 0; binding.inputMax = 0.65;
+      binding.outputMin = 0; binding.outputMax = 1;
+    } else if (!String(part.name || "").startsWith("expression:")) {
+      binding.inputMin = 0; binding.inputMax = 0.55;
+      if (!(binding.outputMin >= 0 && binding.outputMin <= 1)) {
+        binding.outputMin = 1;
+      }
+      binding.outputMax = 0;
+    }
+  }
+}
+
 export function ensureSliderBindings(state) {
   ensureSliderParams(state);
   // 口=上唇固定 / 目=下まぶた固定 / 頭=首軸。体へ漏れた顔連動は外す
@@ -299,6 +321,7 @@ export function ensureSliderBindings(state) {
       add(part, "ParamEyeSmile", "y", 0, -2, false);
     }
   }
+  normalizeSmileBindings(state);
   return added;
 }
 
