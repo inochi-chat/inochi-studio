@@ -28,8 +28,8 @@ export function isEyePart(part) {
     || /eye|iris|irides|lash|目|瞳|虹彩|まつ毛|白目/i.test(name);
 }
 export function isMouthPart(part) {
-  return part?.category === "口"
-    || /(^|[\s:_-])mouth($|[\s:_-])|口/i.test(String(part?.name || ""));
+  return ["口", "唇"].includes(part?.category)
+    || /mouth|lip|口|唇|くち|クチ/i.test(String(part?.name || ""));
 }
 // 口の部位分け (第1段階): 上唇/下唇/口内/口角/汎用口。
 // 部位ごとに拡縮中心が違うと口パクで上下がバラけるため、
@@ -44,6 +44,12 @@ export function mouthRole(part) {
 }
 // 部位ごとの口開閉 scaleY 範囲 (閉じ=基準1.0、潰さない)
 export const MOUTH_OPEN_SCALE = {
+  upper: [1, 1.12], lower: [1, 1.3], corner: [1, 1.1],
+  inner: [0.1, 1], mouth: [1, 1.9]
+};
+// 旧自動既定の範囲。これと一致する連動だけ新しい範囲へ寄せる
+// (手で調整した違う範囲はそのまま残す)。
+const OLD_MOUTH_OPEN_SCALE = {
   upper: [1, 1.05], lower: [1, 1.08], corner: [1, 1.05],
   inner: [0.12, 1], mouth: [1, 1.3]
 };
@@ -187,9 +193,14 @@ export function repairRigBindings(state) {
       const hi = Math.max(Math.abs(binding.outputMin), Math.abs(binding.outputMax));
       // 旧既定 (0.55〜1.25 / 0.25〜1.15 等、閉じ口を潰す範囲) だけ
       // 部位ごとの穏やかな範囲へ寄せる。手調整の小さい振れ幅は残す。
-      if (lo / hi < 0.75) {
+      const role0 = mouthRole(part);
+      const [oldLo, oldHi] = OLD_MOUTH_OPEN_SCALE[role0];
+      const mag0 = hi / oldHi;
+      const isOldAuto = Math.abs(lo - oldLo * mag0) < 0.03 * mag0
+        && Math.abs(hi - oldHi * mag0) < 0.03 * mag0;
+      if (lo / hi < 0.75 || isOldAuto) {
         const [roleLo, roleHi] = MOUTH_OPEN_SCALE[mouthRole(part)];
-        const mag = hi >= 1.1 ? hi / 1.25 : hi;
+        const mag = isOldAuto ? mag0 : (hi >= 1.1 ? hi / 1.25 : hi);
         const nextMin = base * roleLo * mag;
         const nextMax = base * roleHi * mag;
         if (binding.outputMin !== nextMin
