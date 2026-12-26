@@ -698,6 +698,12 @@ export async function restoreProjectData(state, data) {
 
   // UIと一覧を更新
   state.refreshPartList?.();
+  state.refreshDeformerList?.();
+  state.refreshExpressionUI?.();
+  state.refreshAnimationSelect?.();
+  state.refreshTrackUI?.();
+  state.refreshInterpolationUI?.();
+  state.refreshKeyframeControlsUI?.();
   state.refreshPaintUI?.();
   state.refreshPaintLayersUI?.();
   state.refreshPaintLayerEffectsUI?.();
