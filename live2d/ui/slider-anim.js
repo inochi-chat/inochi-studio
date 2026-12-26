@@ -22,8 +22,9 @@ import {
 } from "./part-sliders.js";
 import { recordHistory } from "../core/history-manager.js";
 import {
-  repairRig, isHeadPart, isBodyPart
-} from "../parameters/rig-anchors.js";
+  repairRig, isHeadPart, isBodyPart,
+  mouthRole, mouthGroupAnchor, MOUTH_OPEN_SCALE
+} from "../parameters/rig-anchors.js?v=6400";
 
 export const SLIDER_PARAMS = [
   { id: "ParamBreath", name: "呼吸", min: 0, max: 1, def: 0 },
@@ -31,6 +32,7 @@ export const SLIDER_PARAMS = [
   { id: "ParamEyeROpen", name: "右目の開閉", min: 0, max: 1, def: 1 },
   { id: "ParamMouthOpenY", name: "口の開閉", min: 0, max: 1, def: 0 },
   { id: "ParamMouthForm", name: "口の形（笑い）", min: -1, max: 1, def: 0 },
+  { id: "ParamEyeSmile", name: "笑い目", min: 0, max: 1, def: 0 },
   { id: "ParamEyeBallX", name: "視線 ←→", min: -1, max: 1, def: 0 },
   { id: "ParamEyeBallY", name: "視線 ↑↓", min: -1, max: 1, def: 0 },
   { id: "ParamAngleZ", name: "顔の傾き", min: -30, max: 30, def: 0 },
@@ -64,8 +66,11 @@ export const AUTO_MOTIONS = {
   } },
   smile: { label: "😊 笑う", offset: t => {
     const s = 0.5 - 0.5 * Math.cos(TAU * t / 4);
-    return { ParamMouthForm: 0.9 * s, ParamEyeLOpen: -0.55 * s,
-      ParamEyeROpen: -0.55 * s, ParamAngleZ: 3 * s };
+    // 笑い目素材があれば ParamEyeSmile のクロスフェードが主役。
+    // 目の縦潰しは補助程度に弱める (素材なしでも破壊的にならない)。
+    return { ParamMouthForm: 0.9 * s, ParamEyeSmile: s,
+      ParamEyeLOpen: -0.35 * s,
+      ParamEyeROpen: -0.35 * s, ParamAngleZ: 3 * s };
   } },
   talk: { label: "🗣 話す（口パク）", offset: t => ({
     ParamMouthOpenY: Math.max(0,
@@ -184,8 +189,6 @@ const BIND_RULES = [
   [/髪|hair/, "ParamHairSway", "rotation", -3, 3, false],
   [/虹彩|irides|iris|瞳/, "ParamEyeBallX", "x", -4, 4, false],
   [/虹彩|irides|iris|瞳/, "ParamEyeBallY", "y", -3, 3, false],
-  [/(^|\s)口(\s|$)|mouth/, "ParamMouthOpenY", "scaleY", 0.55, 1.25, true],
-  [/(^|\s)口(\s|$)|mouth/, "ParamMouthForm", "scaleX", 0.92, 1.08, true],
   [/耳|ear/, "ParamEar", "rotation", -7, 7, false],
   [/耳|ear/, "ParamAngleZ", "rotation", -5, 5, false],
   [/しっぽ|尻尾|tail/, "ParamTail", "rotation", -9, 9, false],
@@ -236,6 +239,64 @@ export function ensureSliderBindings(state) {
     if (/眉|brow/.test(text)) {
       if (side !== "r") add(part, "ParamBrowLY", "y", 4, -4, false);
       if (side !== "l") add(part, "ParamBrowRY", "y", 4, -4, false);
+    }
+  }
+  // ---- 口: 部位別連動 (共通アンカー前提。上下がバラけない) ----
+  const mouthAnchor = mouthGroupAnchor(state);
+  const groupH = mouthAnchor?.height || 20;
+  for (const part of state.parts || []) {
+    const name = String(part.name || "");
+    if (name.startsWith("region:") || name.startsWith("expression:")) continue;
+    const text = `${part.category || ""} ${name}`.toLowerCase();
+    if (!/(^|\s)口(\s|$)|mouth|上唇|下唇|口角|口内/.test(text)) continue;
+    const role = mouthRole(part);
+    const [lo, hi] = MOUTH_OPEN_SCALE[role];
+    add(part, "ParamMouthOpenY", "scaleY", lo, hi, true);
+    const formX = { upper: [0.98, 1.06], lower: [0.96, 1.08],
+      corner: [1, 1.04], inner: [0.96, 1.06], mouth: [0.96, 1.1] }[role];
+    // ParamMouthForm は -1〜1。add は min→max の出力として作る
+    add(part, "ParamMouthForm", "scaleX", formX[0], formX[1], true);
+    if (role === "lower") {
+      // 下唇だけ小さく下へ (上唇は固定)。口全体の高さ基準
+      add(part, "ParamMouthOpenY", "y", 0, groupH * 0.22, false);
+    }
+    if (role === "corner") {
+      add(part, "ParamMouthOpenY", "y", 0, groupH * 0.06, false);
+      // 笑うと口角が上がる (Form -1→1 で下→上)
+      add(part, "ParamMouthForm", "y", groupH * 0.1, -groupH * 0.12, false);
+    }
+  }
+  // ---- 笑顔: 笑い目素材があればクロスフェード、無ければ眉・虹彩だけ ----
+  const smileEyes = (state.parts || []).filter(part =>
+    /^expression:smile-eye/.test(String(part.name || "")));
+  if (smileEyes.length) {
+    for (const part of smileEyes) {
+      // 普段は不透明度0 (描画側も opacity>0 のときだけ描く)。
+      // add は「今の値＋ずれ」なので絶対値になるよう逆算する
+      const baseOpacity = Number.isFinite(part.opacity) ? part.opacity : 1;
+      add(part, "ParamEyeSmile", "opacity",
+        -baseOpacity, 1 - baseOpacity, false);
+    }
+    for (const part of state.parts || []) {
+      const name = String(part.name || "");
+      if (name.startsWith("region:") || name.startsWith("expression:")) continue;
+      const text = `${part.category || ""} ${name}`.toLowerCase();
+      if (/眉|brow/.test(text)) continue;
+      if (/まつ毛|虹彩|白目|eye|目|瞳|irides|iris|lash/.test(text)) {
+        const baseOpacity = Number.isFinite(part.opacity) ? part.opacity : 1;
+        add(part, "ParamEyeSmile", "opacity", 0, -baseOpacity, false);
+      }
+    }
+  }
+  for (const part of state.parts || []) {
+    const name = String(part.name || "");
+    if (name.startsWith("region:") || name.startsWith("expression:")) continue;
+    const text = `${part.category || ""} ${name}`.toLowerCase();
+    if (/眉|brow/.test(text)) {
+      add(part, "ParamEyeSmile", "y", 0, -3, false);
+    } else if (!smileEyes.length && /虹彩|irides|iris|瞳/.test(text)) {
+      // 素材なしの代替: 虹彩が少し上がるだけ (目を壊さない)
+      add(part, "ParamEyeSmile", "y", 0, -2, false);
     }
   }
   return added;
