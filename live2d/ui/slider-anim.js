@@ -74,7 +74,7 @@ export const AUTO_MOTIONS = {
   nod: { label: "🙂 うなずく", offset: t => ({
     ParamAngleY: Math.sin(TAU * t / 1.6) * 6 }) },
   tilt: { label: "🐱 首かしげ", offset: t => ({
-    ParamAngleZ: Math.sin(TAU * t / 2.4) * 8 }) },
+    ParamAngleZ: Math.sin(TAU * t / 2.4) * 30 }) },
   ear: { label: "🐾 耳ぴく", offset: t => ({
     ParamEar: bump(t, 2, 1, 0.06) - 0.35 * bump(t, 2, 1.16, 0.07) }) },
   tail: { label: "〰 しっぽゆれ", offset: t => ({
@@ -114,6 +114,22 @@ export function autoOffsetsAt(settings, t, weights = null) {
     for (const [pid, value] of Object.entries(motion.offset(t))) {
       out[pid] = (out[pid] || 0) + value * amount * smoothstep(weight);
     }
+  }
+  return out;
+}
+
+// 保存ループ用: 周期が4秒で割り切れない動きでも継ぎ目で跳ばないよう、
+// 終端0.6秒で「周期の頭の値」へ滑らかに寄せる。開始値=終了値になる。
+export const AUTO_LOOP_BLEND = 0.6;
+export function autoOffsetsLoopAt(settings, t, cycle = 4) {
+  const now = autoOffsetsAt(settings, t);
+  const start = cycle - AUTO_LOOP_BLEND;
+  if (t <= start) return now;
+  const w = smoothstep((t - start) / AUTO_LOOP_BLEND);
+  const head = autoOffsetsAt(settings, t - cycle);
+  const out = {};
+  for (const pid of new Set([...Object.keys(now), ...Object.keys(head)])) {
+    out[pid] = (now[pid] || 0) * (1 - w) + (head[pid] || 0) * w;
   }
   return out;
 }
@@ -281,9 +297,9 @@ export function buildAutoAnimation(state, settings, base) {
 
   const affected = new Set(animation.sliderAuto?.params || []);
   const enabledParams = new Set();
-  for (let i = 0; i <= 40; i++) {
+  for (let i = 0; i <= 80; i++) {
     for (const pid of Object.keys(
-      autoOffsetsAt(settings, AUTO_CYCLE * i / 40))) {
+      autoOffsetsLoopAt(settings, AUTO_CYCLE * i / 80, AUTO_CYCLE))) {
       enabledParams.add(pid);
     }
   }
@@ -302,13 +318,13 @@ export function buildAutoAnimation(state, settings, base) {
       ? base[pid] : (def ? def.def : parameter.value);
     const track = createTrack(state, animation.id, pid);
     if (!track) continue;
-    for (let i = 0; i <= 40; i++) {
-      const cycleT = AUTO_CYCLE * i / 40;
+    for (let i = 0; i <= 80; i++) {
+      const cycleT = AUTO_CYCLE * i / 80;
       const value = clamp(
-        baseValue + (autoOffsetsAt(settings, cycleT)[pid] || 0),
+        baseValue + (autoOffsetsLoopAt(settings, cycleT, AUTO_CYCLE)[pid] || 0),
         parameter.min, parameter.max);
       if (addKeyframe(
-        state, animation.id, track.id, duration * i / 40, value)) {
+        state, animation.id, track.id, duration * i / 80, value)) {
         keyframes++;
       }
     }
@@ -452,7 +468,15 @@ export function initializeSliderAnim(state) {
 
     // 自動動作に関係する全パラメータを毎回更新する
     // OFFになった動きの古い値も基準値に戻す
+    // まばたき二重駆動防止: スライダー側のまばたき/笑うが動いていない間、
+    // 自動まばたきONなら目のパラメータは自動まばたきだけが書く
+    const eyeOwnedByAutoBlink = state.autoBlink?.isEnabled?.()
+      && weights.blink <= 0.001 && weights.smile <= 0.001;
     for (const def of SLIDER_PARAMS) {
+      if (eyeOwnedByAutoBlink
+        && (def.id === "ParamEyeLOpen" || def.id === "ParamEyeROpen")) {
+        continue;
+      }
       const offset = offsets[def.id] || 0;
 
       applySliderValue(
@@ -464,7 +488,14 @@ export function initializeSliderAnim(state) {
   }
 
   function restoreBase() {
+    // 自動まばたきが目を駆動中は目を基準へ戻さない（急に開くのを防ぐ）
+    const skipEyes = state.autoBlink?.isEnabled?.()
+      && weights.blink <= 0.001 && weights.smile <= 0.001;
     for (const def of SLIDER_PARAMS) {
+      if (skipEyes
+        && (def.id === "ParamEyeLOpen" || def.id === "ParamEyeROpen")) {
+        continue;
+      }
       applySliderValue(state, def.id, base[def.id]);
     }
   }
@@ -694,6 +725,9 @@ function refreshAll(options = {}) {
   state.refreshSliderAnim = refreshAll;
   state.sliderAnimSettings = settings;
   state.sliderAnimBase = base;
+  // スライダー側が目を駆動中か（自動まばたきとの調停用）
+  state.sliderAnimEyeOwner = () =>
+    weights.blink > 0.001 || weights.smile > 0.001;
 
   section.addEventListener("input", event => {
     const input = event.target;
@@ -701,7 +735,9 @@ function refreshAll(options = {}) {
       ensureSliderBindings(state);
       base[input.dataset.param] = Number(input.value);
       applyLive();
-      if (!anyAutoOn()) {
+      if (!anyAutoOn()
+        || input.dataset.param === "ParamEyeLOpen"
+        || input.dataset.param === "ParamEyeROpen") {
         applySliderValue(state, input.dataset.param, base[input.dataset.param]);
       }
       syncSliders();
