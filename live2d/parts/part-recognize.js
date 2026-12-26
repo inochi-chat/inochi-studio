@@ -201,7 +201,8 @@ function positionScores(part, box, frame, add) {
     add("口", 2.1 * wgt, "口ガイドに重なる");
   }
   for (const ear of [frame.ear0, frame.ear1]) {
-    if (ear && near(ear, Math.max(ear.w, ear.h) * 0.9)) {
+    if (ear && near(ear, Math.max(ear.w, ear.h) * 0.9)
+        && box.w < ear.w * 2.2 && box.h < ear.h * 2.2) {
       add("耳", 1.9 * wgt, "耳ガイドに重なる");
     }
   }
@@ -308,6 +309,30 @@ export function classifyParts(state) {
 
   return parts.map(part => {
     const name = partName(part);
+    // ?v=8100: 元画像・全体画像は部位認識の対象外
+    const box0 = boxes.get(part.id);
+    const isBasePhoto = frame.basePart
+      && part.id === frame.basePart.id
+      && box0 && frame.base
+      && box0.w >= frame.base.w * 0.9
+      && box0.h >= frame.base.h * 0.9
+      && (/photo|image|元画像|イラスト|全体/i.test(name)
+        || parts.filter(q => {
+          const b = boxes.get(q.id);
+          return b && b.w * b.h > box0.w * box0.h * 0.25
+            && q.id !== part.id
+            && !partName(q).startsWith("region:");
+        }).length === 0);
+    if (isBasePhoto) {
+      const currentCategory = PART_CATEGORIES.includes(part.category)
+        ? part.category : "未分類";
+      return {
+        id: part.id, name: name || "(名前なし)",
+        category: currentCategory, currentCategory,
+        confidence: 0.95, locked: Boolean(part.locked),
+        changed: false, reason: "元画像（対象外）"
+      };
+    }
     const scores = new Map();
     const reasons = new Map();
     const add = (category, points, reason) => {
