@@ -384,7 +384,7 @@ export function handlePointerDown(
       part.id,
       {
         ...local,
-        pressure: event.pressure > 0 ? event.pressure : 1
+        pressure: event.pointerType === "pen" && event.pressure > 0 ? event.pressure : 1
       }
     );
 
@@ -450,15 +450,21 @@ export function handlePointerDown(
     return;
   }
 
-  // メッシュ編集
-  if (
-    tool === "mesh" &&
-    state.meshEditor?.enabled
-  ) {
-    const mesh = state.meshes?.find(
-      item =>
-        item.id === state.meshManager?.selectedMeshId
+  // メッシュ編集 (対象は常に選択パーツへ同期、パンへ落とさない)
+  if (tool === "mesh") {
+    let mesh = (state.meshes || []).find(
+      item => item.partId === state.selectedPartId
     );
+    if (mesh && state.meshManager) {
+      state.meshManager.selectedMeshId = mesh.id;
+      if (state.meshEditor) state.meshEditor.enabled = true;
+    }
+    if (!mesh || !state.meshEditor?.enabled) {
+      state.soloLockToast?.("メッシュのあるパーツを選んでね");
+      interaction.pointerId = null;
+      render();
+      return;
+    }
 
     const part = mesh && state.parts.find(
       item => item.id === mesh.partId
@@ -506,10 +512,42 @@ export function handlePointerDown(
       if (found) {
         beginHistoryGesture();
         selectVertex(state, found.index);
+        const ed = state.meshEditor;
+        if (ed.multiSelect) {
+          ed.selectedVertexIndices = ed.selectedVertexIndices?.includes(found.index)
+            ? ed.selectedVertexIndices.filter(i => i !== found.index)
+            : [...(ed.selectedVertexIndices || []), found.index];
+        } else if (!ed.selectedVertexIndices?.includes(found.index)) {
+          ed.selectedVertexIndices = [found.index];
+        }
+        interaction.meshLastLocal = { x: local.x, y: local.y };
+        ed.dragging = true;
+        interaction.dragging = true;
+        render();
+        return;
+      }
 
+      // 辺選択: 近い辺の両端を選んでドラッグできる
+      let bestEdge = null;
+      for (const tri of mesh.triangles || []) {
+        const vs = tri.vertices;
+        for (let e = 0; e < 3; e++) {
+          const a = mesh.vertices[vs[e]], b = mesh.vertices[vs[(e + 1) % 3]];
+          if (!a || !b) continue;
+          const vx = b.x - a.x, vy = b.y - a.y;
+          const len2 = vx * vx + vy * vy || 1;
+          const t = Math.max(0, Math.min(1, ((local.x - a.x) * vx + (local.y - a.y) * vy) / len2));
+          const d = Math.hypot(local.x - (a.x + vx * t), local.y - (a.y + vy * t));
+          if (!bestEdge || d < bestEdge.d) bestEdge = { d, a: vs[e], b: vs[(e + 1) % 3] };
+        }
+      }
+      if (bestEdge && bestEdge.d <= 14 / zoom) {
+        beginHistoryGesture();
+        state.meshEditor.selectedVertexIndices = [bestEdge.a, bestEdge.b];
+        state.meshEditor.selectedVertexIndex = bestEdge.a;
+        interaction.meshLastLocal = { x: local.x, y: local.y };
         state.meshEditor.dragging = true;
         interaction.dragging = true;
-
         render();
         return;
       }
@@ -532,9 +570,14 @@ export function handlePointerDown(
             c
           )
         ) {
+          // 面選択: 3頂点を選んでそのままドラッグで動かせる
+          beginHistoryGesture();
           selectTriangle(state, triangle.id);
-          state.meshEditor.selectedVertexIndex = null;
-
+          state.meshEditor.selectedVertexIndices = [...triangle.vertices];
+          state.meshEditor.selectedVertexIndex = triangle.vertices[0];
+          interaction.meshLastLocal = { x: local.x, y: local.y };
+          state.meshEditor.dragging = true;
+          interaction.dragging = true;
           render();
           return;
         }
@@ -542,10 +585,13 @@ export function handlePointerDown(
 
       state.meshEditor.selectedTriangleId = null;
       state.meshEditor.selectedVertexIndex = null;
-
+      state.meshEditor.selectedVertexIndices = [];
       render();
       return;
     }
+    interaction.pointerId = null;
+    render();
+    return;
   }
 
   const selectedPart = state.parts.find(
