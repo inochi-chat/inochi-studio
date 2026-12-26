@@ -19,6 +19,15 @@ import {
   getDeformedMeshVertices
 } from "../deformers/deformed-geometry.js";
 
+import { drawPaintStrokes } from "./paint-renderer.js";
+
+export function isPartEffectivelyVisible(state, part) {
+  if (!part.visible) return false;
+  if (!part.groupId) return true;
+  const group = (state.partGroups || []).find(g => g.id === part.groupId);
+  return !group || group.visible !== false;
+}
+
 // ========================================
 // パーツ描画
 // ========================================
@@ -27,12 +36,14 @@ export function drawParts(state, context) {
   const scale = state.zoom || 1;
 
   for (const part of state.parts || []) {
-    if (!part.visible || !part.image) continue;
+    if (!isPartEffectivelyVisible(state, part) || !part.image) continue;
 
     const { width, height } = getPartSize(part);
     if (!width || !height) continue;
 
     drawPartLayer(state, context, part, width, height, scale, []);
+    // B-3: 塗りはそのパーツの直後に描く (重なり順に追従)
+    drawPaintStrokes(state, context, part.id);
   }
 
   if (state.colorAdjustmentCache) {
