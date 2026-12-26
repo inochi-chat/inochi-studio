@@ -23,8 +23,8 @@ import {
 import { recordHistory } from "../core/history-manager.js";
 import {
   repairRig, isHeadPart, isBodyPart,
-  mouthRole, mouthGroupAnchor, MOUTH_OPEN_SCALE
-} from "../parameters/rig-anchors.js?v=6400";
+  mouthRole, mouthGroupAnchor, MOUTH_OPEN_SCALE, isMouthPart
+} from "../parameters/rig-anchors.js?v=6700";
 
 export const SLIDER_PARAMS = [
   { id: "ParamBreath", name: "呼吸", min: 0, max: 1, def: 0 },
@@ -73,9 +73,9 @@ export const AUTO_MOTIONS = {
       ParamEyeROpen: -0.35 * s, ParamAngleZ: 3 * s };
   } },
   talk: { label: "🗣 話す（口パク）", offset: t => ({
-    ParamMouthOpenY: Math.max(0,
-      0.35 + 0.3 * Math.sin(TAU * t / 0.45)
-      + 0.18 * Math.sin(TAU * t / 0.19 + 0.7)) }) },
+    ParamMouthOpenY: Math.min(1, Math.max(0,
+      0.5 + 0.38 * Math.sin(TAU * t / 0.45)
+      + 0.22 * Math.sin(TAU * t / 0.19 + 0.7))) }) },
   nod: { label: "🙂 うなずく", offset: t => ({
     ParamAngleY: Math.sin(TAU * t / 1.6) * 6 }) },
   tilt: { label: "🐱 首かしげ", offset: t => ({
@@ -270,7 +270,7 @@ export function ensureSliderBindings(state) {
     const name = String(part.name || "");
     if (name.startsWith("region:") || name.startsWith("expression:")) continue;
     const text = `${part.category || ""} ${name}`.toLowerCase();
-    if (!/(^|\s)口(\s|$)|mouth|上唇|下唇|口角|口内/.test(text)) continue;
+    if (!isMouthPart(part)) continue;
     const role = mouthRole(part);
     const [lo, hi] = MOUTH_OPEN_SCALE[role];
     add(part, "ParamMouthOpenY", "scaleY", lo, hi, true);
