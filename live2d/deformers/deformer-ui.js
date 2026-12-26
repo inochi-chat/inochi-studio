@@ -1,4 +1,5 @@
 
+import { recordHistory } from "../core/history-manager.js";
 import {
   createDeformer,
   getAllDeformers,
@@ -193,19 +194,22 @@ export function initializeDeformerUI(state) {
 
     updateLabel();
 
+    let sliderHistoryStarted = false;
+    slider.addEventListener("pointerdown", () => {
+      if (!sliderHistoryStarted) { recordHistory(state); sliderHistoryStarted = true; }
+    });
     slider.addEventListener("input", () => {
-      const success = setDeformerRotation(
-        state,
-        deformer.id,
-        Number(slider.value)
-      );
-
-      if (!success) {
-        slider.value = String(deformer.rotation || 0);
+      // 直接代入してリスト再構築でスライダーが消えないようにする
+      if (!deformer.locked) {
+        deformer.rotation = Number(slider.value);
+        if (state.project) state.project.modified = true;
       }
-
       updateLabel();
       state.requestRender?.();
+    });
+    slider.addEventListener("change", () => {
+      recordHistory(state);
+      sliderHistoryStarted = false;
     });
 
     heading.append(label, valueLabel);
@@ -411,6 +415,11 @@ export function initializeDeformerUI(state) {
     }
 
     const type = typeSelector.value;
+    const existing = (state.deformers || []).find(d => d.partId === part.id && d.type === type);
+    if (existing) {
+      alert(`このパーツにはもう${type === "rotation" ? "回転" : "ワープ"}デフォーマーがあるよ。2つ目は描画に効かないので作れないようにしたよ`);
+      return;
+    }
 
     const deformer = createDeformer(state, {
       partId: part.id,
