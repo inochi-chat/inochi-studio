@@ -17,7 +17,7 @@ import {
 import {
   updateParameterUI
 } from "../parameters/parameter-ui.js";
-import { applyRigAnchors } from "../parameters/rig-anchors.js";
+import { applyRigAnchors } from "../parameters/rig-anchors.js?v=7600";
 
 const EYE_PATTERN = /eye|目|瞳|虹彩|白目|まつ毛|eyelash|iris/i;
 const NOT_EYE_PATTERN = /眉|brow|expression:|region:|まばたき|blink/i;
