@@ -32,7 +32,11 @@ export function isPartEffectivelyVisible(state, part) {
   if (isRegionGuidePart(part) && state.showRegionGuides !== true) {
     return false;
   }
-  if (!part.visible) return false;
+  // 笑い目素材は普段 visible=false で隠れている。笑顔クロスフェードで
+  // 不透明度が上がったときだけ描く (保存データの visible は変えない)。
+  if (!part.visible
+      && !(/^expression:smile-eye/.test(String(part.name || ""))
+        && Number(part.opacity) > 0.01)) return false;
   if (!part.groupId) return true;
   const group = (state.partGroups || []).find(g => g.id === part.groupId);
   return !group || group.visible !== false;
