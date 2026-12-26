@@ -119,6 +119,8 @@ function remapLinked(state, part, oldW, oldH, frac, moveX, moveY) {
 // 既存パーツ1つをトリム。位置はそのまま。戻り値 stats or null
 export async function trimPart(state, part, { maxSide = 0, webp = false } = {}) {
   if (!part?.image) return null;
+  // ?v=8000: 🔒固定中は画像も位置も変えない
+  if (part.locked) return null;
   const result = trimImage(part.image, { maxSide });
   if (!result) return null;
   const oldW = part.width || imageSize(part.image).w;
@@ -145,9 +147,11 @@ export async function trimPart(state, part, { maxSide = 0, webp = false } = {}) 
 }
 
 export async function trimAllParts(state, options = {}) {
-  let trimmed = 0, before = 0, after = 0;
+  let trimmed = 0, before = 0, after = 0, skippedLocked = 0;
   for (const part of state.parts || []) {
     if (!part.image || String(part.name || "").startsWith("region:")) continue;
+    // ?v=8000: 🔒固定中は一括トリムの対象から外す
+    if (part.locked) { skippedLocked++; continue; }
     const stats = await trimPart(state, part, options);
     if (stats) {
       trimmed++;
@@ -155,6 +159,6 @@ export async function trimAllParts(state, options = {}) {
       after += stats.afterPixels;
     }
   }
-  return { trimmed, before, after,
+  return { trimmed, before, after, skippedLocked,
     reduction: before ? Math.round((1 - after / before) * 100) : 0 };
 }
