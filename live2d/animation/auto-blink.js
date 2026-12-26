@@ -146,6 +146,8 @@ export function initializeAutoBlink(state) {
     baselines = new Map(parts.map(p => [
       p.id, Number.isFinite(p.scaleY) && p.scaleY !== 0 ? p.scaleY : 1
     ]));
+    // D-1: 書き出し時に目の基準 scaleY へ戻せるよう公開する
+    state.autoBlinkBaselines = Object.fromEntries(baselines);
   }
 
   // factor: 1=開いた状態, 0=閉じた状態
@@ -278,6 +280,7 @@ export function initializeAutoBlink(state) {
     toggle: () => setEnabled(!enabled),
     isEnabled: () => enabled,
     detectEyeParts: () => detectEyeParts(state),
+    baselines: () => Object.fromEntries(baselines),
     refresh: refreshStatus
   };
   return true;
