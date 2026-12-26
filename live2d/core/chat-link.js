@@ -10,7 +10,8 @@
 // =========================
 
 import { createProjectData } from "./project-serializer.js?v=6300";
-import { ensureSliderBindings } from "../ui/slider-anim.js?v=7000";
+import { ensureSliderBindings } from "../ui/slider-anim.js?v=7200";
+import { alignGuidesToFace } from "../ui/guide-align.js?v=7200";
 
 const CHAT_URL = "https://inochi-chat.github.io/inochi-chat/";
 
@@ -486,6 +487,28 @@ export function initializeChatLink(state) {
   // プリセット適用・復元で状態が変わっても表示を合わせる
   moreButton.addEventListener("click", paintGuideButton);
   menuArea.appendChild(guideButton);
+
+  // ガイドを元画像の顔位置へ自動で合わせる (?v=7200)
+  const alignButton = document.createElement("button");
+  alignButton.id = "guideAlignButton";
+  alignButton.type = "button";
+  alignButton.className = saveButton.className;
+  alignButton.textContent = "🎯 ガイドを顔に合わせる";
+  alignButton.addEventListener("click", () => {
+    const result = alignGuidesToFace(state);
+    paintGuideButton();
+    if (result.reason === "aligned") {
+      alert("ガイドと表情差分を顔の位置に合わせました。\n"
+        + "ずれている所は移動で微調整できます (Undoで戻せます)。");
+    } else if (result.reason === "already-aligned") {
+      alert("ガイドは既に顔の位置に合っています。");
+    } else if (result.reason === "no-guide") {
+      alert("範囲ガイドがありません。先にプリセットを置いてね。");
+    } else {
+      alert("顔の位置を読み取れなかったので、何も動かしませんでした。");
+    }
+  });
+  menuArea.appendChild(alignButton);
 
   const chatButton = document.createElement("button");
   chatButton.id = "openChatButton";
