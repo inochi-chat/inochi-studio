@@ -1,5 +1,5 @@
 // =========================
-// ガイド自動位置合わせ (?v=7200)
+// ガイド自動位置合わせ (?v=7300)
 // 元画像 (1枚絵) の画素を解析して、範囲ガイド (region:*) と
 // 表情差分 (expression:*) を実際の顔パーツ位置へ寄せる。
 // 肌色の塊 → 顔の範囲、その中の暗い/鮮やかな成分の左右ペア → 目、
@@ -158,39 +158,90 @@ export function analyzeFacePixels(data, w, h) {
   };
 }
 
+const partName = p => String(p?.name || "").trim();
+
 function baseImagePart(state) {
-  return (state.parts || [])
+  const fromParts = (state.parts || [])
     .filter(p => p.image
-      && !String(p.name || "").startsWith("region:")
-      && !String(p.name || "").startsWith("expression:"))
-    .sort((a, b) => b.width * b.height - a.width * a.height)[0] || null;
+      && !partName(p).startsWith("region:")
+      && !partName(p).startsWith("expression:"))
+    .sort((a, b) => b.width * b.height - a.width * a.height)[0];
+  if (fromParts) return fromParts;
+  // パーツ化されていない元画像 (state.images) しか無い場合も拾う
+  const img = (state.images || [])
+    .filter(i => i?.image)
+    .sort((a, b) => (b.width || 0) * (b.height || 0)
+      - (a.width || 0) * (a.height || 0))[0];
+  if (!img) return null;
+  return {
+    image: img.image,
+    x: img.x || 0, y: img.y || 0,
+    width: img.width || img.image.naturalWidth || img.image.width || 0,
+    height: img.height || img.image.naturalHeight || img.image.height || 0
+  };
+}
+
+// 新規ガイド用の半透明ピンク切り抜き (プリセットと同じ見た目)
+function cropGuideImage(base, rect) {
+  if (typeof document === "undefined") return null;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(rect.w));
+    canvas.height = Math.max(1, Math.round(rect.h));
+    const ctx = canvas.getContext("2d");
+    const scaleX = (base.image.naturalWidth || base.width) / base.width;
+    const scaleY = (base.image.naturalHeight || base.height) / base.height;
+    ctx.drawImage(base.image,
+      (rect.x - base.x) * scaleX, (rect.y - base.y) * scaleY,
+      rect.w * scaleX, rect.h * scaleY,
+      0, 0, canvas.width, canvas.height);
+    ctx.globalCompositeOperation = "source-atop";
+    ctx.fillStyle = "rgba(255,95,210,.28)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas;
+  } catch {
+    return null;
+  }
 }
 
 // ガイドと表情差分を検出位置へ寄せる。
 // opts.auto=true のときは自信が高く、ずれが大きい場合だけ動かす。
 // 戻り値 {moved, confidence, reason}
 export function alignGuidesToFace(state, opts = {}) {
-  const parts = state.parts || [];
+  if (!Array.isArray(state.parts)) state.parts = [];
+  const parts = state.parts;
+  // ガイドの表示ON/OFFや visible に関係なく、名前で拾う。
+  // ガイドが無ければ検出位置に新規作成する (プリセット不要)。
   const guides = parts.filter(
-    p => String(p.name || "").startsWith("region:"));
+    p => partName(p).startsWith("region:"));
   const base = baseImagePart(state);
-  if (!base || !guides.length || typeof document === "undefined") {
-    return { moved: 0, confidence: 0, reason: "no-guide" };
+  if (!base || !base.width || !base.height) {
+    return { moved: 0, created: 0, confidence: 0, reason: "no-base" };
   }
   const scale = Math.min(1, 512 / Math.max(base.width, base.height));
   const cw = Math.max(32, Math.round(base.width * scale));
   const ch = Math.max(32, Math.round(base.height * scale));
   let found = null;
   try {
-    const canvas = document.createElement("canvas");
-    canvas.width = cw; canvas.height = ch;
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    if (!ctx) return { moved: 0, confidence: 0, reason: "no-ctx" };
-    ctx.drawImage(base.image, 0, 0, cw, ch);
-    const img = ctx.getImageData(0, 0, cw, ch);
-    found = analyzeFacePixels(img.data, cw, ch);
+    if (opts.pixels) {
+      found = analyzeFacePixels(opts.pixels.data,
+        opts.pixels.w, opts.pixels.h);
+    } else {
+      if (typeof document === "undefined") {
+        return { moved: 0, created: 0, confidence: 0,
+          reason: "unreadable" };
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = cw; canvas.height = ch;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      if (!ctx) return { moved: 0, created: 0, confidence: 0,
+        reason: "no-ctx" };
+      ctx.drawImage(base.image, 0, 0, cw, ch);
+      const img = ctx.getImageData(0, 0, cw, ch);
+      found = analyzeFacePixels(img.data, cw, ch);
+    }
   } catch {
-    return { moved: 0, confidence: 0, reason: "unreadable" };
+    return { moved: 0, created: 0, confidence: 0, reason: "unreadable" };
   }
   if (!found || found.confidence < 0.5) {
     return { moved: 0, confidence: found?.confidence || 0,
@@ -237,31 +288,74 @@ export function alignGuidesToFace(state, opts = {}) {
     };
   });
 
-  // 移動計画: ガイドの中心ずれを、対応する表情差分にも同じだけ適用
+  // 移動計画: ガイドの中心ずれを、対応する表情差分にも同じだけ適用。
+  // 足りないガイドは検出位置に新規作成する (プリセット不要)。
   const plan = [];
-  for (const guide of guides) {
-    const t = targets[guide.name];
-    if (!t) continue;
+  const missing = [];
+  for (const [name, t] of Object.entries(targets)) {
+    const guide = guides.find(g => partName(g) === name);
+    if (!guide) { missing.push({ name, t }); continue; }
     const dx = t.cx - (guide.x + guide.width / 2);
     const dy = t.cy - (guide.y + guide.height / 2);
     if (Math.hypot(dx, dy) < 2) continue;
     plan.push({ guide, dx, dy, t });
   }
-  if (!plan.length) {
-    return { moved: 0, confidence: found.confidence,
+  if (!plan.length && !missing.length) {
+    state.showRegionGuides = true;
+    state.requestRender?.();
+    return { moved: 0, created: 0, confidence: found.confidence,
       reason: "already-aligned" };
   }
   if (opts.auto) {
     // 自動では自信が高く、はっきりずれているときだけ
-    const maxOff = Math.max(...plan.map(p => Math.hypot(p.dx, p.dy)));
+    const maxOff = plan.length
+      ? Math.max(...plan.map(p => Math.hypot(p.dx, p.dy))) : Infinity;
     if (found.confidence < 0.85
         || maxOff < Math.max(10, base.width * 0.015)) {
-      return { moved: 0, confidence: found.confidence,
+      return { moved: 0, created: 0, confidence: found.confidence,
         reason: "auto-skip" };
     }
   }
   if (!opts.skipHistory) recordHistory(state);
   let moved = 0;
+  let created = 0;
+  let nextId = Math.max(0, ...parts.map(
+    p => Number(String(p.id).match(/part_(\d+)/)?.[1] || 0))) + 1;
+  for (const { name, t } of missing) {
+    const rect = { x: t.cx - t.w / 2, y: t.cy - t.h / 2, w: t.w, h: t.h };
+    parts.push({
+      id: `part_${nextId++}`,
+      name,
+      image: cropGuideImage(base, rect),
+      x: rect.x, y: rect.y,
+      width: rect.w, height: rect.h,
+      rotation: 0, scaleX: 1, scaleY: 1,
+      visible: true, locked: false, opacity: 0.55,
+      parentId: null, meshId: null, deformerIds: [],
+      category: "ガイド",
+      autoGenerated: "guide-align",
+      createdAt: Date.now()
+    });
+    created++;
+    // 対応する表情差分があれば中心を検出位置へ合わせる
+    const suffix = name.replace("region:", "");
+    for (const part of parts) {
+      const pname = partName(part);
+      if (!pname.startsWith("expression:")) continue;
+      const match = suffix === "mouth"
+        ? /mouth/.test(pname)
+        : pname.endsWith(`-${suffix}`) || pname.includes(suffix);
+      if (!match) continue;
+      const dx = t.cx - (part.x + part.width / 2);
+      const dy = t.cy - (part.y + part.height / 2);
+      if (Math.hypot(dx, dy) < 2) continue;
+      part.x += dx; part.y += dy;
+      if (part.autoMouthPos) {
+        part.autoMouthPos.x += dx; part.autoMouthPos.y += dy;
+      }
+      moved++;
+    }
+  }
   for (const { guide, dx, dy, t } of plan) {
     guide.x += dx; guide.y += dy;
     // 目・口ガイドは大きさも検出に寄せる (中心は維持)。
@@ -290,5 +384,6 @@ export function alignGuidesToFace(state, opts = {}) {
   state.showRegionGuides = true;
   state.refreshPartList?.();
   state.requestRender?.();
-  return { moved, confidence: found.confidence, reason: "aligned" };
+  return { moved, created, confidence: found.confidence,
+    reason: created ? "created" : "aligned" };
 }
