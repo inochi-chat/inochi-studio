@@ -10,7 +10,7 @@ import { createPart } from "../parts/part-manager.js";
 import {
   applyChatRigPreset,
   downloadChatCharacter
-} from "../core/chat-link.js";
+} from "../core/chat-link.js?v=7600";
 import { generateMesh } from "../mesh/mesh-generator.js";
 import { recordHistory } from "../core/history-manager.js";
 import {
@@ -21,7 +21,7 @@ import {
 import {
   repairRig, isHeadPart, estimateNeckPivot,
   mouthRole, MOUTH_OPEN_SCALE
-} from "../parameters/rig-anchors.js?v=6800";
+} from "../parameters/rig-anchors.js?v=7600";
 
 export const EXPRESSIONS = [
   { key: "smile", label: "😊 笑顔" },
