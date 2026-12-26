@@ -5,14 +5,14 @@ import { initializePartList } from "../parts/part-list.js";
 import { initializePartTransformUI } from "../parts/part-transform-ui.js?v=6000";
 import { initializeColorAdjustmentUI } from "../parts/color-adjustment-ui.js";
 import { initializeImageManager } from "../assets/image-manager.js";
-import { initializeEditorEvents } from "./event-manager.js?v=6300";
+import { initializeEditorEvents } from "./event-manager.js?v=6700";
 import { initializeGrid } from "../canvas/canvas-grid.js";
 import { initializeImageImportUI } from "./image-import-ui.js";
 import { initializeEditorToolbar } from "./editor-toolbar.js";
 import { initializeSegmentationUI } from "../ai/segmentation-ui.js?v=4";
 import { initializeSeeThroughUI } from "../ai/see-through-ui.js";
 import { initializeWorkspaceControls } from "./workspace-controls.js?v=2800";
-import { renderCanvas } from "../canvas/canvas-renderer.js?v=6300";
+import { renderCanvas } from "../canvas/canvas-renderer.js?v=6700";
 
 import {
   initializePaintManager
