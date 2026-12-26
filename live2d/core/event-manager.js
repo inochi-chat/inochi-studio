@@ -1,5 +1,5 @@
 
-import { renderCanvas } from "../canvas/canvas-renderer.js";
+import { renderCanvas } from "../canvas/canvas-renderer.js?v=6300";
 import { selectPart } from "../parts/part-manager.js";
 
 import {
@@ -25,7 +25,7 @@ import {
   createPartPicker,
   movePartHierarchy,
   isPointInTriangle
-} from "./event-part-utils.js";
+} from "./event-part-utils.js?v=6300";
 
 import {
   initializeRotationInteraction
