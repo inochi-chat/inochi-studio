@@ -26,6 +26,10 @@ export function initializeMeshEditor(state) {
     enabled: false,
     activeTool: "vertex",
     selectedVertexIndex: null,
+    selectedVertexIndices: [],
+    multiSelect: false,
+    brushMode: false,
+    brushRadius: 60,
     selectedTriangleId: null,
     dragging: false
   };
@@ -58,7 +62,7 @@ export function disableMeshEditor(state) {
 }
 
 export function setMeshTool(state, tool) {
-  const availableTools = ["vertex", "triangle", "select"];
+  const availableTools = ["vertex", "triangle", "select", "brush"];
 
   if (!availableTools.includes(tool)) return false;
 
