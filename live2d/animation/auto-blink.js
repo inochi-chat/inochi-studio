@@ -157,7 +157,10 @@ export function initializeAutoBlink(state) {
     const mode = parameterMode();
     if (mode) {
       for (const param of [mode.left, mode.right]) {
-        setParameterValue(state, param.id, factor);
+        // 手動スライダーの基準値を基準に閉じる（ON/OFFで急に開かない）
+        const baseValue = Number.isFinite(state.sliderAnimBase?.[param.id])
+          ? state.sliderAnimBase[param.id] : 1;
+        setParameterValue(state, param.id, baseValue * factor);
         applyParameterBindings(state, param.id);
         updateParameterUI(state, param.id);
       }
@@ -212,6 +215,14 @@ export function initializeAutoBlink(state) {
 
   function update(now) {
     if (!enabled) return;
+    if (state.sliderAnimEyeOwner?.()) {
+      // スライダー側のまばたき/笑うが目を駆動中。二重駆動しない
+      blinking = false;
+      scheduleBlink(now);
+      setStatus("スライダーの動き優先で一時停止中");
+      animationFrame = requestAnimationFrame(update);
+      return;
+    }
     if (state.playbackController?.playing && hasEyeAnimationTrack()) {
       blinking = false;
       scheduleBlink(now);
@@ -249,7 +260,7 @@ export function initializeAutoBlink(state) {
       // パラメータが無ければ用意しておく（書き出し・チャット連携用）
       ensureEyeParameters(state);
       baselineKey = ""; // 開いた状態を取り直す
-      setEyes(1);
+      if (!state.sliderAnimEyeOwner?.()) setEyes(1);
       blinking = false;
       scheduleBlink(performance.now());
       // すぐ1回まばたきして、動いたことが分かるようにする
@@ -261,7 +272,9 @@ export function initializeAutoBlink(state) {
       cancelAnimationFrame(animationFrame);
       animationFrame = null;
       blinking = false;
-      if (!hasEyeAnimationTrack()) setEyes(1);
+      if (!hasEyeAnimationTrack() && !state.sliderAnimEyeOwner?.()) {
+        setEyes(1);
+      }
       refreshStatus();
     }
     syncButton();
