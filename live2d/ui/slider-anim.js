@@ -21,7 +21,7 @@ import {
   openRatioToScaleY, scaleYToOpenPercent
 } from "./part-sliders.js";
 import { recordHistory } from "../core/history-manager.js";
-import { alignGuidesToFace } from "./guide-align.js?v=7300";
+import { alignGuidesToFace } from "./guide-align.js?v=7400";
 import {
   repairRig, isHeadPart, isBodyPart,
   mouthRole, mouthGroupAnchor, MOUTH_OPEN_SCALE, isMouthPart
@@ -1359,7 +1359,7 @@ function refreshAll(options = {}) {
       // 履歴を先に記録するので、口の自動生成もUndoで戻せる
       recordHistory(state);
       if (!settings.enabled[id] && (id === "talk" || id === "smile")) {
-        // ガイドが顔から大きくずれていれば先に合わせる (?v=7300)
+        // ガイドが顔から大きくずれていれば先に合わせる (?v=7400)
         try {
           const aligned = alignGuidesToFace(state,
             { auto: true, skipHistory: true });
