@@ -6,7 +6,7 @@ import {
 
 import {
   drawParts
-} from "./part-renderer.js?v=6600";
+} from "./part-renderer.js?v=6700";
 
 import {
   drawPaintStrokes
