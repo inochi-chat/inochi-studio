@@ -154,6 +154,185 @@ function getImageData(image) {
   }
 }
 
+
+// ---------- 優先度D-1: 書き出し姿勢の正規化 ----------
+// 自動モーション再生中は parameter.value とパーツ変形が「今の瞬間の値」に
+// なっている。そのまま書き出すと、まばたきで閉じた目などが基準姿勢として
+// 焼き付いてしまう。ここでは複製済みデータ (data) だけを、手動スライダーの
+// 基準値 (base) の姿勢へ戻す。画面上の state は一切触らないので、
+// 書き出し後も姿勢・アニメーションはそのまま継続する。
+
+function bindingValueAt(binding, parameterValue) {
+  if (!binding || !Number.isFinite(parameterValue)
+      || ![binding.inputMin, binding.inputMax,
+        binding.outputMin, binding.outputMax].every(Number.isFinite)) {
+    return null;
+  }
+  const range = binding.inputMax - binding.inputMin;
+  if (range <= 0) return null;
+  const ratio = Math.max(0, Math.min(1,
+    (parameterValue - binding.inputMin) / range));
+  const value = binding.outputMin
+    + ratio * (binding.outputMax - binding.outputMin);
+  return Number.isFinite(value) ? value : null;
+}
+
+// 基準パラメータ値: 保存済み sliderAuto.base より、現在の手動基準
+// (state.sliderAnimBase) を優先する。手で付けた傾き等の基準ポーズを残すため。
+export function baseParameterValues(state, data) {
+  const base = {};
+  const saved = (data?.animations || [])
+    .find(animation => animation?.sliderAuto?.base)?.sliderAuto?.base;
+  for (const source of [saved, state?.sliderAnimBase]) {
+    if (!source || typeof source !== "object") continue;
+    for (const [id, value] of Object.entries(source)) {
+      if (Number.isFinite(value)) base[id] = value;
+    }
+  }
+  for (const parameter of data?.parameters || []) {
+    if (!Number.isFinite(base[parameter.id])) continue;
+    const min = Number.isFinite(parameter.min) ? parameter.min : -Infinity;
+    const max = Number.isFinite(parameter.max) ? parameter.max : Infinity;
+    base[parameter.id] = Math.min(max, Math.max(min, base[parameter.id]));
+  }
+  return base;
+}
+
+const EXPORT_PART_PROPERTIES = ["x", "y", "rotation", "scaleX", "scaleY", "opacity"];
+const EXPORT_DEFORMER_PROPERTIES = [
+  "x", "y", "rotation", "scaleX", "scaleY", "width", "height"
+];
+
+export function normalizeExportPose(data, state) {
+  const warnings = [];
+  if (!data || typeof data !== "object") return { base: {}, warnings, changed: 0 };
+  const base = baseParameterValues(state, data);
+  let changed = 0;
+
+  for (const parameter of data.parameters || []) {
+    if (Number.isFinite(base[parameter.id])
+        && parameter.value !== base[parameter.id]) {
+      parameter.value = base[parameter.id];
+      changed++;
+    }
+  }
+
+  const targets = {
+    part: new Map((data.parts || []).map(item => [item.id, item])),
+    deformer: new Map((data.deformers || []).map(item => [item.id, item])),
+    mesh: new Map((data.meshes || []).map(item => [item.id, item]))
+  };
+  const eyeBoundPartIds = new Set();
+
+  for (const binding of data.bindings || []) {
+    if (!binding || binding.enabled === false) continue;
+    if (!Number.isFinite(base[binding.parameterId])) continue;
+    const target = targets[binding.targetType]?.get(binding.targetId);
+    if (!target) {
+      warnings.push(`連動先が見つかりません: ${binding.id || binding.parameterId}`);
+      continue;
+    }
+    // ロック中は画面上でも連動が効いていないので、手の姿勢を残す
+    if (target.locked) continue;
+    const value = bindingValueAt(binding, base[binding.parameterId]);
+    if (value === null) continue;
+
+    if (binding.targetType === "mesh") {
+      if (!["x", "y"].includes(binding.property)
+          || !Array.isArray(target.vertices)
+          || !Array.isArray(binding.meshBaseVertices)
+          || !Number.isFinite(binding.meshBaseValue)) continue;
+      const offset = value - binding.meshBaseValue;
+      target.vertices.forEach((vertex, index) => {
+        if (!vertex || vertex.locked) return;
+        const origin = binding.meshBaseVertices.find(
+          item => (vertex.id != null && item.id === vertex.id)
+            || item.index === index);
+        if (!origin || !Number.isFinite(origin[binding.property])) return;
+        const next = origin[binding.property] + offset;
+        if (vertex[binding.property] !== next) {
+          vertex[binding.property] = next;
+          changed++;
+        }
+      });
+      continue;
+    }
+
+    const allowed = binding.targetType === "deformer"
+      ? EXPORT_DEFORMER_PROPERTIES : EXPORT_PART_PROPERTIES;
+    if (!allowed.includes(binding.property)
+        || typeof target[binding.property] !== "number") continue;
+    let next = value;
+    if (binding.targetType === "deformer") {
+      if (binding.property === "rotation") {
+        if (Number.isFinite(target.minRotation)) {
+          next = Math.max(target.minRotation, next);
+        }
+        if (Number.isFinite(target.maxRotation)) {
+          next = Math.min(target.maxRotation, next);
+        }
+      }
+      if ((binding.property === "scaleX" || binding.property === "scaleY")
+          && next === 0) next = 0.001;
+      // 幅/高さ連動はワープ頂点も一緒に拡縮する (画面上の適用と同じ)
+      if ((binding.property === "width" || binding.property === "height")
+          && target.warp?.vertices) {
+        const old = target[binding.property] || 1;
+        const ratio = old ? next / old : 1;
+        if (Number.isFinite(ratio) && ratio > 0 && ratio !== 1) {
+          for (const vertex of target.warp.vertices) {
+            if (binding.property === "width") {
+              vertex.x *= ratio;
+              if (Number.isFinite(vertex.originalX)) vertex.originalX *= ratio;
+            } else {
+              vertex.y *= ratio;
+              if (Number.isFinite(vertex.originalY)) vertex.originalY *= ratio;
+            }
+          }
+        }
+      }
+    }
+    if (target[binding.property] !== next) {
+      target[binding.property] = next;
+      changed++;
+    }
+    if (binding.targetType === "part" && binding.property === "scaleY"
+        && ["ParamEyeLOpen", "ParamEyeROpen"].includes(binding.parameterId)) {
+      eyeBoundPartIds.add(target.id);
+    }
+  }
+
+  // 自動まばたき直接モード (連動なしで目 scaleY を直接動かす) の基準へ戻す
+  const blinkBaselines = state?.autoBlinkBaselines;
+  if (blinkBaselines && typeof blinkBaselines === "object") {
+    for (const part of data.parts || []) {
+      const baseline = blinkBaselines[part.id];
+      if (!Number.isFinite(baseline) || eyeBoundPartIds.has(part.id)
+          || part.locked) continue;
+      if (part.scaleY !== baseline) {
+        part.scaleY = baseline;
+        changed++;
+      }
+    }
+  }
+
+  // 物理ゆれの瞬間オフセットは基準姿勢に含めない
+  for (const part of data.parts || []) {
+    for (const key of ["physicsOffsetX", "physicsOffsetY", "physicsRotation"]) {
+      if (Number.isFinite(part[key]) && part[key] !== 0) {
+        part[key] = 0;
+        changed++;
+      }
+    }
+  }
+
+  // 基準ポーズを明示して渡す (チャット側・再読み込み側が参照できる)
+  if (Object.keys(base).length) {
+    data.basePose = { parameters: { ...base } };
+  }
+  return { base, warnings, changed };
+}
+
 export function createProjectData(state) {
   const assets = [];
   const imageIndexes = new Map();
@@ -208,7 +387,7 @@ export function createProjectData(state) {
     maskInverted: layer.maskInverted === true
   }));
 
-  return {
+  const data = {
     format: "inochi-live2d",
     version: 1,
 
@@ -250,6 +429,13 @@ export function createProjectData(state) {
       panY: state.panY
     }
   };
+
+  // D-1: 複製データだけ基準姿勢へ。画面上の state は触らない
+  const normalized = normalizeExportPose(data, state);
+  if (normalized.warnings.length) {
+    data.exportWarnings = normalized.warnings;
+  }
+  return data;
 }
 
 function loadImage(dataUrl) {
