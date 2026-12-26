@@ -1,5 +1,5 @@
 // =========================
-// ガイド自動位置合わせ (?v=7400)
+// ガイド自動位置合わせ (?v=7500)
 // 元画像 (1枚絵) の画素を解析して、範囲ガイド (region:*) と
 // 表情差分 (expression:*) を実際の顔パーツ位置へ寄せる。
 // 肌色の塊 → 顔の範囲、その中の暗い/鮮やかな成分の左右ペア → 目、
@@ -44,7 +44,7 @@ function components(mask, w, h) {
   return out;
 }
 
-// 純粋関数: 画素から顔・目・口・髪の位置を推定する (?v=7400)。
+// 純粋関数: 画素から顔・目・口・髪の位置を推定する (?v=7500)。
 // 実画像で読み取れなかったため、多段・寛容判定にした:
 //  肌は淡い/ピンク/影の肌も拾い、最大の肌らしい塊を顔にする。
 //  肌が拾えなければ背景色との差から前景の上部を顔候補にする。
@@ -250,6 +250,40 @@ export function analyzeFacePixels(data, w, h) {
   };
 }
 
+
+// パーツの見た目座標変換 (part-renderer の drawNormalPart と同じ式)。
+// part.x/y/width/height は拡縮前座標で、見た目は anchor 中心に
+// scaleX/scaleY、pivot 中心に rotation が掛かる。これを無視すると
+// 元画像が縮小表示されているモデルで検出位置が大きくずれる。
+export function partLocalToVisual(part, lx, ly) {
+  const w = part.width || 0, h = part.height || 0;
+  const ax = w * (Number.isFinite(part.anchorX) ? part.anchorX : 0.5);
+  const ay = h * (Number.isFinite(part.anchorY) ? part.anchorY : 0.5);
+  const pvx = w * (Number.isFinite(part.pivotX) ? part.pivotX
+    : (Number.isFinite(part.anchorX) ? part.anchorX : 0.5));
+  const pvy = h * (Number.isFinite(part.pivotY) ? part.pivotY
+    : (Number.isFinite(part.anchorY) ? part.anchorY : 0.5));
+  const sx = part.scaleX ?? 1, sy = part.scaleY ?? 1;
+  const qx = ax - pvx + (lx - ax) * sx;
+  const qy = ay - pvy + (ly - ay) * sy;
+  const rad = (part.rotation || 0) * Math.PI / 180;
+  const cos = Math.cos(rad), sin = Math.sin(rad);
+  return {
+    x: (part.x || 0) + pvx + qx * cos - qy * sin,
+    y: (part.y || 0) + pvy + qx * sin + qy * cos
+  };
+}
+export function partVisualCenter(part) {
+  return partLocalToVisual(part, (part.width || 0) / 2,
+    (part.height || 0) / 2);
+}
+export function partVisualSize(part) {
+  return {
+    w: Math.abs((part.width || 0) * (part.scaleX ?? 1)),
+    h: Math.abs((part.height || 0) * (part.scaleY ?? 1))
+  };
+}
+
 const partName = p => String(p?.name || "").trim();
 
 function baseImagePart(state) {
@@ -281,11 +315,17 @@ function cropGuideImage(base, rect) {
     canvas.width = Math.max(1, Math.round(rect.w));
     canvas.height = Math.max(1, Math.round(rect.h));
     const ctx = canvas.getContext("2d");
-    const scaleX = (base.image.naturalWidth || base.width) / base.width;
-    const scaleY = (base.image.naturalHeight || base.height) / base.height;
+    const natW = base.image.naturalWidth || base.image.width || base.width;
+    const natH = base.image.naturalHeight || base.image.height || base.height;
+    const tl = partLocalToVisual(base, 0, 0);
+    const br = partLocalToVisual(base, base.width, base.height);
+    const visW = Math.max(1, Math.abs(br.x - tl.x));
+    const visH = Math.max(1, Math.abs(br.y - tl.y));
+    const u0 = (rect.x - Math.min(tl.x, br.x)) / visW;
+    const v0 = (rect.y - Math.min(tl.y, br.y)) / visH;
     ctx.drawImage(base.image,
-      (rect.x - base.x) * scaleX, (rect.y - base.y) * scaleY,
-      rect.w * scaleX, rect.h * scaleY,
+      u0 * natW, v0 * natH,
+      rect.w / visW * natW, rect.h / visH * natH,
       0, 0, canvas.width, canvas.height);
     ctx.globalCompositeOperation = "source-atop";
     ctx.fillStyle = "rgba(255,95,210,.28)";
@@ -310,9 +350,13 @@ export function alignGuidesToFace(state, opts = {}) {
   if (!base || !base.width || !base.height) {
     return { moved: 0, created: 0, confidence: 0, reason: "no-base" };
   }
-  const scale = Math.min(1, 512 / Math.max(base.width, base.height));
-  const cw = Math.max(32, Math.round(base.width * scale));
-  const ch = Math.max(32, Math.round(base.height * scale));
+  const natW = base.image?.naturalWidth || base.image?.width
+    || base.width;
+  const natH = base.image?.naturalHeight || base.image?.height
+    || base.height;
+  const scale = Math.min(1, 512 / Math.max(natW, natH));
+  const cw = Math.max(32, Math.round(natW * scale));
+  const ch = Math.max(32, Math.round(natH * scale));
   let found = null;
   try {
     if (opts.pixels) {
@@ -339,44 +383,68 @@ export function alignGuidesToFace(state, opts = {}) {
     return { moved: 0, confidence: found?.confidence || 0,
       reason: "not-found" };
   }
-  // 画像内座標 → パーツ座標
-  const px = v => base.x + v / scale;
-  const py = v => base.y + v / scale;
-  const pw = v => v / scale;
+  // 画像内座標 → 見た目座標。検出座標を 0..1 に正規化し、
+  // 元画像パーツの x/y/width/height/scale/anchor/rotation を
+  // 通して変換する (縮小表示・オフセット配置でもずれない)。
+  const aw = opts.pixels ? opts.pixels.w : cw;
+  const ah = opts.pixels ? opts.pixels.h : ch;
+  const toVisual = (vx, vy) => partLocalToVisual(base,
+    vx / aw * base.width, vy / ah * base.height);
+  const baseVis = partVisualSize(base);
+  const unitX = baseVis.w / aw;   // 検出1px = 見た目何pxか
+  const unitY = baseVis.h / ah;
+  const px = (vx, vy) => toVisual(vx, vy).x;
+  const py = (vx, vy) => toVisual(vx, vy).y;
+  const pw = v => v * unitX;
+  const ph = v => v * unitY;
+  const faceVisW = pw(found.face.w), faceVisH = ph(found.face.h);
+  const faceTL = toVisual(found.face.x, found.face.y);
+  const faceBox = {
+    x: Math.min(faceTL.x, faceTL.x + faceVisW),
+    y: Math.min(faceTL.y, faceTL.y + faceVisH),
+    w: Math.abs(faceVisW), h: Math.abs(faceVisH)
+  };
   const targets = {};
   if (found.eyes) {
     found.eyes.forEach((eye, i) => {
       const padX = eye.w * 0.35, padY = eye.h * 0.55;
+      const c = toVisual(eye.cx, eye.cy);
       targets[`region:eye${i}`] = {
-        cx: px(eye.cx), cy: py(eye.cy),
-        w: pw(eye.w + padX * 2), h: pw(eye.h + padY * 2)
+        cx: c.x, cy: c.y,
+        w: Math.min(pw(eye.w + padX * 2), faceBox.w * 0.55),
+        h: Math.min(ph(eye.h + padY * 2), faceBox.h * 0.4)
       };
     });
   }
   if (found.mouth) {
+    const c = toVisual(found.mouth.cx, found.mouth.cy);
     targets["region:mouth"] = {
-      cx: px(found.mouth.cx), cy: py(found.mouth.cy),
-      w: Math.max(pw(found.mouth.w * 1.7), pw(found.face.w * 0.10)),
-      h: Math.max(pw(found.mouth.h * 2.6), pw(found.face.h * 0.045))
+      cx: c.x, cy: c.y,
+      w: Math.min(Math.max(pw(found.mouth.w * 1.7),
+        pw(found.face.w * 0.10)), faceBox.w * 0.6),
+      h: Math.min(Math.max(ph(found.mouth.h * 2.6),
+        ph(found.face.h * 0.045)), faceBox.h * 0.3)
     };
   }
   if (found.hair) {
+    const c = toVisual(found.hair.cx, found.hair.cy);
     targets["region:hair"] = {
-      cx: px(found.hair.cx), cy: py(found.hair.cy),
-      w: pw(found.hair.w), h: pw(found.hair.h)
+      cx: c.x, cy: c.y,
+      w: Math.min(pw(found.hair.w), baseVis.w),
+      h: Math.min(ph(found.hair.h), baseVis.h)
     };
   }
   // 耳: 顔の左右端、目の高さ付近 (近似)
-  const faceCx = px(found.face.x + found.face.w / 2);
+  const faceCx = faceBox.x + faceBox.w / 2;
   const earY = found.eyes
-    ? py((found.eyes[0].cy + found.eyes[1].cy) / 2)
-    : py(found.face.y + found.face.h * 0.42);
+    ? py(0, (found.eyes[0].cy + found.eyes[1].cy) / 2)
+    : faceBox.y + faceBox.h * 0.42;
   [0, 1].forEach(i => {
     const side = i === 0 ? -1 : 1;
     targets[`region:ear${i}`] = {
-      cx: faceCx + side * pw(found.face.w * 0.52),
-      cy: earY - pw(found.face.h * 0.10),
-      w: pw(found.face.w * 0.30), h: pw(found.face.h * 0.34)
+      cx: faceCx + side * faceBox.w * 0.52,
+      cy: earY - faceBox.h * 0.10,
+      w: faceBox.w * 0.30, h: faceBox.h * 0.34
     };
   });
 
@@ -387,10 +455,53 @@ export function alignGuidesToFace(state, opts = {}) {
   for (const [name, t] of Object.entries(targets)) {
     const guide = guides.find(g => partName(g) === name);
     if (!guide) { missing.push({ name, t }); continue; }
-    const dx = t.cx - (guide.x + guide.width / 2);
-    const dy = t.cy - (guide.y + guide.height / 2);
+    const gc = partVisualCenter(guide);
+    const dx = t.cx - gc.x;
+    const dy = t.cy - gc.y;
     if (Math.hypot(dx, dy) < 2) continue;
     plan.push({ guide, dx, dy, t });
+  }
+
+  // 安全クランプ: 移動量が顔サイズを超える、または移動後の
+  // 表情中心が顔範囲を大きく外れる計画は、座標変換や検出の
+  // 誤りとみなして何も動かさない (巨大矩形・大ずれ防止)。
+  const faceDiag = Math.max(faceBox.w, faceBox.h, 1);
+  const inFace = (x, y, m) =>
+    x > faceBox.x - faceBox.w * m && x < faceBox.x + faceBox.w * (1 + m)
+    && y > faceBox.y - faceBox.h * m
+    && y < faceBox.y + faceBox.h * (1 + m);
+  const exprFor = suffix => parts.filter(part => {
+    const name = partName(part);
+    if (!name.startsWith("expression:")) return false;
+    return suffix === "mouth" ? /mouth/.test(name)
+      : name.endsWith(`-${suffix}`) || name.includes(suffix);
+  });
+  let implausible = false;
+  for (const { guide, dx, dy, t } of plan) {
+    if (Math.hypot(dx, dy) > faceDiag) implausible = true;
+    if (!inFace(t.cx, t.cy, 0.75)) implausible = true;
+    if (t.w > baseVis.w * 1.05 || t.h > baseVis.h * 1.05) {
+      implausible = true;
+    }
+    const suffix = guide.name.replace("region:", "");
+    for (const part of exprFor(suffix)) {
+      const c = partVisualCenter(part);
+      if (!inFace(c.x + dx, c.y + dy, 0.6)) implausible = true;
+    }
+  }
+  for (const { name, t } of missing) {
+    if (!inFace(t.cx, t.cy, 0.75)) implausible = true;
+    const suffix = name.replace("region:", "");
+    for (const part of exprFor(suffix)) {
+      const c = partVisualCenter(part);
+      if (Math.hypot(t.cx - c.x, t.cy - c.y) > faceDiag) {
+        implausible = true;
+      }
+    }
+  }
+  if (implausible) {
+    return { moved: 0, created: 0, confidence: found.confidence,
+      reason: "implausible" };
   }
   if (!plan.length && !missing.length) {
     state.showRegionGuides = true;
@@ -403,7 +514,7 @@ export function alignGuidesToFace(state, opts = {}) {
     const maxOff = plan.length
       ? Math.max(...plan.map(p => Math.hypot(p.dx, p.dy))) : Infinity;
     if (found.confidence < 0.78
-        || maxOff < Math.max(10, base.width * 0.015)) {
+        || maxOff < Math.max(10, baseVis.w * 0.015)) {
       return { moved: 0, created: 0, confidence: found.confidence,
         reason: "auto-skip" };
     }
@@ -438,8 +549,9 @@ export function alignGuidesToFace(state, opts = {}) {
         ? /mouth/.test(pname)
         : pname.endsWith(`-${suffix}`) || pname.includes(suffix);
       if (!match) continue;
-      const dx = t.cx - (part.x + part.width / 2);
-      const dy = t.cy - (part.y + part.height / 2);
+      const pc = partVisualCenter(part);
+      const dx = t.cx - pc.x;
+      const dy = t.cy - pc.y;
       if (Math.hypot(dx, dy) < 2) continue;
       part.x += dx; part.y += dy;
       if (part.autoMouthPos) {
@@ -453,9 +565,12 @@ export function alignGuidesToFace(state, opts = {}) {
     // 目・口ガイドは大きさも検出に寄せる (中心は維持)。
     // 髪・耳は大きさを変えず中心だけ合わせる。
     if (/region:(eye|mouth)/.test(guide.name) && t.w > 4 && t.h > 4) {
-      guide.x += (guide.width - t.w) / 2;
-      guide.y += (guide.height - t.h) / 2;
-      guide.width = t.w; guide.height = t.h;
+      const before = partVisualCenter(guide);
+      guide.width = t.w / Math.max(0.01, Math.abs(guide.scaleX ?? 1));
+      guide.height = t.h / Math.max(0.01, Math.abs(guide.scaleY ?? 1));
+      const after = partVisualCenter(guide);
+      guide.x += before.x - after.x;
+      guide.y += before.y - after.y;
     }
     moved++;
     const suffix = guide.name.replace("region:", "");
