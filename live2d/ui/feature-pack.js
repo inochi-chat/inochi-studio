@@ -9,14 +9,14 @@
 // =========================
 
 import { createPart, duplicatePart, setPartVisibility, setPartLocked } from "../parts/part-manager.js";
-import { trimAllParts } from "../parts/part-trim.js";
+import { trimAllParts } from "../parts/part-trim.js?v=8000";
 import { recordHistory } from "../core/history-manager.js";
 import {
   applyChatRigPreset,
   downloadChatCharacter
-} from "../core/chat-link.js?v=7800";
+} from "../core/chat-link.js?v=8000";
 import { normalizeExportPose } from "../core/project-serializer.js?v=6100";
-import { ensureGuideAlignButton } from "./guide-align.js?v=7800";
+import { ensureGuideAlignButton } from "./guide-align.js?v=8000";
 
 // ---------- 共通 ----------
 function toast(message) {
@@ -650,9 +650,11 @@ function openTrimModal(state) {
     recordHistory(state);
     state.refreshPartList?.();
     state.requestRender?.();
-    toast(r.trimmed
+    toast((r.trimmed
       ? `${r.trimmed}パーツをトリムしました（画像面積 約${r.reduction}%減）`
-      : "トリムできる余白はありませんでした");
+      : "トリムできる余白はありませんでした")
+      + (r.skippedLocked
+        ? `（🔒固定中${r.skippedLocked}件はそのまま）` : ""));
   };
 }
 
@@ -682,7 +684,7 @@ export function initializeFeaturePack(state) {
       <button type="button" data-feature="duplicate">⧉ 複製</button>
       <button type="button" data-feature="flip">⇋ 左右反転</button>
       <button type="button" data-feature="visible">👁 表示／非表示</button>
-      <button type="button" data-feature="lock">🔒 ロック切替</button>
+      <button type="button" data-feature="lock">🔒 固定 切替</button>
       <button type="button" data-feature="png">🖼 PNG書き出し</button>
       <button type="button" data-feature="trim">✂️ 余白を一括トリム</button>
       <button type="button" data-feature="export">✅ チェックして書き出し</button>
@@ -740,7 +742,7 @@ export function initializeFeaturePack(state) {
       case "lock":
         if (!part) { toast("パーツを選んでね"); break; }
         setPartLocked(state, part.id, !part.locked);
-        toast(part.locked ? "ロックしました" : "ロックを外しました");
+        toast(part.locked ? "🔒固定しました（自動では動かしません）" : "固定を外しました");
         break;
     }
   });
