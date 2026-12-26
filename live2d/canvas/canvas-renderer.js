@@ -53,8 +53,7 @@ export function renderCanvas(state) {
   // パーツ
   drawParts(state, context);
 
-  // ペイント
-  drawPaintStrokes(state, context);
+  // ペイントは drawParts 内でパーツごとに描画済み
 
   // 対称ガイド
   drawSymmetryGuides(state, context);
