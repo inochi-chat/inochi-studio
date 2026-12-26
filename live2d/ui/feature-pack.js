@@ -8,7 +8,7 @@
 //   initializeFeaturePack(state);
 // =========================
 
-import { createPart, duplicatePart } from "../parts/part-manager.js";
+import { createPart, duplicatePart, setPartVisibility, setPartLocked } from "../parts/part-manager.js";
 import { trimAllParts } from "../parts/part-trim.js";
 import { recordHistory } from "../core/history-manager.js";
 import {
@@ -693,21 +693,21 @@ export function initializeFeaturePack(state) {
         break;
       case "flip":
         if (!part) { toast("パーツを選んでね"); break; }
+        recordHistory(state);
         part.scaleX = -(part.scaleX ?? 1);
+        recordHistory(state);
         state.requestRender?.();
         toast("左右反転しました");
         break;
       case "visible":
         if (!part) { toast("パーツを選んでね"); break; }
-        part.visible = part.visible === false;
-        state.refreshPartList?.();
+        setPartVisibility(state, part.id, part.visible === false);
         state.requestRender?.();
         toast(part.visible ? "表示しました" : "非表示にしました");
         break;
       case "lock":
         if (!part) { toast("パーツを選んでね"); break; }
-        part.locked = !part.locked;
-        state.refreshPartList?.();
+        setPartLocked(state, part.id, !part.locked);
         toast(part.locked ? "ロックしました" : "ロックを外しました");
         break;
     }
