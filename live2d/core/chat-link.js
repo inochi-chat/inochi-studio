@@ -10,8 +10,8 @@
 // =========================
 
 import { createProjectData } from "./project-serializer.js?v=6300";
-import { ensureSliderBindings } from "../ui/slider-anim.js?v=7300";
-import { alignGuidesToFace } from "../ui/guide-align.js?v=7300";
+import { ensureSliderBindings } from "../ui/slider-anim.js?v=7400";
+import { alignGuidesToFace } from "../ui/guide-align.js?v=7400";
 
 const CHAT_URL = "https://inochi-chat.github.io/inochi-chat/";
 
@@ -488,7 +488,7 @@ export function initializeChatLink(state) {
   moreButton.addEventListener("click", paintGuideButton);
   menuArea.appendChild(guideButton);
 
-  // ガイドを元画像の顔位置へ自動で合わせる (?v=7300)
+  // ガイドを元画像の顔位置へ自動で合わせる (?v=7400)
   const alignButton = document.createElement("button");
   alignButton.id = "guideAlignButton";
   alignButton.type = "button";
