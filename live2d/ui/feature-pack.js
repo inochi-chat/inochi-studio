@@ -14,7 +14,7 @@ import { recordHistory } from "../core/history-manager.js";
 import {
   applyChatRigPreset,
   downloadChatCharacter
-} from "../core/chat-link.js?v=6100";
+} from "../core/chat-link.js?v=6400";
 import { normalizeExportPose } from "../core/project-serializer.js?v=6100";
 
 // ---------- 共通 ----------
@@ -432,7 +432,7 @@ const AUTO_BINDINGS = [
   ["虹彩", "ParamEyeBallX", "x", -4, 4],
   ["虹彩", "ParamEyeBallY", "y", -3, 3],
   ["まつ毛", "ParamEyeLOpen", "scaleY", 0.12, 1],
-  ["口", "ParamMouthOpenY", "scaleY", 0.25, 1.15],
+  ["口", "ParamMouthOpenY", "scaleY", 1, 1.3],
   ["耳", "ParamAngleZ", "rotation", -6, 6],
   ["しっぽ", "ParamBreath", "rotation", -3, 3]
 ];
