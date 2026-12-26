@@ -1,5 +1,5 @@
 // =========================
-// ガイド自動位置合わせ (?v=7500)
+// ガイド自動位置合わせ (?v=7600)
 // 元画像 (1枚絵) の画素を解析して、範囲ガイド (region:*) と
 // 表情差分 (expression:*) を実際の顔パーツ位置へ寄せる。
 // 肌色の塊 → 顔の範囲、その中の暗い/鮮やかな成分の左右ペア → 目、
@@ -336,6 +336,75 @@ function cropGuideImage(base, rect) {
   }
 }
 
+
+// 表情差分パーツ名 → 対応する検出位置 (region: の suffix)。
+// 目は左右を明示したものだけ (expression:smile のような顔全体の
+// 差分を口や片目へ寄せてしまわないため)。
+export function expressionTargetSuffix(name) {
+  const n = String(name || "").trim();
+  if (!n.startsWith("expression:")) return null;
+  const eye = n.match(/eye([01])(?:$|[-_ ])/);
+  if (eye) return `eye${eye[1]}`;
+  if (/mouth/.test(n)) return "mouth";
+  return null;
+}
+
+export function guideAlignResultMessage(result) {
+  if (result.reason === "aligned" || result.reason === "created") {
+    return (result.created
+      ? "ガイドを作って、顔の位置に合わせました。\n"
+      : "ガイドと表情差分を顔の位置に合わせました。\n")
+      + "ずれている所は移動で微調整できます (Undoで戻せます)。";
+  }
+  if (result.reason === "already-aligned") {
+    return "ガイドと表情差分は既に顔の位置に合っています。";
+  }
+  if (result.reason === "implausible") {
+    return "位置の計算が大きく外れたので、安全のため何も動かしませんでした。";
+  }
+  if (result.reason === "no-base") {
+    return "元になるイラストがありません。先に大きなイラストを読み込んでね。";
+  }
+  return "顔の位置を読み取れなかったので、何も動かしませんでした。";
+}
+
+// 🎯ボタンを host の中へ冪等に置く (?v=7600)。
+// 同じ id のボタンが既にあれば作り直さずそれを返すので、
+// 初期化が何度走っても重複しない。ガイドの表示ON/OFFや
+// プリセットの有無に関係なく常に見える (hidden にしない)。
+export function ensureGuideAlignButton(state, host, opts = {}) {
+  if (!host || typeof document === "undefined") return null;
+  const id = opts.id || "guideAlignButton";
+  const existing = document.getElementById?.(id)
+    || host.querySelector?.(`#${id}`)
+    || host.querySelector?.(`[data-guide-align="${id}"]`);
+  if (existing) {
+    existing.hidden = false;
+    if (existing.style) existing.style.display = "";
+    return existing;
+  }
+  const button = document.createElement("button");
+  button.id = id;
+  button.type = "button";
+  button.dataset.guideAlign = id;
+  if (opts.className) button.className = opts.className;
+  button.textContent = "🎯 ガイドを顔に合わせる";
+  button.hidden = false;
+  button.addEventListener("click", () => {
+    const result = alignGuidesToFace(state);
+    opts.onResult?.(result);
+    if (opts.alert !== false && typeof alert === "function") {
+      alert(guideAlignResultMessage(result));
+    }
+  });
+  if (opts.prepend && host.firstChild) {
+    host.insertBefore(button, host.firstChild);
+  } else {
+    host.appendChild(button);
+  }
+  return button;
+}
+
 // ガイドと表情差分を検出位置へ寄せる。
 // opts.auto=true のときは自信が高く、ずれが大きい場合だけ動かす。
 // 戻り値 {moved, confidence, reason}
@@ -448,7 +517,11 @@ export function alignGuidesToFace(state, opts = {}) {
     };
   });
 
-  // 移動計画: ガイドの中心ずれを、対応する表情差分にも同じだけ適用。
+  // 移動計画 (?v=7600):
+  //  ガイドは検出中心へ寄せる。表情差分はガイドの移動量を
+  //  なぞるのではなく、自分の中心を検出中心へ直接合わせる。
+  //  ガイドが既に合っていても、表情だけ下へずれていれば直る。
+  //  大きさ (width/height/scale) は変えず、平行移動だけする。
   // 足りないガイドは検出位置に新規作成する (プリセット不要)。
   const plan = [];
   const missing = [];
@@ -461,6 +534,18 @@ export function alignGuidesToFace(state, opts = {}) {
     if (Math.hypot(dx, dy) < 2) continue;
     plan.push({ guide, dx, dy, t });
   }
+  const exprPlan = [];
+  for (const part of parts) {
+    const suffix = expressionTargetSuffix(partName(part));
+    if (!suffix) continue;
+    const t = targets[`region:${suffix}`];
+    if (!t) continue;
+    const pc = partVisualCenter(part);
+    const dx = t.cx - pc.x;
+    const dy = t.cy - pc.y;
+    if (Math.hypot(dx, dy) < 2) continue;
+    exprPlan.push({ part, dx, dy, t, from: pc });
+  }
 
   // 安全クランプ: 移動量が顔サイズを超える、または移動後の
   // 表情中心が顔範囲を大きく外れる計画は、座標変換や検出の
@@ -470,40 +555,50 @@ export function alignGuidesToFace(state, opts = {}) {
     x > faceBox.x - faceBox.w * m && x < faceBox.x + faceBox.w * (1 + m)
     && y > faceBox.y - faceBox.h * m
     && y < faceBox.y + faceBox.h * (1 + m);
-  const exprFor = suffix => parts.filter(part => {
-    const name = partName(part);
-    if (!name.startsWith("expression:")) return false;
-    return suffix === "mouth" ? /mouth/.test(name)
-      : name.endsWith(`-${suffix}`) || name.includes(suffix);
-  });
   let implausible = false;
-  for (const { guide, dx, dy, t } of plan) {
+  for (const { dx, dy, t } of plan) {
     if (Math.hypot(dx, dy) > faceDiag) implausible = true;
     if (!inFace(t.cx, t.cy, 0.75)) implausible = true;
     if (t.w > baseVis.w * 1.05 || t.h > baseVis.h * 1.05) {
       implausible = true;
     }
-    const suffix = guide.name.replace("region:", "");
-    for (const part of exprFor(suffix)) {
-      const c = partVisualCenter(part);
-      if (!inFace(c.x + dx, c.y + dy, 0.6)) implausible = true;
-    }
   }
-  for (const { name, t } of missing) {
+  for (const { t } of missing) {
     if (!inFace(t.cx, t.cy, 0.75)) implausible = true;
-    const suffix = name.replace("region:", "");
-    for (const part of exprFor(suffix)) {
-      const c = partVisualCenter(part);
-      if (Math.hypot(t.cx - c.x, t.cy - c.y) > faceDiag) {
-        implausible = true;
-      }
+  }
+  // 表情差分: 移動先が顔の範囲内であることが主判定。
+  // 現在位置が下へ大きくずれていても (今回の不具合) 直せるよう、
+  // 移動量そのものは緩めに見る。ただし元画像の外へ大きく
+  // はみ出した現在位置・顔より大きい差分・画面を横切るような
+  // 移動は座標変換の誤りとみなして何も動かさない。
+  const baseTL = partLocalToVisual(base, 0, 0);
+  const baseBR = partLocalToVisual(base, base.width, base.height);
+  const baseBox = {
+    x: Math.min(baseTL.x, baseBR.x), y: Math.min(baseTL.y, baseBR.y),
+    w: Math.abs(baseBR.x - baseTL.x), h: Math.abs(baseBR.y - baseTL.y)
+  };
+  for (const { part, dx, dy, t, from } of exprPlan) {
+    if (!inFace(t.cx, t.cy, 0.6)) implausible = true;
+    const size = partVisualSize(part);
+    if (size.w > faceBox.w * 1.25 || size.h > faceBox.h * 1.25) {
+      implausible = true;
+    }
+    if (Math.hypot(dx, dy)
+        > Math.max(faceDiag * 1.6, baseBox.h * 0.45)) {
+      implausible = true;
+    }
+    const mx = baseBox.w * 0.3, my = baseBox.h * 0.3;
+    if (from.x < baseBox.x - mx || from.x > baseBox.x + baseBox.w + mx
+        || from.y < baseBox.y - my
+        || from.y > baseBox.y + baseBox.h + my) {
+      implausible = true;
     }
   }
   if (implausible) {
     return { moved: 0, created: 0, confidence: found.confidence,
       reason: "implausible" };
   }
-  if (!plan.length && !missing.length) {
+  if (!plan.length && !missing.length && !exprPlan.length) {
     state.showRegionGuides = true;
     state.requestRender?.();
     return { moved: 0, created: 0, confidence: found.confidence,
@@ -511,8 +606,9 @@ export function alignGuidesToFace(state, opts = {}) {
   }
   if (opts.auto) {
     // 自動では自信が高く、はっきりずれているときだけ
-    const maxOff = plan.length
-      ? Math.max(...plan.map(p => Math.hypot(p.dx, p.dy))) : Infinity;
+    const offsets = [...plan, ...exprPlan]
+      .map(p => Math.hypot(p.dx, p.dy));
+    const maxOff = offsets.length ? Math.max(...offsets) : Infinity;
     if (found.confidence < 0.78
         || maxOff < Math.max(10, baseVis.w * 0.015)) {
       return { moved: 0, created: 0, confidence: found.confidence,
@@ -540,25 +636,6 @@ export function alignGuidesToFace(state, opts = {}) {
       createdAt: Date.now()
     });
     created++;
-    // 対応する表情差分があれば中心を検出位置へ合わせる
-    const suffix = name.replace("region:", "");
-    for (const part of parts) {
-      const pname = partName(part);
-      if (!pname.startsWith("expression:")) continue;
-      const match = suffix === "mouth"
-        ? /mouth/.test(pname)
-        : pname.endsWith(`-${suffix}`) || pname.includes(suffix);
-      if (!match) continue;
-      const pc = partVisualCenter(part);
-      const dx = t.cx - pc.x;
-      const dy = t.cy - pc.y;
-      if (Math.hypot(dx, dy) < 2) continue;
-      part.x += dx; part.y += dy;
-      if (part.autoMouthPos) {
-        part.autoMouthPos.x += dx; part.autoMouthPos.y += dy;
-      }
-      moved++;
-    }
   }
   for (const { guide, dx, dy, t } of plan) {
     guide.x += dx; guide.y += dy;
@@ -573,24 +650,23 @@ export function alignGuidesToFace(state, opts = {}) {
       guide.y += before.y - after.y;
     }
     moved++;
-    const suffix = guide.name.replace("region:", "");
-    for (const part of parts) {
-      const name = String(part.name || "");
-      if (!name.startsWith("expression:")) continue;
-      const match = suffix === "mouth"
-        ? /mouth/.test(name)
-        : name.endsWith(`-${suffix}`) || name.includes(suffix);
-      if (!match) continue;
-      part.x += dx; part.y += dy;
-      if (part.autoMouthPos) {
-        part.autoMouthPos.x += dx; part.autoMouthPos.y += dy;
-      }
-      moved++;
+  }
+  // 表情差分は中心を検出位置へ直接合わせる (大きさは保持)。
+  // part.x/y への平行移動なので scale/anchor/rotation が
+  // 掛かっていても見た目の中心はそのまま dx/dy だけ動く。
+  let expressionsMoved = 0;
+  for (const { part, dx, dy } of exprPlan) {
+    part.x += dx; part.y += dy;
+    if (part.autoMouthPos) {
+      part.autoMouthPos.x += dx; part.autoMouthPos.y += dy;
     }
+    expressionsMoved++;
+    moved++;
   }
   state.showRegionGuides = true;
   state.refreshPartList?.();
   state.requestRender?.();
-  return { moved, created, confidence: found.confidence,
+  return { moved, created, expressionsMoved,
+    confidence: found.confidence,
     reason: created ? "created" : "aligned" };
 }
