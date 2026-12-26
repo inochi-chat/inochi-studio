@@ -1634,3 +1634,51 @@
 body.side-panels-on .timeline-panel {
   display: none !important;
 }
+
+/* =================================
+   優先度C ?v=6000
+   部品ドロワー崩れ／便利ラベル切れ
+================================= */
+@media (max-width: 820px) {
+  /* 部品ドロワー: グループ作成行は入力欄が潰れないように */
+  .side-pane .group-create-area,
+  .side-pane div:has(> input[placeholder="新しいグループ名"]) {
+    display: flex !important; gap: 6px; min-width: 0; max-width: 100%;
+  }
+  .side-pane input[placeholder="新しいグループ名"] {
+    flex: 1 1 auto !important; min-width: 0 !important; width: auto !important;
+    min-height: 44px; box-sizing: border-box;
+  }
+  .side-pane div:has(> input[placeholder="新しいグループ名"]) > button {
+    flex: 0 0 auto !important; width: auto !important; min-width: 0 !important;
+    white-space: nowrap; padding: 0 10px !important;
+  }
+  /* グループ見出し: 名前がボタンと重ならず、×がはみ出さない */
+  .side-pane .part-group-section { max-width: 100%; box-sizing: border-box; }
+  .side-pane .part-group-section > div:first-child {
+    flex-wrap: wrap !important; min-width: 0; max-width: 100%;
+    box-sizing: border-box;
+  }
+  .side-pane .part-group-section > div:first-child > strong {
+    flex: 1 1 80px !important; min-width: 0 !important;
+    overflow-wrap: anywhere; word-break: break-word;
+  }
+  .side-pane .part-group-section > div:first-child > button {
+    flex: 0 0 auto !important; width: auto !important; min-width: 36px !important;
+    padding: 0 8px !important; white-space: nowrap;
+  }
+  /* パーツ行もドロワー幅に収める */
+  .side-pane .part-list-item { flex-wrap: wrap; max-width: 100%; box-sizing: border-box; }
+  .side-pane .part-name { overflow-wrap: anywhere; white-space: normal !important; }
+
+  /* 便利パネル: ラベルを最後まで読めるように折り返す */
+  .side-pane #featurePack .feature-grid button,
+  .side-pane #featuresAllPanel button,
+  .side-pane .feature-grid button {
+    white-space: normal !important; overflow: visible !important;
+    text-overflow: clip !important; overflow-wrap: anywhere;
+    word-break: break-word; line-height: 1.25;
+    min-height: 46px; height: auto !important;
+    padding: 6px 4px !important; font-size: 12px;
+  }
+}
