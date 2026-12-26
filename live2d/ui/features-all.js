@@ -19,8 +19,9 @@ import {
   LIGHT_PRESETS
 } from "./light-export.js";
 import {
-  repairRig, isHeadPart, estimateNeckPivot
-} from "../parameters/rig-anchors.js";
+  repairRig, isHeadPart, estimateNeckPivot,
+  mouthRole, MOUTH_OPEN_SCALE
+} from "../parameters/rig-anchors.js?v=6400";
 
 export const EXPRESSIONS = [
   { key: "smile", label: "😊 笑顔" },
@@ -797,7 +798,7 @@ export function openMotionPreview(state) {
       dy += gazeY * part.height * 0.08;
     }
     if (speaking && kind === "mouth") {
-      scaleYMul = 0.45 + mouthOpen * 1.15;
+      scaleYMul = 1 + mouthOpen * 0.3; // 実再生と同じ穏やかな開閉
       scaleXMul = 1 - mouthOpen * 0.08;
     }
     if (playing && motions.hair && kind === "hair") {
@@ -1314,10 +1315,12 @@ export function addAutoBindings(state) {
         add(part, "ParamAngleZ", "rotation", -4, 4);
         add(part, eyeParam, "y", 2, 0);
         break;
-      case "口":
-        add(part, "ParamMouthOpenY", "scaleY", 0.55, 1.25, true);
-        add(part, "ParamMouthForm", "scaleX", 0.92, 1.08, true);
+      case "口": {
+        const [lo, hi] = MOUTH_OPEN_SCALE[mouthRole(part)];
+        add(part, "ParamMouthOpenY", "scaleY", lo, hi, true);
+        add(part, "ParamMouthForm", "scaleX", 0.96, 1.1, true);
         break;
+      }
       case "耳":
         add(part, "ParamAngleZ", "rotation", -6, 6); break;
       case "しっぽ":
