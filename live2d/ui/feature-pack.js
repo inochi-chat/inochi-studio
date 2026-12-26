@@ -14,9 +14,9 @@ import { recordHistory } from "../core/history-manager.js";
 import {
   applyChatRigPreset,
   downloadChatCharacter
-} from "../core/chat-link.js?v=7600";
+} from "../core/chat-link.js?v=7800";
 import { normalizeExportPose } from "../core/project-serializer.js?v=6100";
-import { ensureGuideAlignButton } from "./guide-align.js?v=7600";
+import { ensureGuideAlignButton } from "./guide-align.js?v=7800";
 
 // ---------- 共通 ----------
 function toast(message) {
