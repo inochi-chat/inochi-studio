@@ -35,7 +35,7 @@ import { initializeMeshEditor } from "./mesh/mesh-editor.js?v=5900";
 import { initializeMeshControls } from "./mesh/mesh-controls.js?v=5900";
 
 import { initializeEditorMenu } from "./ui/editor-menu.js?v=5900";
-import { initializeChatLink } from "./core/chat-link.js?v=7300";
+import { initializeChatLink } from "./core/chat-link.js?v=7400";
 
 import { initializeMobileUsability } from "./ui/mobile-usability.js?v=5900";
 import { initializeTopBar } from "./ui/topbar.js?v=5900";
@@ -62,7 +62,7 @@ import { initializeClippingMask } from "./ui/clipping-mask.js?v=5900";
 import { initializeAutoMesh } from "./ui/auto-mesh.js?v=5900";
 import { initializeProjectBackup } from "./ui/project-backup.js?v=5900";
 import { initializePartSliders } from "./ui/part-sliders.js?v=5900";
-import { initializeSliderAnim } from "./ui/slider-anim.js?v=7300";
+import { initializeSliderAnim } from "./ui/slider-anim.js?v=7400";
 
 import { initializeSettingsOrganizer } from "./ui/settings-organizer.js?v=5900";
 import { initializeSettingsPanelLayout } from "./ui/settings-panel-layout.js?v=5900";
