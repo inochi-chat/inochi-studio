@@ -101,10 +101,19 @@ export function removePart(state, partId) {
   state.parts.splice(index, 1);
 
   state.parts.forEach(part => {
-    if (part.parentId === partId) {
-      part.parentId = null;
-    }
+    if (part.parentId === partId) part.parentId = null;
+    if (part.clipToPartId === partId) part.clipToPartId = null;
   });
+  // 孤児参照を掃除 (ID再利用で別パーツに付くのを防ぐ)
+  state.meshes = (state.meshes || []).filter(m => m.partId !== partId);
+  const removedDeformers = new Set((state.deformers || []).filter(d => d.partId === partId).map(d => d.id));
+  state.deformers = (state.deformers || []).filter(d => d.partId !== partId);
+  state.bindings = (state.bindings || []).filter(b =>
+    !(b.targetType === "part" && b.targetId === partId) &&
+    !(b.targetType === "deformer" && removedDeformers.has(b.targetId)));
+  for (const anim of state.animations || []) {
+    if (Array.isArray(anim.tracks)) anim.tracks = anim.tracks.filter(t => t.partId !== partId && t.targetId !== partId);
+  }
 
   if (state.partManager.selectedPartId === partId) {
     state.partManager.selectedPartId = null;
@@ -137,9 +146,14 @@ export function renamePart(state, partId, newName) {
 
   if (!part || typeof newName !== "string") return false;
 
-  const name = newName.trim();
-
+  let name = newName.trim();
   if (!name || name === part.name) return false;
+  // 同名は名前ベースの連動が壊れるので自動で番号を付ける
+  if (state.parts.some(p => p.id !== partId && p.name === name)) {
+    let i = 2;
+    while (state.parts.some(p => p.name === `${name} ${i}`)) i++;
+    name = `${name} ${i}`;
+  }
 
   recordHistory(state);
   part.name = name;
@@ -211,9 +225,12 @@ export function duplicatePart(state, partId) {
     saturation: original.saturation ?? 0,
     hue: original.hue ?? 0,
 
-    deformerIds: [
-      ...(original.deformerIds || [])
-    ],
+    // 他人のメッシュ/デフォーマーを指さない。複製は静的パーツとして作る
+    meshId: null,
+    deformerIds: [],
+    visible: true,
+    locked: false,
+    physics: original.physics ? JSON.parse(JSON.stringify(original.physics)) : original.physics,
 
     paintStrokes: (
       original.paintStrokes || []
@@ -239,7 +256,8 @@ export function duplicatePart(state, partId) {
     createdAt: Date.now()
   };
 
-  state.parts.push(duplicate);
+  const origIndex = state.parts.findIndex(p => p.id === partId);
+  state.parts.splice(origIndex + 1, 0, duplicate);
 
   selectPart(state, duplicate.id);
 
