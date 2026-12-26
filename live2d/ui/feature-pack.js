@@ -14,8 +14,9 @@ import { recordHistory } from "../core/history-manager.js";
 import {
   applyChatRigPreset,
   downloadChatCharacter
-} from "../core/chat-link.js?v=6400";
+} from "../core/chat-link.js?v=7600";
 import { normalizeExportPose } from "../core/project-serializer.js?v=6100";
+import { ensureGuideAlignButton } from "./guide-align.js?v=7600";
 
 // ---------- 共通 ----------
 function toast(message) {
@@ -658,7 +659,15 @@ function openTrimModal(state) {
 // ---------- パネル ----------
 export function initializeFeaturePack(state) {
   const importButton = document.getElementById("importImageButton");
-  if (!importButton || document.getElementById("featurePack")) return;
+  if (!importButton) return;
+  const existingPack = document.getElementById("featurePack");
+  if (existingPack) {
+    // 再初期化でも 🎯ボタンだけは欠けていれば補う (重複はしない)
+    ensureGuideAlignButton(state,
+      existingPack.querySelector(".feature-grid") || existingPack,
+      { id: "guideAlignFeatureButton", prepend: true });
+    return;
+  }
 
   const section = document.createElement("section");
   section.className = "panel-section feature-pack";
@@ -686,6 +695,13 @@ export function initializeFeaturePack(state) {
   const hostSection = importButton.closest(".panel-section");
   if (hostSection) hostSection.after(section);
   else importButton.after(section);
+
+  // 🎯ガイドを顔に合わせる (?v=7600): ✨便利機能の先頭に常時表示。
+  // ガイド表示ON/OFF・プリセットの有無に関係なく見える。
+  // …メニュー側 (chat-link) と合わせて2か所から押せる。
+  ensureGuideAlignButton(state,
+    section.querySelector(".feature-grid") || section,
+    { id: "guideAlignFeatureButton", prepend: true });
 
   section.addEventListener("click", event => {
     const button = event.target.closest("[data-feature]");
