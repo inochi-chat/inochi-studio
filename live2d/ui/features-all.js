@@ -648,6 +648,11 @@ function previewPartKind(part) {
 }
 
 export function openMotionPreview(state) {
+  // 動き確認では範囲ガイドを出さない（画面側の状態のみ変更）
+  if (state.showRegionGuides) {
+    state.showRegionGuides = false;
+    state.requestRender?.();
+  }
   const parts = previewVisibleParts(state);
   // 表情差分は普段隠れているので、範囲は通常パーツで決める
   const bodyParts = parts.filter(p => previewPartKind(p) !== "expression");
