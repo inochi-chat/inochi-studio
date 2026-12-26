@@ -77,8 +77,10 @@ export function drawMeshes(state, context) {
 
     context.stroke();
 
-    for (const vertex of vertices) {
-      if (!vertex) continue;
+    const selectedSet = new Set(state.meshEditor?.selectedVertexIndices || []);
+    if (state.meshEditor?.selectedVertexIndex != null) selectedSet.add(state.meshEditor.selectedVertexIndex);
+    vertices.forEach((vertex, vi) => {
+      if (!vertex) return;
 
       const point = partPointToScreen(
         state,
@@ -87,14 +89,15 @@ export function drawMeshes(state, context) {
         vertex.y
       );
 
+      const sel = selectedSet.has(vi);
       context.beginPath();
-      context.arc(point.x, point.y, 2.2, 0, Math.PI * 2);
-      context.fillStyle = "rgba(255,255,255,0.85)";
+      context.arc(point.x, point.y, sel ? 6 : 3.2, 0, Math.PI * 2);
+      context.fillStyle = sel ? "#ff4d8d" : "rgba(255,255,255,0.9)";
       context.fill();
-      context.strokeStyle = "rgba(139,92,246,0.8)";
-      context.lineWidth = 1;
+      context.strokeStyle = sel ? "#fff" : "rgba(139,92,246,0.8)";
+      context.lineWidth = sel ? 2 : 1;
       context.stroke();
-    }
+    });
   }
 
   context.restore();
@@ -208,7 +211,9 @@ export function drawResizeHandles(state, context) {
 // ========================================
 
 export function drawDeformers(state, context) {
-  if (!shouldShowMeshPoints(state)) return;
+  // deformツールではオレンジ格子だけ (meshでは出さない)
+  if (state.meshPointsMode === "never") return;
+  if (state.meshPointsMode !== "always" && state.activeTool !== "deform") return;
 
   const deformers = state.deformers || [];
   const selectedId = state.deformerManager?.selectedDeformerId;
