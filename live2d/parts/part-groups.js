@@ -120,13 +120,7 @@ export function setPartGroupVisibility(state, groupId, visible) {
 
   if (!group) return false;
 
+  // パーツ個別の visible は壊さない。描画側で group.visible と AND する。
   group.visible = Boolean(visible);
-
-  for (const part of state.parts || []) {
-    if (part.groupId === groupId) {
-      part.visible = group.visible;
-    }
-  }
-
   return true;
 }
