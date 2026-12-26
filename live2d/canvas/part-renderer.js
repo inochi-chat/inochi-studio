@@ -46,12 +46,13 @@ export function keyExpressionPixels(data, width, height) {
   kr/=kn; kg/=kn; kb/=kn;
   const lum = 0.299*kr+0.587*kg+0.114*kb;
   const sat = (Math.max(kr,kg,kb)-Math.min(kr,kg,kb))/Math.max(1,Math.max(kr,kg,kb));
-  if (lum < 150 || sat > 0.35) return false;
+  // 肌色は薄いピンク〜褐色まで幅がある。暗い髪色や強い色だけ除く。
+  if (lum < 85 || sat > 0.6) return false;
   for (let i=0;i<data.length;i+=4) {
     if (!data[i+3]) continue;
     const d = Math.hypot(data[i]-kr, data[i+1]-kg, data[i+2]-kb);
     // パッチ色そのもの=透明、弧・まつ毛=不透明。境目は滑らかに
-    const t = Math.min(1, Math.max(0, (d-14)/46));
+    const t = Math.min(1, Math.max(0, (d-18)/64));
     const f = t*t*(3-2*t);
     data[i+3] = Math.round(data[i+3]*f);
   }
@@ -59,7 +60,7 @@ export function keyExpressionPixels(data, width, height) {
 }
 const expressionImageCache = new WeakMap();
 function keyedExpressionImage(part, image) {
-  if (!/^expression:(smile-eye|closed-eyes|half-eyes|sad-eye|.*mouth)/.test(String(part?.name||""))) return image;
+  if (!/^expression:(smile[-_ ]?eye|closed[-_ ]?eyes?|half[-_ ]?eyes?|sad[-_ ]?eye|.*mouth|.*笑い目|.*閉じ目)/.test(String(part?.name||""))) return image;
   const w=image?.naturalWidth||image?.width||0;
   const h=image?.naturalHeight||image?.height||0;
   if (!w||!h||typeof document==="undefined") return image;
