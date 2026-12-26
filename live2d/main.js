@@ -24,7 +24,7 @@ import { initializeProjectControls } from "./core/project-controls.js?v=5900";
 import { initializeParameterControls } from "./parameters/parameter-controls.js?v=5900";
 import { renderParameterUI } from "./parameters/parameter-ui.js?v=5900";
 
-import { initializeAutoBlink } from "./animation/auto-blink.js?v=6200";
+import { initializeAutoBlink } from "./animation/auto-blink.js?v=7600";
 import { initializeSimpleBlinkSetup } from "./animation/simple-blink-setup.js?v=5900";
 import { initializeAnimationControls } from "./animation/animation-controls.js?v=5900";
 import { initializeKeyframeEditor } from "./animation/keyframe-editor.js?v=5900";
@@ -35,13 +35,13 @@ import { initializeMeshEditor } from "./mesh/mesh-editor.js?v=5900";
 import { initializeMeshControls } from "./mesh/mesh-controls.js?v=5900";
 
 import { initializeEditorMenu } from "./ui/editor-menu.js?v=5900";
-import { initializeChatLink } from "./core/chat-link.js?v=7400";
+import { initializeChatLink } from "./core/chat-link.js?v=7600";
 
-import { initializeMobileUsability } from "./ui/mobile-usability.js?v=5900";
+import { initializeMobileUsability } from "./ui/mobile-usability.js?v=7600";
 import { initializeTopBar } from "./ui/topbar.js?v=5900";
 
-import { initializeFeaturePack } from "./ui/feature-pack.js?v=6400";
-import { initializeFeaturesAll } from "./ui/features-all.js?v=6800";
+import { initializeFeaturePack } from "./ui/feature-pack.js?v=7600";
+import { initializeFeaturesAll } from "./ui/features-all.js?v=7600";
 
 import { initializeAiCutout } from "./ai/ai-cutout.js?v=5900";
 import { initializeSheetSlicer } from "./ui/sheet-slicer.js?v=5900";
@@ -62,7 +62,7 @@ import { initializeClippingMask } from "./ui/clipping-mask.js?v=5900";
 import { initializeAutoMesh } from "./ui/auto-mesh.js?v=5900";
 import { initializeProjectBackup } from "./ui/project-backup.js?v=5900";
 import { initializePartSliders } from "./ui/part-sliders.js?v=5900";
-import { initializeSliderAnim } from "./ui/slider-anim.js?v=7400";
+import { initializeSliderAnim } from "./ui/slider-anim.js?v=7600";
 
 import { initializeSettingsOrganizer } from "./ui/settings-organizer.js?v=5900";
 import { initializeSettingsPanelLayout } from "./ui/settings-panel-layout.js?v=5900";
