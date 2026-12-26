@@ -2,6 +2,8 @@ import {
   getWorldTransform,
   transformPoint
 } from "../deformers/deformer-transform.js";
+import { keyedExpressionImage }
+  from "../canvas/part-renderer.js?v=6800";
 
 
 function getPartSize(part) {
@@ -292,7 +294,7 @@ function drawPaintLayer(part, width, height) {
         "destination-in";
 
       context.drawImage(
-        part.image,
+        keyedExpressionImage(part, part.image),
         0,
         0,
         width,
@@ -761,7 +763,7 @@ export function renderPartForExport(state, part, clipStack = []) {
     sourceContext.filter = getColorFilter(part);
 
     sourceContext.drawImage(
-      part.image,
+      keyedExpressionImage(part, part.image),
       0,
       0,
       width,
