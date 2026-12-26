@@ -61,13 +61,12 @@ export function initializePaintManager(state) {
   state.symmetryHorizontal = Boolean(state.symmetryHorizontal);
   state.symmetryVertical = Boolean(state.symmetryVertical);
 
-  state.symmetryCenterX = Number.isFinite(state.symmetryCenterX)
+  state.symmetryCenterX = Number.isFinite(state.symmetryCenterX) && state.symmetryCenterX !== 0
     ? state.symmetryCenterX
-    : 0;
-
-  state.symmetryCenterY = Number.isFinite(state.symmetryCenterY)
+    : null;
+  state.symmetryCenterY = Number.isFinite(state.symmetryCenterY) && state.symmetryCenterY !== 0
     ? state.symmetryCenterY
-    : 0;
+    : null;
 
   state.showSymmetryGuides = state.showSymmetryGuides !== false;
 
@@ -548,7 +547,9 @@ export function fillPartArea(
       );
     }
 
+    const matched = new Uint8Array(total);
     visited[startIndex] = 1;
+    matched[startIndex] = 1;
     queue[tail++] = startIndex;
 
     while (head < tail) {
@@ -569,6 +570,7 @@ export function fillPartArea(
         visited[next] = 1;
 
         if (matches(next)) {
+          matched[next] = 1;
           queue[tail++] = next;
         }
       }
@@ -582,7 +584,7 @@ export function fillPartArea(
       3
     );
 
-    let expanded = new Uint8Array(visited);
+    let expanded = new Uint8Array(matched);
 
     for (let step = 0; step < expand; step++) {
       const next = new Uint8Array(expanded);
