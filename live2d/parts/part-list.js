@@ -31,7 +31,7 @@ import {
   PART_CATEGORIES,
   classifyParts,
   applyRecognizedCategories
-} from "./part-recognize.js?v=8000";
+} from "./part-recognize.js?v=8100";
 
 // 🔍 部位を認識 (?v=8000): 推定結果をプレビューで見せ、
 // 「適用」を押したときだけカテゴリを変える。
@@ -97,10 +97,12 @@ function showRecognizePreview(state) {
   for (const b of [cancel, apply]) {
     b.style.cssText = "flex:1;min-height:48px;font-size:15px;"
       + "border-radius:999px;border:1px solid #e7a8d2;background:#fff;"
+      + "color:#333;-webkit-text-fill-color:#333;font-weight:700;"
       + "touch-action:manipulation";
   }
   apply.style.background = "#ff5fd2";
   apply.style.color = "#fff";
+  apply.style.webkitTextFillColor = "#fff";
   if (!changeCount) {
     apply.disabled = true;
     apply.style.background = "#ccc";
@@ -526,6 +528,32 @@ name.textContent = icons
     opacity: part.visible === false ? "0.5" : "1"
   });
 
+  // ?v=8100: 固定トグルはカード上段に常時表示
+  // (操作ボタン行は非選択カードで隠れるため)
+  const headerLock = document.createElement("button");
+  headerLock.type = "button";
+  headerLock.className = "part-lock-toggle";
+  headerLock.textContent = part.locked ? "🔒" : "🔓";
+  headerLock.title = part.locked
+    ? "固定中: 自動では動きません。押すと解除"
+    : "固定する: 自動では動かなくなります";
+  headerLock.setAttribute("aria-label",
+    `${part.name || "パーツ"}を${part.locked ? "固定解除" : "固定"}`);
+  headerLock.setAttribute("aria-pressed", String(Boolean(part.locked)));
+  Object.assign(headerLock.style, {
+    flex: "0 0 44px", width: "44px", minWidth: "44px",
+    minHeight: "44px", fontSize: "19px", lineHeight: "1",
+    borderRadius: "10px", cursor: "pointer",
+    border: part.locked ? "2px solid #ff5fd2" : "1px solid #777",
+    background: part.locked ? "#ffe3f4" : "#34364b",
+    color: "#fff", touchAction: "manipulation"
+  });
+  headerLock.addEventListener("click", event => {
+    event.stopPropagation();
+    setPartLocked(state, part.id, !part.locked);
+    renderPartList(state);
+  });
+
   // カテゴリ
   const categorySelect = document.createElement("select");
   categorySelect.className = "part-category-select";
@@ -811,7 +839,6 @@ name.textContent = icons
     backwardButton,
     backButton,
     visibilityButton,
-    lockButton,
     renameButton,
     deleteButton
   );
@@ -832,6 +859,7 @@ item.addEventListener("click", () => {
   item.append(
     thumb,
     name,
+    headerLock,
     categorySelect,
     groupSelect,
     parentSelect,
