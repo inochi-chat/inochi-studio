@@ -1,5 +1,5 @@
 // =========================
-// ガイド自動位置合わせ (?v=7600)
+// ガイド自動位置合わせ (?v=7800)
 // 元画像 (1枚絵) の画素を解析して、範囲ガイド (region:*) と
 // 表情差分 (expression:*) を実際の顔パーツ位置へ寄せる。
 // 肌色の塊 → 顔の範囲、その中の暗い/鮮やかな成分の左右ペア → 目、
@@ -44,22 +44,24 @@ function components(mask, w, h) {
   return out;
 }
 
-// 純粋関数: 画素から顔・目・口・髪の位置を推定する (?v=7500)。
-// 実画像で読み取れなかったため、多段・寛容判定にした:
-//  肌は淡い/ピンク/影の肌も拾い、最大の肌らしい塊を顔にする。
-//  肌が拾えなければ背景色との差から前景の上部を顔候補にする。
-//  目は暗いまつ毛+鮮やかな虹彩の左右ペア、片目だけなら反転推定、
-//  それも無ければ左右半分の投影から重心を取る。
-//  口は目の下の小さな線を広く探し、無ければ目の配置から推定する
-//  (横向き顔では口が両目中央より少し左に来るため左へ寄せる)。
+// 純粋関数: 元画像の画素だけから顔・目・口・髪を推定する (?v=7800)。
+// 検出材料は元画像1枚の画素のみ。ガイド・表情差分パーツの位置や
+// 大きさは一切使わない (ずれた表情に検出が引っ張られないため)。
+// 精度対策:
+//  肌の塊から顔範囲を取り、行幅プロファイルで首・手を切り落とす。
+//  目候補は「顔の肌範囲の内側」にあり「周囲が肌で囲まれている」
+//  成分だけ。髪の上の花飾り・前髪・服は周囲が肌でないので落ちる。
+//  目らしさは暗いまつ毛+鮮やかな虹彩+近くの白目の同居で採点し、
+//  左右ペアは対称性 (高さ・大きさ・顔中心からの距離) で選ぶ。
+//  口は肌範囲の下部中央で、周囲が肌の小さな横長成分だけ。
 // 戻り値は画像内座標 {face, eyes:[l,r]|null, mouth, hair, confidence}
 export function analyzeFacePixels(data, w, h) {
   if (!data || w < 32 || h < 32) return null;
   const skin = new Uint8Array(w * h);
   const dark = new Uint8Array(w * h);
   const vivid = new Uint8Array(w * h);
+  const white = new Uint8Array(w * h);
   const fg = new Uint8Array(w * h);
-  // 背景色は四隅の平均 (前景判定用)
   let bgR = 0, bgG = 0, bgB = 0, bgN = 0;
   for (const [cx, cy] of [[1, 1], [w - 2, 1], [1, h - 2], [w - 2, h - 2]]) {
     const i = (cy * w + cx) * 4;
@@ -74,25 +76,25 @@ export function analyzeFacePixels(data, w, h) {
     const lum = 0.299 * r + 0.587 * g + 0.114 * b;
     const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
     const sat = mx ? (mx - mn) / mx : 0;
-    // 肌らしい色: 淡い肌・ピンク頬・影の肌まで広く。
-    // 赤みが少しでもあり、白背景 (無彩色に近い) とは違うもの。
-    if (lum > 95 && r >= g - 6 && g >= b - 22 && r - b > 5
-        && sat > 0.03 && sat < 0.62) {
-      skin[i] = 1;
-    }
-    if (lum < 145) dark[i] = 1;
-    if (sat > 0.26 && lum < 228) vivid[i] = 1;
+    // 肌: 赤みがあり青が一番弱い。淡い肌・影の肌まで、ただし
+    // 白背景 (無彩色) と鮮やかな服・花は除く。
+    if (lum > 88 && r >= g - 4 && g >= b - 14 && r - b > 9
+        && sat > 0.045 && sat < 0.55) skin[i] = 1;
+    if (lum < 150) dark[i] = 1;
+    if (sat > 0.28 && lum < 232) vivid[i] = 1;
+    if (lum > 205 && sat < 0.16) white[i] = 1;
     if (!bgN || Math.hypot(r - bgR, g - bgG, b - bgB) > 36) fg[i] = 1;
   }
-  // 顔 = 上寄りにある一番大きな肌らしい塊 (厳密な肌色は要求しない)
+
+  // 顔 = 上寄りで、縦横比が顔らしい最大の肌の塊
   const skinParts = components(skin, w, h)
     .filter(c => c.count > w * h * 0.002 && c.w > w * 0.05
-      && c.y < h * 0.75)
-    .sort((a, b) => (b.count - Math.max(0, b.y - h * 0.35) * w * 0.7)
-      - (a.count - Math.max(0, a.y - h * 0.35) * w * 0.7));
+      && c.y < h * 0.72 && c.w / Math.max(1, c.h) > 0.28)
+    .sort((a, b) => (b.count - Math.max(0, b.y - h * 0.3) * w * 0.8)
+      - (a.count - Math.max(0, a.y - h * 0.3) * w * 0.8));
   let faceBox = skinParts[0] || null;
+  let skinFace = !!faceBox;
   if (!faceBox) {
-    // 肌が拾えない絵: 前景の上部中央を顔候補にする
     const fgParts = components(fg, w, h)
       .filter(c => c.count > w * h * 0.01)
       .sort((a, b) => b.count - a.count);
@@ -104,145 +106,210 @@ export function analyzeFacePixels(data, w, h) {
       cx: body.cx, cy: body.y + body.h * 0.2, count: body.count
     };
   }
-  const fx0 = faceBox.x, fx1 = faceBox.x + faceBox.w;
-  const fy0 = Math.max(0, faceBox.y - faceBox.h * 0.45);
-  const fy1 = Math.min(h, faceBox.y + faceBox.h * 1.08);
-  const faceW = faceBox.w, faceH = Math.max(8, fy1 - fy0);
+
+  // 首・手を切り落とす: 肌の行幅が最大幅の4割を切る所で顔を終える
+  let fy0 = faceBox.y, fy1 = faceBox.y + faceBox.h;
+  let fx0 = faceBox.x, fx1 = faceBox.x + faceBox.w;
+  if (skinFace) {
+    const rowW = new Float64Array(h);
+    const rowL = new Float64Array(h).fill(w);
+    const rowR = new Float64Array(h).fill(-1);
+    for (let y = faceBox.y; y < faceBox.y + faceBox.h; y++) {
+      for (let x = faceBox.x; x < faceBox.x + faceBox.w; x++) {
+        if (!skin[y * w + x]) continue;
+        rowW[y]++;
+        if (x < rowL[y]) rowL[y] = x;
+        if (x > rowR[y]) rowR[y] = x;
+      }
+    }
+    let peakY = fy0, peakW = 0;
+    for (let y = fy0; y < fy1; y++) {
+      if (rowW[y] > peakW) { peakW = rowW[y]; peakY = y; }
+    }
+    if (peakW > 8) {
+      let chin = fy1 - 1, thin = 0;
+      for (let y = peakY; y < fy1; y++) {
+        if (rowW[y] < peakW * 0.38) {
+          if (++thin >= Math.max(3, faceBox.h * 0.05)) {
+            chin = y - thin; break;
+          }
+        } else thin = 0;
+      }
+      // 顎より下が長く残る場合だけ切る (顔そのものを切らない)
+      if (chin > peakY + faceBox.h * 0.25) fy1 = chin + 1;
+      // 左右端は残した行の肌の広がりの中央値付近で決める
+      const lefts = [], rights = [];
+      for (let y = fy0; y < fy1; y++) {
+        if (rowW[y] > peakW * 0.45) {
+          lefts.push(rowL[y]); rights.push(rowR[y]);
+        }
+      }
+      if (lefts.length > 4) {
+        lefts.sort((a, b) => a - b); rights.sort((a, b) => a - b);
+        fx0 = lefts[Math.floor(lefts.length * 0.12)];
+        fx1 = rights[Math.floor(rights.length * 0.88)] + 1;
+      }
+    }
+  }
+  const faceW = Math.max(8, fx1 - fx0);
+  const faceH = Math.max(8, fy1 - fy0);
   const faceCx = fx0 + faceW / 2;
 
-  // 目候補: 顔上半分の暗い/鮮やかな成分 (まつ毛・虹彩・瞳)
+  // 成分の周囲 (bboxを広げた輪) がどれだけ肌/白目か。
+  // 顔の中の目・口は周囲が肌、髪の上の花飾りや服の模様は違う。
+  const surround = (c, padRatio = 0.42) => {
+    const px = Math.max(2, c.w * padRatio);
+    const py = Math.max(2, c.h * padRatio);
+    const x0 = Math.max(0, Math.floor(c.x - px));
+    const x1 = Math.min(w - 1, Math.ceil(c.x + c.w + px));
+    const y0 = Math.max(0, Math.floor(c.y - py));
+    const y1 = Math.min(h - 1, Math.ceil(c.y + c.h + py));
+    let ring = 0, skinN = 0, whiteN = 0, darkN = 0, vividN = 0;
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const i = y * w + x;
+        const inside = x >= c.x && x < c.x + c.w
+          && y >= c.y && y < c.y + c.h;
+        if (inside) {
+          if (dark[i]) darkN++;
+          if (vivid[i]) vividN++;
+          if (white[i]) whiteN++;
+        } else {
+          ring++;
+          if (skin[i]) skinN++;
+          else if (white[i]) whiteN++;
+        }
+      }
+    }
+    return {
+      skinRatio: ring ? skinN / ring : 0,
+      whiteRatio: ring ? whiteN / ring : 0,
+      darkN, vividN
+    };
+  };
+
+  // 目候補: 顔の肌範囲の内側・上〜中段、周囲が肌の成分だけ
   const eyeMask = new Uint8Array(w * h);
   for (let i = 0; i < w * h; i++) {
-    if (dark[i] || vivid[i]) eyeMask[i] = 1;
+    if ((dark[i] || vivid[i]) && !skin[i]) eyeMask[i] = 1;
   }
-  const inEyeBand = c =>
-    c.cx > fx0 - faceW * 0.14 && c.cx < fx1 + faceW * 0.14
-    && c.cy > fy0 + faceH * 0.06 && c.cy < fy0 + faceH * 0.68
-    && c.w > faceW * 0.02 && c.w < faceW * 0.40
-    && c.h > faceH * 0.008 && c.h < faceH * 0.36
-    && c.count > c.w * c.h * 0.16;
-  const eyeCands = components(eyeMask, w, h).filter(inEyeBand);
+  const eyeCands = components(eyeMask, w, h)
+    .filter(c =>
+      c.cx > fx0 + faceW * 0.03 && c.cx < fx1 - faceW * 0.03
+      && c.cy > fy0 + faceH * 0.08 && c.cy < fy0 + faceH * 0.66
+      && c.w > faceW * 0.045 && c.w < faceW * 0.34
+      && c.h > faceH * 0.012 && c.h < faceH * 0.34
+      && c.w / Math.max(1, c.h) > 0.45
+      && c.w / Math.max(1, c.h) < 5.5
+      && c.count > c.w * c.h * 0.18)
+    .map(c => {
+      const s = surround(c);
+      // まつ毛(暗)+虹彩(鮮やか)+白目の同居ほど目らしい
+      const structure = (s.darkN > c.count * 0.12 ? 0.45 : 0)
+        + (s.vividN > c.count * 0.10 ? 0.4 : 0)
+        + (s.whiteRatio > 0.04 ? 0.15 : 0);
+      return { ...c, ...s, structure,
+        eyeScore: structure + s.skinRatio * 0.9 };
+    })
+    .filter(c => !skinFace || c.skinRatio > 0.34);
   let eyes = null, eyeScore = -1, singleEye = false;
-  for (let i = 0; i < eyeCands.length; i++) {
-    for (let j = 0; j < eyeCands.length; j++) {
-      if (i === j) continue;
-      const L = eyeCands[i], R = eyeCands[j];
+  for (const L of eyeCands) {
+    for (const R of eyeCands) {
       if (L.cx >= R.cx) continue;
       const gap = R.cx - L.cx;
-      if (gap < faceW * 0.14 || gap > faceW * 0.92) continue;
-      if (Math.abs(L.cy - R.cy) > faceH * 0.17) continue;
+      if (gap < faceW * 0.20 || gap > faceW * 0.80) continue;
+      if (Math.abs(L.cy - R.cy) > faceH * 0.13) continue;
       const sizeRatio = Math.min(L.count, R.count)
         / Math.max(L.count, R.count);
-      if (sizeRatio < 0.16) continue;
-      const midOff = Math.abs((L.cx + R.cx) / 2 - faceCx);
-      const score = (L.count + R.count) * (0.4 + sizeRatio)
-        - midOff * faceH * 0.35
-        - Math.abs(L.cy - R.cy) * faceW * 0.7;
+      const widthRatio = Math.min(L.w, R.w) / Math.max(L.w, R.w);
+      if (sizeRatio < 0.22 || widthRatio < 0.4) continue;
+      const midOff = Math.abs((L.cx + R.cx) / 2 - faceCx) / faceW;
+      if (midOff > 0.24) continue;
+      const score = L.eyeScore + R.eyeScore
+        + sizeRatio * 0.7 + widthRatio * 0.5
+        - midOff * 2.2
+        - Math.abs(L.cy - R.cy) / faceH * 2.4
+        - Math.abs(gap / faceW - 0.46) * 0.9;
       if (score > eyeScore) { eyeScore = score; eyes = [L, R]; }
     }
   }
   if (!eyes && eyeCands.length) {
-    // 片目だけ拾えた場合: 顔中心で反転して反対側を推定する
     const c = [...eyeCands].sort((a, b) =>
-      (b.count - Math.abs(b.cx - faceCx) * 2)
-      - (a.count - Math.abs(a.cx - faceCx) * 2))[0];
-    if (Math.abs(c.cx - faceCx) > faceW * 0.07) {
+      b.eyeScore - a.eyeScore)[0];
+    if (c.eyeScore > 0.75
+        && Math.abs(c.cx - faceCx) > faceW * 0.08) {
       const mirror = { ...c, cx: faceCx * 2 - c.cx,
         x: faceCx * 2 - c.cx - c.w / 2 };
       eyes = c.cx < faceCx ? [c, mirror] : [mirror, c];
       singleEye = true;
     }
   }
-  if (!eyes) {
-    // 投影フォールバック: 顔上半分の左右それぞれで
-    // 暗い/鮮やかな画素の重心を目とみなす
-    const halves = [[fx0, faceCx], [faceCx, fx1]].map(([x0, x1]) => {
-      let n = 0, sx = 0, sy = 0;
-      for (let y = Math.floor(fy0 + faceH * 0.1);
-           y < fy0 + faceH * 0.62; y++) {
-        for (let x = Math.floor(x0); x < x1; x++) {
-          if (x < 0 || x >= w || y < 0 || y >= h) continue;
-          if (!eyeMask[y * w + x] || skin[y * w + x]) continue;
-          n++; sx += x; sy += y;
-        }
-      }
-      return n > faceW * faceH * 0.0015
-        ? { cx: sx / n, cy: sy / n, w: faceW * 0.16,
-            h: faceH * 0.09, count: n }
-        : null;
-    });
-    if (halves[0] && halves[1]
-        && halves[1].cx - halves[0].cx > faceW * 0.14) {
-      eyes = halves;
-      singleEye = true;
-    }
-  }
 
-  // 口: 目の下〜顔下部の、小さく横長の暗い/赤い線を広く探す
+  // 口: 肌範囲の下部中央、周囲が肌の小さな横長成分だけ。
+  // 服・髪・花は周囲が肌でないか、顎より下にあるので落ちる。
   const mouthMask = new Uint8Array(w * h);
   for (let i = 0; i < w * h; i++) {
     const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
     const a = data[i * 4 + 3];
-    if (a < 128) continue;
+    if (a < 128 || skin[i]) continue;
     const lum = 0.299 * r + 0.587 * g + 0.114 * b;
     const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
     const sat = mx ? (mx - mn) / mx : 0;
-    if (lum > 215) continue;
-    if (lum < 48 && sat < 0.22) continue; // 黒髪
-    if (b > r + 16) continue;
-    if (skin[i] && lum > 150 && sat < 0.3) continue; // 肌そのもの
-    if (lum < 150 || r > g + 10 || sat > 0.32) mouthMask[i] = 1;
+    if (lum > 218) continue;
+    if (lum < 46 && sat < 0.22) continue; // 黒髪
+    if (b > r + 14) continue;
+    if (lum < 155 || r > g + 9 || sat > 0.30) mouthMask[i] = 1;
   }
-  const eyeY = eyes ? (eyes[0].cy + eyes[1].cy) / 2 : fy0 + faceH * 0.4;
-  const eyeBottom = eyes
-    ? Math.max(eyes[0].cy + (eyes[0].h || 0) / 2,
-               eyes[1].cy + (eyes[1].h || 0) / 2)
-    : fy0 + faceH * 0.48;
+  const eyeY = eyes ? (eyes[0].cy + eyes[1].cy) / 2
+    : fy0 + faceH * 0.42;
   const eyeMidX = eyes ? (eyes[0].cx + eyes[1].cx) / 2 : faceCx;
   const eyeGap = eyes ? Math.max(8, eyes[1].cx - eyes[0].cx)
-    : faceW * 0.42;
-  // 横向き顔では口は両目中央より少し左 (実測でガイドが右下にずれていた)
-  const expectedMouthX = eyeMidX - faceW * 0.055;
-  const expectedMouthY = eyeY + Math.min(
-    Math.max(eyeGap * 0.66, faceH * 0.24),
-    Math.max(eyeGap * 1.15, faceH * 0.24));
-  const mouthCands = components(mouthMask, w, h).filter(c =>
-    c.cx > fx0 + faceW * 0.04 && c.cx < fx1 - faceW * 0.04
-    && c.cy > Math.max(eyeBottom + faceH * 0.015, eyeY + faceH * 0.17)
-    && c.cy < fy1 + faceH * 0.06
-    && c.w > faceW * 0.018 && c.w < faceW * 0.50
-    && c.h < Math.max(8, c.w * 0.85)
-    && c.w / Math.max(1, c.h) >= 1.1
-    && c.count > c.w * 0.22);
+    : faceW * 0.44;
+  const expectedMouthX = eyeMidX - faceW * 0.03;
+  const expectedMouthY = Math.min(
+    eyeY + Math.max(eyeGap * 0.72, faceH * 0.30),
+    fy0 + faceH * 0.88);
+  const mouthCands = components(mouthMask, w, h)
+    .filter(c =>
+      c.cx > fx0 + faceW * 0.14 && c.cx < fx1 - faceW * 0.14
+      && c.cy > Math.max(eyeY + faceH * 0.16, fy0 + faceH * 0.52)
+      && c.cy < fy1 - faceH * 0.015
+      && c.w > faceW * 0.03 && c.w < faceW * 0.34
+      && c.h < Math.max(7, c.w * 0.8)
+      && c.w / Math.max(1, c.h) >= 1.25
+      && c.count > c.w * 0.25)
+    .map(c => ({ ...c, ...surround(c, 0.55) }))
+    .filter(c => !skinFace || c.skinRatio > 0.42);
   let mouth = null, mouthScore = -1, mouthEstimated = false;
   for (const c of mouthCands) {
-    const score = c.w * 1.2
-      - Math.abs(c.cx - expectedMouthX) * 0.55
-      - Math.abs(c.cy - expectedMouthY) * 0.45;
+    const score = c.skinRatio * 2.4
+      + Math.min(c.w / faceW, 0.22) * 2.0
+      - Math.abs(c.cx - expectedMouthX) / faceW * 2.6
+      - Math.abs(c.cy - expectedMouthY) / faceH * 2.0;
     if (score > mouthScore) { mouthScore = score; mouth = c; }
   }
   if (!mouth && eyes) {
-    // 口線が拾えなければ目の配置から推定 (左寄せ・目間隔比例)
     mouth = {
       cx: expectedMouthX,
-      cy: Math.min(expectedMouthY, fy1 - faceH * 0.05),
-      w: eyeGap * 0.34, h: Math.max(3, faceH * 0.03),
+      cy: Math.min(expectedMouthY, fy1 - faceH * 0.06),
+      w: eyeGap * 0.32, h: Math.max(3, faceH * 0.03),
       count: 0
     };
     mouthEstimated = true;
   }
 
-  // 髪: 顔の上〜左右にある大きな暗い塊
+  // 髪: 顔の上〜左右にある大きな暗い塊 (顔の肌範囲の外)
   const hairCands = components(dark, w, h).filter(c =>
     c.count > w * h * 0.004
-    && c.y < fy0 + faceH * 0.45
-    && c.cx > fx0 - faceW * 0.8 && c.cx < fx1 + faceW * 0.8)
+    && c.y < fy0 + faceH * 0.4
+    && c.cx > fx0 - faceW * 0.85 && c.cx < fx1 + faceW * 0.85)
     .sort((a, b) => b.count - a.count);
   const hair = hairCands[0] || null;
 
-  const confidence = 0.15
-    + (eyes ? (singleEye ? 0.32 : 0.5) : 0)
-    + (mouth ? (mouthEstimated ? 0.14 : 0.35) : 0);
+  const confidence = 0.1
+    + (eyes ? (singleEye ? 0.34 : 0.52) : 0)
+    + (mouth ? (mouthEstimated ? 0.13 : 0.34) : 0)
+    + (skinFace ? 0.04 : 0);
   return {
     face: { x: fx0, y: fy0, w: faceW, h: faceH },
     eyes, mouth, hair, confidence,
@@ -250,6 +317,28 @@ export function analyzeFacePixels(data, w, h) {
   };
 }
 
+
+
+// 検出の妥当性チェック (?v=7800)。目ペアの間隔・口の上下位置が
+// 顔の範囲に対して不自然なら、誤検出として適用を中止する。
+export function validateFaceDetection(found) {
+  if (!found?.face || !found.eyes || !found.mouth) return false;
+  const { face, eyes, mouth } = found;
+  const [l, r] = eyes;
+  const gap = r.cx - l.cx;
+  if (gap < face.w * 0.18 || gap > face.w * 0.78) return false;
+  if (Math.abs(l.cy - r.cy) > face.h * 0.16) return false;
+  for (const e of eyes) {
+    if (e.cx < face.x - face.w * 0.12 || e.cx > face.x + face.w * 1.12) return false;
+    if (e.cy < face.y + face.h * 0.04 || e.cy > face.y + face.h * 0.72) return false;
+  }
+  const eyeY = (l.cy + r.cy) / 2;
+  if (mouth.cy < eyeY + face.h * 0.13) return false;
+  if (mouth.cy > face.y + face.h * 1.02) return false;
+  if (mouth.cy - eyeY > face.h * 0.78) return false;
+  if (mouth.cx < face.x + face.w * 0.02 || mouth.cx > face.x + face.w * 0.98) return false;
+  return true;
+}
 
 // パーツの見た目座標変換 (part-renderer の drawNormalPart と同じ式)。
 // part.x/y/width/height は拡縮前座標で、見た目は anchor 中心に
@@ -288,7 +377,9 @@ const partName = p => String(p?.name || "").trim();
 
 function baseImagePart(state) {
   const fromParts = (state.parts || [])
-    .filter(p => p.image
+    // 検出材料は元画像だけ。ガイド・表情差分・自動生成物は
+    // 位置がずれていても検出に使わない (?v=7800)。
+    .filter(p => p.image && !p.autoGenerated
       && !partName(p).startsWith("region:")
       && !partName(p).startsWith("expression:"))
     .sort((a, b) => b.width * b.height - a.width * a.height)[0];
@@ -391,10 +482,22 @@ export function ensureGuideAlignButton(state, host, opts = {}) {
   button.textContent = "🎯 ガイドを顔に合わせる";
   button.hidden = false;
   button.addEventListener("click", () => {
-    const result = alignGuidesToFace(state);
-    opts.onResult?.(result);
-    if (opts.alert !== false && typeof alert === "function") {
-      alert(guideAlignResultMessage(result));
+    // ?v=7800: いきなり動かさず、検出位置のプレビューを見せて
+    // 「適用」を押したときだけ反映する。
+    const result = alignGuidesToFace(state, {
+      previewConfirm: true,
+      onApplied: applied => {
+        opts.onResult?.(applied);
+        if (opts.alert !== false && typeof alert === "function") {
+          alert(guideAlignResultMessage(applied));
+        }
+      }
+    });
+    if (result.reason !== "preview") {
+      opts.onResult?.(result);
+      if (opts.alert !== false && typeof alert === "function") {
+        alert(guideAlignResultMessage(result));
+      }
     }
   });
   if (opts.prepend && host.firstChild) {
@@ -403,6 +506,68 @@ export function ensureGuideAlignButton(state, host, opts = {}) {
     host.appendChild(button);
   }
   return button;
+}
+
+
+// プレビューマーカー (?v=7800): 検出した目・口の中心と顔範囲を
+// キャンバスの上に重ね、「適用 / キャンセル」で確認してから反映する。
+export function showGuideAlignPreview(state, preview, onApply) {
+  if (typeof document === "undefined") return false;
+  document.getElementById("guideAlignPreview")?.remove();
+  const canvas = state.canvas || document.getElementById("live2dCanvas");
+  const rect = canvas?.getBoundingClientRect?.()
+    || { left: 0, top: 0, width: innerWidth, height: innerHeight };
+  const zoom = state.zoom || 1, panX = state.panX || 0, panY = state.panY || 0;
+  const sx = x => rect.left + x * zoom + panX;
+  const sy = y => rect.top + y * zoom + panY;
+  const root = document.createElement("div");
+  root.id = "guideAlignPreview";
+  root.style.cssText = "position:fixed;inset:0;z-index:99990;pointer-events:none";
+  const fb = preview.faceBox;
+  const box = document.createElement("div");
+  box.style.cssText = `position:absolute;border:2px dashed rgba(255,95,210,.9);`
+    + `left:${sx(fb.x)}px;top:${sy(fb.y)}px;`
+    + `width:${fb.w * zoom}px;height:${fb.h * zoom}px`;
+  root.appendChild(box);
+  for (const m of preview.markers) {
+    const el = document.createElement("div");
+    el.textContent = m.label;
+    el.style.cssText = "position:absolute;transform:translate(-50%,-50%);"
+      + "background:rgba(255,95,210,.92);color:#fff;font-size:12px;"
+      + "padding:2px 7px;border-radius:999px;white-space:nowrap;"
+      + `left:${sx(m.cx)}px;top:${sy(m.cy)}px`;
+    root.appendChild(el);
+    const ring = document.createElement("div");
+    const rw = Math.max(14, m.w * zoom), rh = Math.max(10, m.h * zoom);
+    ring.style.cssText = "position:absolute;transform:translate(-50%,-50%);"
+      + "border:2px solid rgba(255,95,210,.95);border-radius:50%;"
+      + `left:${sx(m.cx)}px;top:${sy(m.cy)}px;width:${rw}px;height:${rh}px`;
+    root.appendChild(ring);
+  }
+  const bar = document.createElement("div");
+  bar.style.cssText = "position:absolute;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));"
+    + "transform:translateX(-50%);pointer-events:auto;background:rgba(255,255,255,.96);"
+    + "border-radius:16px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.25);"
+    + "display:flex;gap:10px;align-items:center;max-width:92vw";
+  const note = document.createElement("span");
+  note.textContent = preview.excluded
+    ? `検出位置を確認してね (大きな表情${preview.excluded}件は除外)`
+    : "検出位置を確認してね";
+  note.style.cssText = "font-size:13px;color:#333";
+  const cancel = document.createElement("button");
+  cancel.type = "button"; cancel.textContent = "キャンセル";
+  const apply = document.createElement("button");
+  apply.type = "button"; apply.textContent = "適用";
+  for (const b of [cancel, apply]) {
+    b.style.cssText = "font-size:15px;padding:9px 16px;border-radius:999px;border:1px solid #e7a8d2;background:#fff";
+  }
+  apply.style.background = "#ff5fd2"; apply.style.color = "#fff";
+  cancel.addEventListener("click", () => root.remove());
+  apply.addEventListener("click", () => { root.remove(); onApply?.(); });
+  bar.append(note, cancel, apply);
+  root.appendChild(bar);
+  document.body.appendChild(root);
+  return true;
 }
 
 // ガイドと表情差分を検出位置へ寄せる。
@@ -451,6 +616,10 @@ export function alignGuidesToFace(state, opts = {}) {
   if (!found || found.confidence < (opts.auto ? 0.78 : 0.35)) {
     return { moved: 0, confidence: found?.confidence || 0,
       reason: "not-found" };
+  }
+  if (!validateFaceDetection(found)) {
+    return { moved: 0, created: 0, confidence: found.confidence,
+      reason: "implausible" };
   }
   // 画像内座標 → 見た目座標。検出座標を 0..1 に正規化し、
   // 元画像パーツの x/y/width/height/scale/anchor/rotation を
@@ -535,16 +704,30 @@ export function alignGuidesToFace(state, opts = {}) {
     plan.push({ guide, dx, dy, t });
   }
   const exprPlan = [];
+  let excludedExpressions = 0;
   for (const part of parts) {
     const suffix = expressionTargetSuffix(partName(part));
     if (!suffix) continue;
     const t = targets[`region:${suffix}`];
     if (!t) continue;
+    const size = partVisualSize(part);
+    // 顔全体サイズの表情差分 (大きな顔の重なり) は中心合わせから
+    // 除外する。肌色パッチの透明化は描画側 (part-renderer) の
+    // キーイングに任せ、ここでは動かさない (?v=7800)。
+    if (size.w > faceBox.w * 0.85 || size.h > faceBox.h * 0.85) {
+      excludedExpressions++;
+      continue;
+    }
+    // ガイドに対して大きすぎる表情は、中心を保ったまま
+    // ガイドの約1.8倍までに縮める (適用時に scale を寄せる)。
+    let clampScale = 1;
+    if (size.w > t.w * 1.8) clampScale = Math.min(clampScale, t.w * 1.8 / size.w);
+    if (size.h > t.h * 2.6) clampScale = Math.min(clampScale, t.h * 2.6 / size.h);
     const pc = partVisualCenter(part);
     const dx = t.cx - pc.x;
     const dy = t.cy - pc.y;
-    if (Math.hypot(dx, dy) < 2) continue;
-    exprPlan.push({ part, dx, dy, t, from: pc });
+    if (Math.hypot(dx, dy) < 2 && clampScale >= 0.999) continue;
+    exprPlan.push({ part, dx, dy, t, from: pc, clampScale });
   }
 
   // 安全クランプ: 移動量が顔サイズを超える、または移動後の
@@ -580,8 +763,8 @@ export function alignGuidesToFace(state, opts = {}) {
   for (const { part, dx, dy, t, from } of exprPlan) {
     if (!inFace(t.cx, t.cy, 0.6)) implausible = true;
     const size = partVisualSize(part);
-    if (size.w > faceBox.w * 1.25 || size.h > faceBox.h * 1.25) {
-      implausible = true;
+    if (size.w > faceBox.w * 0.9 || size.h > faceBox.h * 0.9) {
+      implausible = true; // 除外漏れの保険
     }
     if (Math.hypot(dx, dy)
         > Math.max(faceDiag * 1.6, baseBox.h * 0.45)) {
@@ -602,7 +785,7 @@ export function alignGuidesToFace(state, opts = {}) {
     state.showRegionGuides = true;
     state.requestRender?.();
     return { moved: 0, created: 0, confidence: found.confidence,
-      reason: "already-aligned" };
+      excludedExpressions, reason: "already-aligned" };
   }
   if (opts.auto) {
     // 自動では自信が高く、はっきりずれているときだけ
@@ -614,6 +797,27 @@ export function alignGuidesToFace(state, opts = {}) {
       return { moved: 0, created: 0, confidence: found.confidence,
         reason: "auto-skip" };
     }
+  }
+  if (opts.previewConfirm && !opts.auto) {
+    const markers = [
+      ...(targets["region:eye0"] ? [{ ...targets["region:eye0"], label: "左目" }] : []),
+      ...(targets["region:eye1"] ? [{ ...targets["region:eye1"], label: "右目" }] : []),
+      ...(targets["region:mouth"] ? [{ ...targets["region:mouth"], label: "口" }] : [])
+    ];
+    const shown = showGuideAlignPreview(state,
+      { markers, faceBox, excluded: excludedExpressions },
+      () => {
+        const applied = alignGuidesToFace(state,
+          { ...opts, previewConfirm: false });
+        opts.onApplied?.(applied);
+      });
+    if (shown) {
+      return { moved: 0, created: 0, confidence: found.confidence,
+        excludedExpressions, reason: "preview" };
+    }
+    // プレビューを出せない環境では安全側で何もしない
+    return { moved: 0, created: 0, confidence: found.confidence,
+      reason: "preview-unavailable" };
   }
   if (!opts.skipHistory) recordHistory(state);
   let moved = 0;
@@ -655,8 +859,16 @@ export function alignGuidesToFace(state, opts = {}) {
   // part.x/y への平行移動なので scale/anchor/rotation が
   // 掛かっていても見た目の中心はそのまま dx/dy だけ動く。
   let expressionsMoved = 0;
-  for (const { part, dx, dy } of exprPlan) {
+  for (const { part, dx, dy, clampScale } of exprPlan) {
     part.x += dx; part.y += dy;
+    if (clampScale && clampScale < 0.999) {
+      const before = partVisualCenter(part);
+      part.scaleX = (part.scaleX ?? 1) * clampScale;
+      part.scaleY = (part.scaleY ?? 1) * clampScale;
+      const after = partVisualCenter(part);
+      part.x += before.x - after.x;
+      part.y += before.y - after.y;
+    }
     if (part.autoMouthPos) {
       part.autoMouthPos.x += dx; part.autoMouthPos.y += dy;
     }
@@ -666,7 +878,7 @@ export function alignGuidesToFace(state, opts = {}) {
   state.showRegionGuides = true;
   state.refreshPartList?.();
   state.requestRender?.();
-  return { moved, created, expressionsMoved,
+  return { moved, created, expressionsMoved, excludedExpressions,
     confidence: found.confidence,
     reason: created ? "created" : "aligned" };
 }
