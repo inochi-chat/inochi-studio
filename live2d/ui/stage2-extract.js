@@ -1,6 +1,8 @@
-// 第2段階 (?v=8600): 元画像を端末内で解析し、目・口パーツを輪郭抽出する。
+// 第2段階 (?v=8700): 元画像を端末内で解析し、目・口パーツを輪郭抽出する。
 // 外部API不使用。ガイド位置 (region:eye0/eye1/mouth) を基準に、
 // 肌色との差 + 色クラス (まつ毛/虹彩/白目/唇) でアルファマスクを作る。
+// v8700 無反応対策: 押した瞬間に「解析中」を必ず表示し、例外・
+// ガイド不足・候補なしは理由つきダイアログで知らせる (無言で終わらない)。
 // v8600 品質改善: 元画素のRGBは一切加工せず保持 (再着色・平滑化なし、
 // 縮小なしで切り取る)。アルファは急峻な境界でくっきりさせ、
 // 連結成分で肌・髪のノイズを落とし、内部の穴を埋める。
@@ -8,7 +10,7 @@
 // 既存パーツは削除・上書きせず、不足分だけ生成。重複生成防止。Undo可能。
 import { createPart } from "../parts/part-manager.js";
 import { recordHistory } from "../core/history-manager.js";
-import { partVisualCenter, partVisualSize } from "./guide-align.js?v=8600";
+import { partVisualCenter, partVisualSize } from "./guide-align.js?v=8700";
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 // 純粋関数: 画素分類。kind='eye'|'mouth'。戻り値クラス名 or null
@@ -120,10 +122,22 @@ function toCanvas(img,max=4096){const w=img.naturalWidth||img.width,h=img.natura
   ctx.drawImage(img,0,0,c.width,c.height);return c;}
 // 候補生成: ガイド中心周辺を切り取り、クラス抽出してトリム済みcanvas化
 export function buildCandidates(state){
-  const base=basePart(state);if(!base)return{error:"先にイラストを読み込んでね"};
+  const base=basePart(state);
+  if(!base)return{error:"元になるイラストが見つかりません。先にイラストを読み込んでね。"};
+  const iw=base.image.naturalWidth||base.image.width,ih=base.image.naturalHeight||base.image.height;
+  if(!iw||!ih)return{error:"元画像の読み込みが終わっていません。少し待ってからもう一度押してね。"};
+  const missing=missingDefs(state);
+  if(!missing.length)return{error:"目・口パーツはすでに揃っています（不足分がありません）。"};
+  const guideNames={ "region:eye0":"左目","region:eye1":"右目","region:mouth":"口" };
+  const noGuides=[...new Set(missing.map(d=>d.guide))]
+    .filter(g=>!(state.parts||[]).some(p=>p.name===g));
+  if(noGuides.length===new Set(missing.map(d=>d.guide)).size)
+    return{error:"目・口のガイド（"+noGuides.map(g=>guideNames[g]||g).join("・")
+      +"）がまだありません。先に「🎯 ガイドを顔に合わせる」でマーカーを目と口に合わせて適用してから、もう一度押してね。"};
   const src=toCanvas(base.image),bc=partVisualCenter(base),bs=partVisualSize(base);
   const out=[],skipped=[];
-  for(const def of missingDefs(state)){
+  for(const def of missing){
+   try{
     const guide=(state.parts||[]).find(p=>p.name===def.guide);
     if(!guide){skipped.push(def.label+"（ガイドなし）");continue;}
     const gc=partVisualCenter(guide),gs=partVisualSize(guide);
@@ -153,6 +167,7 @@ export function buildCandidates(state){
     out.push({...def,canvas:c,count,
       x:bc.x-bs.w/2+(sx+bbox.x)*scaleX,y:bc.y-bs.h/2+(sy+bbox.y)*scaleY,
       width:bbox.w*scaleX,height:bbox.h*scaleY,dx:0,dy:0,scale:1,enabled:true});
+   }catch(e){skipped.push(def.label+"（失敗: "+(e?.message||e)+"）");}
   }
   return{candidates:out,skipped};
 }
@@ -171,10 +186,57 @@ export function applyCandidates(state,candidates){
   recordHistory(state);state.refreshPartList?.();state.requestRender?.();
   return made;
 }
+// 必ず見えるフィードバック (トーストが見えない環境でも無反応にしない)
+function stage2Busy(text){
+  let el=document.getElementById("stage2Busy");
+  if(!el){el=document.createElement("div");el.id="stage2Busy";
+    el.style.cssText="position:fixed;left:50%;bottom:96px;transform:translateX(-50%);"
+      +"z-index:2147483647;background:#333;color:#fff;padding:12px 18px;border-radius:999px;"
+      +"font-size:15px;box-shadow:0 4px 16px rgba(0,0,0,.35);pointer-events:none;max-width:92vw;text-align:center";
+    document.body.appendChild(el);}
+  el.textContent=text;el.style.display="block";
+  return()=>{el.style.display="none";};
+}
+function stage2Message(title,body){
+  const modal=document.createElement("div");modal.className="feature-modal";
+  modal.style.zIndex="2147483646";
+  modal.innerHTML=`<div class="feature-modal-card" style="max-height:88dvh;overflow:auto">
+    <h2>${title}</h2><p class="feature-note" style="white-space:pre-wrap"></p>
+    <div style="display:flex;gap:8px;padding:8px 0">
+      <button type="button" class="feature-close" style="flex:1;color:#333;min-height:48px">閉じる</button>
+    </div></div>`;
+  modal.querySelector(".feature-note").textContent=body;
+  modal.querySelector(".feature-close").addEventListener("click",()=>modal.remove());
+  document.body.appendChild(modal);
+}
+let stage2Running=false;
 export function openStage2Modal(state,toast){
-  const {candidates,skipped,error}=buildCandidates(state);
-  if(error){toast?.(error);return;}
-  if(!candidates.length){toast?.("生成できる不足パーツがありません"+(skipped?.length?"（"+skipped.join("、")+"）":""));return;}
+  if(stage2Running){toast?.("解析中です。少し待ってね");return;}
+  stage2Running=true;
+  const done=stage2Busy("👁 目・口を解析中…");
+  toast?.("目・口を解析中…");
+  // 先に「解析中」を描画してから重い抽出を始める (押した瞬間に反応させる)
+  setTimeout(()=>{
+   try{
+    const {candidates,skipped,error}=buildCandidates(state);
+    done();
+    if(error){stage2Message("👁 目・口を画像から生成",error);return;}
+    if(!candidates.length){
+      stage2Message("👁 目・口を画像から生成",
+        "生成できる候補がありませんでした。"
+        +(skipped?.length?"\n\n理由:\n・"+skipped.join("\n・"):"")
+        +"\n\n🎯ガイドのマーカーが実際の目・口に合っているか確認して、もう一度試してね。");
+      return;}
+    showStage2Preview(state,toast,candidates,skipped);
+   }catch(e){
+    done();
+    stage2Message("👁 目・口を画像から生成",
+      "解析でエラーが出ました。元の状態は変わっていません。\n\n理由: "+(e?.message||e)
+      +"\n\nもう一度押すか、🎯ガイドを合わせ直してから試してね。");
+   }finally{stage2Running=false;}
+  },30);
+}
+function showStage2Preview(state,toast,candidates,skipped){
   const modal=document.createElement("div");modal.className="feature-modal";
   modal.innerHTML=`<div class="feature-modal-card" style="max-height:88dvh;overflow:auto">
     <h2>👁 目・口を画像から生成</h2>
@@ -202,6 +264,13 @@ export function openStage2Modal(state,toast){
     list.appendChild(row);}
   modal.querySelector(".feature-close").addEventListener("click",()=>modal.remove());
   modal.querySelector(".feature-apply").addEventListener("click",()=>{
-    const n=applyCandidates(state,candidates);modal.remove();
-    toast?.(n?`目・口パーツを${n}件生成しました（↶で戻せます）`:"生成しませんでした");});
+    try{
+      const n=applyCandidates(state,candidates);modal.remove();
+      toast?.(n?`目・口パーツを${n}件生成しました（↶で戻せます）`:"生成しませんでした");
+      if(!n)stage2Message("👁 目・口を画像から生成",
+        "生成しませんでした（選んだ候補がなかったか、すでに同じパーツがあります）。");
+    }catch(e){
+      stage2Message("👁 目・口を画像から生成",
+        "生成でエラーが出ました。\n\n理由: "+(e?.message||e));
+    }});
 }
