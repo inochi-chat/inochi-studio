@@ -9,7 +9,7 @@
 //   initializeChatLink(state);   // initializeProjectControls の後
 // =========================
 
-import { createProjectData } from "./project-serializer.js?v=6100";
+import { createProjectData } from "./project-serializer.js?v=6300";
 import { ensureSliderBindings } from "../ui/slider-anim.js?v=6100";
 
 const CHAT_URL = "https://inochi-chat.github.io/inochi-chat/";
@@ -187,6 +187,9 @@ export async function applyRegionPreset(state, presetName) {
     });
   }
   state.chatRigPreset = presetName;
+  // プリセット適用直後は位置合わせのためガイド表示ON
+  // （画面側の状態のみ。保存データには入れない）
+  state.showRegionGuides = true;
   state.refreshPartList?.();
   state.requestRender?.();
 }
@@ -463,6 +466,26 @@ export function initializeChatLink(state) {
     });
     menuArea.appendChild(presetButton);
   }
+
+  // 範囲ガイド（region:）の表示ON/OFF。画面側の状態だけで、
+  // ガイドパーツ自体や保存データの visible は変えない。
+  const guideButton = document.createElement("button");
+  guideButton.id = "regionGuideToggleButton";
+  guideButton.type = "button";
+  guideButton.className = saveButton.className;
+  const paintGuideButton = () => {
+    guideButton.textContent = state.showRegionGuides
+      ? "🧭 範囲ガイド：ON" : "🧭 範囲ガイド：OFF";
+  };
+  paintGuideButton();
+  guideButton.addEventListener("click", () => {
+    state.showRegionGuides = !state.showRegionGuides;
+    paintGuideButton();
+    state.requestRender?.();
+  });
+  // プリセット適用・復元で状態が変わっても表示を合わせる
+  moreButton.addEventListener("click", paintGuideButton);
+  menuArea.appendChild(guideButton);
 
   const chatButton = document.createElement("button");
   chatButton.id = "openChatButton";
