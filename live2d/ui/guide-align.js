@@ -1,5 +1,5 @@
 // =========================
-// ガイド自動位置合わせ (?v=7800、?v=8000で🔒固定中を尊重)
+// ガイド自動位置合わせ (?v=7800、?v=8000で🔒固定中を尊重、?v=8200でマーカー手動ドラッグ)
 // 元画像 (1枚絵) の画素を解析して、範囲ガイド (region:*) と
 // 表情差分 (expression:*) を実際の顔パーツ位置へ寄せる。
 // 肌色の塊 → 顔の範囲、その中の暗い/鮮やかな成分の左右ペア → 目、
@@ -514,8 +514,11 @@ export function ensureGuideAlignButton(state, host, opts = {}) {
 }
 
 
-// プレビューマーカー (?v=7800): 検出した目・口の中心と顔範囲を
-// キャンバスの上に重ね、「適用 / キャンセル」で確認してから反映する。
+// プレビューマーカー (?v=7800、?v=8200でドラッグ可能):
+// 検出した目・口の中心と顔範囲をキャンバスの上に重ねる。
+// マーカーは指/マウスでドラッグでき (大きなタッチ範囲+ラベル)、
+// 適用時はドラッグ後の位置を使う。キャンセルでは何も動かない。
+// ダイアログは下部のシートに置き、マーカー操作を邪魔しない。
 export function showGuideAlignPreview(state, preview, onApply) {
   if (typeof document === "undefined") return false;
   document.getElementById("guideAlignPreview")?.remove();
@@ -529,61 +532,116 @@ export function showGuideAlignPreview(state, preview, onApply) {
   root.id = "guideAlignPreview";
   root.style.cssText = "position:fixed;inset:0;z-index:99990;pointer-events:none";
   const fb = preview.faceBox;
-  const box = document.createElement("div");
-  box.style.cssText = `position:absolute;border:2px dashed rgba(255,95,210,.9);`
-    + `left:${sx(fb.x)}px;top:${sy(fb.y)}px;`
-    + `width:${fb.w * zoom}px;height:${fb.h * zoom}px`;
-  root.appendChild(box);
-  for (const m of preview.markers) {
-    const el = document.createElement("div");
-    el.textContent = m.label;
-    el.style.cssText = "position:absolute;transform:translate(-50%,-50%);"
-      + "background:rgba(255,95,210,.92);color:#fff;font-size:12px;"
-      + "padding:2px 7px;border-radius:999px;white-space:nowrap;"
-      + `left:${sx(m.cx)}px;top:${sy(m.cy)}px`;
-    root.appendChild(el);
+  if (fb) {
+    const box = document.createElement("div");
+    box.style.cssText = `position:absolute;border:2px dashed rgba(255,95,210,.9);`
+      + `left:${sx(fb.x)}px;top:${sy(fb.y)}px;`
+      + `width:${fb.w * zoom}px;height:${fb.h * zoom}px`;
+    root.appendChild(box);
+  }
+  // ドラッグで動かせるマーカー状態 (見た目座標)
+  const markers = preview.markers.map(m => ({ ...m }));
+  const note = document.createElement("span");
+  const apply = document.createElement("button");
+  let dragged = false;
+  const refreshNote = () => {
+    const deltaText = preview.computeDeltaText
+      ? preview.computeDeltaText(markers)
+      : (preview.deltaText || "");
+    note.textContent = [
+      (preview.applyBlocked && !dragged)
+        ? "検出が不自然です。マーカーを目・口へドラッグしてね"
+        : "マーカーを目・口に合わせてね (ドラッグできます)",
+      deltaText,
+      preview.excluded ? `大きな表情${preview.excluded}件は除外` : ""
+    ].filter(Boolean).join(" / ");
+    // 手で合わせたら適用できる (検出の不自然さは手動で上書き)
+    const blocked = preview.applyBlocked && !dragged;
+    apply.disabled = !!blocked;
+    apply.style.background = blocked ? "#ccc" : "#ff5fd2";
+    apply.style.opacity = blocked ? "0.6" : "1";
+  };
+  for (const m of markers) {
     const ring = document.createElement("div");
-    const rw = Math.max(14, m.w * zoom), rh = Math.max(10, m.h * zoom);
+    const rw = Math.max(22, (m.w || 30) * zoom);
+    const rh = Math.max(16, (m.h || 20) * zoom);
     ring.style.cssText = "position:absolute;transform:translate(-50%,-50%);"
       + "border:2px solid rgba(255,95,210,.95);border-radius:50%;"
-      + `left:${sx(m.cx)}px;top:${sy(m.cy)}px;width:${rw}px;height:${rh}px`;
+      + `width:${rw}px;height:${rh}px;pointer-events:none`;
+    const el = document.createElement("div");
+    el.textContent = m.label;
+    el.dataset.markerKey = m.key || "";
+    el.setAttribute("role", "button");
+    el.setAttribute("aria-label", `${m.label}マーカー (ドラッグで移動)`);
+    // 大きなタッチ範囲 (56px) + ラベル。touch-action:none で
+    // スクロールに取られず指に追随する。
+    el.style.cssText = "position:absolute;transform:translate(-50%,-50%);"
+      + "background:rgba(255,95,210,.92);color:#fff;font-size:13px;"
+      + "font-weight:700;padding:6px 12px;border-radius:999px;white-space:nowrap;"
+      + "min-width:56px;min-height:44px;display:flex;align-items:center;"
+      + "justify-content:center;pointer-events:auto;touch-action:none;"
+      + "cursor:grab;user-select:none;-webkit-user-select:none;"
+      + "box-shadow:0 2px 10px rgba(0,0,0,.3)";
+    const place = () => {
+      el.style.left = `${sx(m.cx)}px`; el.style.top = `${sy(m.cy)}px`;
+      ring.style.left = `${sx(m.cx)}px`; ring.style.top = `${sy(m.cy)}px`;
+    };
+    place();
+    el.addEventListener("pointerdown", ev => {
+      ev.preventDefault();
+      el.setPointerCapture?.(ev.pointerId);
+      el.style.cursor = "grabbing";
+      const startX = ev.clientX, startY = ev.clientY;
+      const origCx = m.cx, origCy = m.cy;
+      const move = e2 => {
+        // 画面pxの移動量 → 見た目座標 (zoomで割る)
+        m.cx = origCx + (e2.clientX - startX) / zoom;
+        m.cy = origCy + (e2.clientY - startY) / zoom;
+        if (Math.hypot(m.cx - origCx, m.cy - origCy) > 1) dragged = true;
+        place();
+        refreshNote();
+      };
+      const up = () => {
+        el.style.cursor = "grab";
+        el.removeEventListener("pointermove", move);
+        el.removeEventListener("pointerup", up);
+        el.removeEventListener("pointercancel", up);
+      };
+      el.addEventListener("pointermove", move);
+      el.addEventListener("pointerup", up);
+      el.addEventListener("pointercancel", up);
+    });
     root.appendChild(ring);
+    root.appendChild(el);
   }
   const bar = document.createElement("div");
-  bar.style.cssText = "position:absolute;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));"
-    + "transform:translateX(-50%);pointer-events:auto;background:rgba(255,255,255,.96);"
+  bar.style.cssText = "position:absolute;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));"
+    + "transform:translateX(-50%);pointer-events:auto;background:rgba(255,255,255,.97);"
     + "border-radius:16px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.25);"
-    + "display:flex;gap:10px;align-items:center;max-width:92vw";
-  const note = document.createElement("span");
-  // ?v=7900: 移動量 (現在のガイド/表情とのずれ) を必ず表示する。
-  // 現在位置が大きくずれていても、それだけでは止めない。
-  note.textContent = [
-    preview.applyBlocked
-      ? "検出位置が不自然なので適用できません。マーカーを確認してね"
-      : "検出位置を確認してね",
-    preview.deltaText || "",
-    preview.excluded ? `大きな表情${preview.excluded}件は除外` : ""
-  ].filter(Boolean).join(" / ");
+    + "display:flex;gap:10px;align-items:center;max-width:94vw;flex-wrap:wrap;justify-content:center";
   note.style.cssText = "font-size:13px;color:#333";
   const cancel = document.createElement("button");
   cancel.type = "button"; cancel.textContent = "キャンセル";
-  const apply = document.createElement("button");
   apply.type = "button"; apply.textContent = "適用";
   for (const b of [cancel, apply]) {
-    b.style.cssText = "font-size:15px;padding:9px 16px;border-radius:999px;border:1px solid #e7a8d2;background:#fff";
+    b.style.cssText = "font-size:15px;padding:10px 18px;min-height:44px;"
+      + "border-radius:999px;border:1px solid #e7a8d2;background:#fff;color:#333";
   }
   apply.style.background = "#ff5fd2"; apply.style.color = "#fff";
-  if (preview.applyBlocked) {
-    // 検出点そのものが不自然な場合だけ適用を止める。
-    apply.disabled = true;
-    apply.style.background = "#ccc";
-    apply.style.opacity = "0.6";
-  }
   cancel.addEventListener("click", () => root.remove());
-  apply.addEventListener("click", () => { root.remove(); onApply?.(); });
+  apply.addEventListener("click", () => {
+    root.remove();
+    // ドラッグ後のマーカー位置を適用側へ渡す
+    const manual = {};
+    for (const m of markers) {
+      if (m.key) manual[m.key] = { cx: m.cx, cy: m.cy };
+    }
+    onApply?.(manual);
+  });
   bar.append(note, cancel, apply);
   root.appendChild(bar);
   document.body.appendChild(root);
+  refreshNote();
   return true;
 }
 
@@ -631,8 +689,61 @@ export function alignGuidesToFace(state, opts = {}) {
     return { moved: 0, created: 0, confidence: 0, reason: "unreadable" };
   }
   if (!found || !found.eyes || !found.mouth) {
-    return { moved: 0, confidence: found?.confidence || 0,
-      reason: "not-found" };
+    // ?v=8200: 検出が悪くても、現在のガイド位置を初期マーカー
+    // として手で合わせられるようにする (手動確認時のみ)。
+    if (opts.previewConfirm && !opts.auto && !opts.manualTargets) {
+      const guideMarkers = [];
+      for (const [key, label] of [["eye0", "左目"], ["eye1", "右目"],
+          ["mouth", "口"]]) {
+        const g = guides.find(p => partName(p) === `region:${key}`);
+        if (!g) continue;
+        const c = partVisualCenter(g);
+        const size = partVisualSize(g);
+        guideMarkers.push({ key, label, cx: c.x, cy: c.y,
+          w: size.w, h: size.h });
+      }
+      if (guideMarkers.length) {
+        const xs = guideMarkers.map(m => m.cx);
+        const ys = guideMarkers.map(m => m.cy);
+        const pad = 60;
+        const fb = {
+          x: Math.min(...xs) - pad, y: Math.min(...ys) - pad,
+          w: Math.max(...xs) - Math.min(...xs) + pad * 2,
+          h: Math.max(...ys) - Math.min(...ys) + pad * 2
+        };
+        const shown = showGuideAlignPreview(state,
+          { markers: guideMarkers, faceBox: fb, excluded: 0,
+            skippedLocked: 0, deltaText: "検出できなかったので現在のガイド位置です",
+            applyBlocked: true },
+          manualTargets => {
+            const applied = alignGuidesToFace(state,
+              { ...opts, previewConfirm: false, userConfirmed: true,
+                manualTargets, guideMarkersOnly: true });
+            opts.onApplied?.(applied);
+          });
+        if (shown) {
+          return { moved: 0, created: 0, confidence: 0,
+            reason: "preview" };
+        }
+      }
+    }
+    if (!opts.guideMarkersOnly) {
+      return { moved: 0, confidence: found?.confidence || 0,
+        reason: "not-found" };
+    }
+    // ガイド初期マーカーからの手動適用: 検出なしで進めるため
+    // found をガイド位置から合成する
+    const gm = opts.manualTargets || {};
+    const toImg = (cx, cy) => ({ cx, cy, w: 40, h: 24 });
+    found = {
+      face: { x: 0, y: 0, w: aw0(base), h: ah0(base) },
+      eyes: [toImg(0, 0), toImg(0, 0)],
+      mouth: toImg(0, 0), hair: null, confidence: 1
+    };
+    function aw0(b) { return b.width || 100; }
+    function ah0(b) { return b.height || 100; }
+    // 座標変換を恒等にするため manualTargets をそのまま使う印
+    opts = { ...opts, identityTargets: true };
   }
   // ?v=7900: 検出できたら手動時は必ずプレビューを出す。
   // 自信度が低い・検出点が不自然な場合はプレビュー上で
@@ -644,7 +755,7 @@ export function alignGuidesToFace(state, opts = {}) {
     return { moved: 0, created: 0, confidence: found.confidence,
       reason: detectedImplausible ? "implausible" : "not-found" };
   }
-  if (!opts.previewConfirm && !opts.userConfirmed
+  if (!opts.previewConfirm && !opts.userConfirmed && !opts.manualTargets
       && (found.confidence < 0.35 || detectedImplausible)) {
     return { moved: 0, created: 0, confidence: found.confidence,
       reason: detectedImplausible ? "implausible" : "not-found" };
@@ -713,6 +824,31 @@ export function alignGuidesToFace(state, opts = {}) {
       w: faceBox.w * 0.30, h: faceBox.h * 0.34
     };
   });
+
+  if (opts.identityTargets) {
+    // 検出なし手動適用: 髪・耳は動かさず、目・口だけ合わせる
+    delete targets["region:hair"];
+    delete targets["region:ear0"];
+    delete targets["region:ear1"];
+    const pts = Object.values(opts.manualTargets || {});
+    if (pts.length) {
+      const pad = 80;
+      faceBox.x = Math.min(...pts.map(q => q.cx)) - pad;
+      faceBox.y = Math.min(...pts.map(q => q.cy)) - pad;
+      faceBox.w = Math.max(...pts.map(q => q.cx)) - faceBox.x + pad;
+      faceBox.h = Math.max(...pts.map(q => q.cy)) - faceBox.y + pad;
+    }
+  }
+  // ?v=8200: プレビューでドラッグされたマーカー位置を最優先する。
+  if (opts.manualTargets) {
+    for (const [key, pos] of Object.entries(opts.manualTargets)) {
+      const name = `region:${key}`;
+      if (targets[name] && Number.isFinite(pos?.cx)
+          && Number.isFinite(pos?.cy)) {
+        targets[name] = { ...targets[name], cx: pos.cx, cy: pos.cy };
+      }
+    }
+  }
 
   // 移動計画 (?v=7600):
   //  ガイドは検出中心へ寄せる。表情差分はガイドの移動量を
@@ -824,17 +960,43 @@ export function alignGuidesToFace(state, opts = {}) {
     // 検出できたら必ずプレビュー。現在位置が遠いだけでは止めず、
     // 検出点が不自然な場合だけ「適用」を無効にする。
     const markers = [
-      ...(targets["region:eye0"] ? [{ ...targets["region:eye0"], label: "左目" }] : []),
-      ...(targets["region:eye1"] ? [{ ...targets["region:eye1"], label: "右目" }] : []),
-      ...(targets["region:mouth"] ? [{ ...targets["region:mouth"], label: "口" }] : [])
+      ...(targets["region:eye0"] ? [{ ...targets["region:eye0"], key: "eye0", label: "左目" }] : []),
+      ...(targets["region:eye1"] ? [{ ...targets["region:eye1"], key: "eye1", label: "右目" }] : []),
+      ...(targets["region:mouth"] ? [{ ...targets["region:mouth"], key: "mouth", label: "口" }] : [])
     ];
+    // ドラッグ中も移動量表示を更新する (現在のガイド/表情との差)
+    const computeDeltaText = draggedMarkers => {
+      let max = 0, count = 0;
+      for (const m of draggedMarkers) {
+        const guide = guides.find(
+          g => partName(g) === `region:${m.key}`);
+        const anchors = [];
+        if (guide && !guide.locked) anchors.push(partVisualCenter(guide));
+        for (const part of parts) {
+          if (part.locked) continue;
+          if (expressionTargetSuffix(partName(part)) === m.key) {
+            anchors.push(partVisualCenter(part));
+          }
+        }
+        for (const a of anchors) {
+          max = Math.max(max, Math.hypot(m.cx - a.x, m.cy - a.y));
+          count++;
+        }
+      }
+      return count
+        ? `最大のずれ約${Math.round(max)}px`
+          + (skippedLocked
+            ? ` / 🔒固定中${skippedLocked}件は動かしません` : "")
+        : deltaText;
+    };
     const applyBlocked = targetImplausible || found.confidence < 0.35;
     const shown = showGuideAlignPreview(state,
       { markers, faceBox, excluded: excludedExpressions,
-        skippedLocked, deltaText, applyBlocked },
-      () => {
+        skippedLocked, deltaText, applyBlocked, computeDeltaText },
+      manualTargets => {
         const applied = alignGuidesToFace(state,
-          { ...opts, previewConfirm: false, userConfirmed: true });
+          { ...opts, previewConfirm: false, userConfirmed: true,
+            manualTargets });
         opts.onApplied?.(applied);
       });
     if (shown) {
@@ -847,7 +1009,8 @@ export function alignGuidesToFace(state, opts = {}) {
   }
   // 自動実行・未確認の直接適用では従来どおり厳しく止める。
   // ユーザーがプレビューで確認済みなら、現在位置の遠さでは止めない。
-  if (targetImplausible || (currentFar && !opts.userConfirmed)) {
+  if ((targetImplausible && !opts.manualTargets)
+      || (currentFar && !opts.userConfirmed)) {
     return { moved: 0, created: 0, confidence: found.confidence,
       maxDelta, reason: "implausible" };
   }
