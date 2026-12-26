@@ -1,4 +1,4 @@
-// リグのアンカー／ピボット修復 (?v=5600)
+// リグのアンカー／ピボット修復 (?v=5600、口表情クランプ ?v=7600)
 // 口パクで口が移動する・まばたきが真っ直ぐ・首かしげで体が傾く、の再発防止。
 //  - 口: 拡縮の中心 (anchor) を上唇に固定 → 開いても場所が動かない
 //  - 目: 拡縮の中心を下まぶた側に固定 → 上まぶたが降りて閉じる
@@ -53,6 +53,38 @@ const OLD_MOUTH_OPEN_SCALE = {
   upper: [1, 1.05], lower: [1, 1.08], corner: [1, 1.05],
   inner: [0.12, 1], mouth: [1, 1.3]
 };
+
+// ---- 口の表情差分の縦伸びクランプ (?v=7600) ----
+// expression:surprise-mouth 等は既に開いた形で描かれているのに、
+// 通常口の開閉範囲 (mouth 部位 [1, 1.9]) が当たると話すたびに
+// 大きなV字へ伸びる。表情口の scaleY 連動は基準倍率の
+// 1.35倍までとし、それを超える既存連動は頭打ちに直す。
+// 範囲内の手調整はそのまま残す。
+export const MOUTH_EXPRESSION_SCALE_Y_MAX = 1.35;
+export function isMouthExpressionPart(part) {
+  const name = String(part?.name || "");
+  return name.startsWith("expression:") && /mouth/.test(name);
+}
+export function clampMouthExpressionBindings(state) {
+  if (!Array.isArray(state?.bindings)) return 0;
+  const byId = new Map((state.parts || []).map(p => [p.id, p]));
+  let changed = 0;
+  for (const binding of state.bindings) {
+    if (binding.property !== "scaleY") continue;
+    const part = byId.get(binding.targetId);
+    if (!part || !isMouthExpressionPart(part)) continue;
+    const nominal = Math.abs(Number(part.openScaleY)) || 1;
+    const cap = nominal * MOUTH_EXPRESSION_SCALE_Y_MAX;
+    for (const key of ["outputMin", "outputMax"]) {
+      const v = Number(binding[key]);
+      if (!Number.isFinite(v) || Math.abs(v) <= cap) continue;
+      binding[key] = Math.sign(v) * cap;
+      changed++;
+    }
+  }
+  return changed;
+}
+
 export function mouthGroupParts(state) {
   return (state?.parts || []).filter(part =>
     isMouthPart(part)
@@ -187,7 +219,8 @@ export function repairRigBindings(state) {
     const part = byId.get(binding.targetId);
     if (!part) continue;
     if (binding.parameterId === "ParamMouthOpenY"
-        && binding.property === "scaleY" && isMouthPart(part)) {
+        && binding.property === "scaleY" && isMouthPart(part)
+        && !isMouthExpressionPart(part)) {
       const base = Math.sign(binding.outputMax || 1) || 1;
       const lo = Math.min(Math.abs(binding.outputMin), Math.abs(binding.outputMax));
       const hi = Math.max(Math.abs(binding.outputMin), Math.abs(binding.outputMax));
@@ -220,6 +253,7 @@ export function repairRigBindings(state) {
       }
     }
   }
+  changed += clampMouthExpressionBindings(state);
   return changed;
 }
 
