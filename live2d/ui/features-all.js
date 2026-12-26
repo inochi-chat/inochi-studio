@@ -21,7 +21,7 @@ import {
 import {
   repairRig, isHeadPart, estimateNeckPivot,
   mouthRole, MOUTH_OPEN_SCALE
-} from "../parameters/rig-anchors.js?v=6700";
+} from "../parameters/rig-anchors.js?v=6800";
 
 export const EXPRESSIONS = [
   { key: "smile", label: "😊 笑顔" },
