@@ -1,5 +1,5 @@
 // =========================
-// ガイド自動位置合わせ (?v=7800、?v=8000で🔒固定中を尊重、?v=8200でマーカー手動ドラッグ)
+// ガイド自動位置合わせ (?v=7800、?v=8000で🔒固定中を尊重、?v=8300でマーカー手動ドラッグ)
 // 元画像 (1枚絵) の画素を解析して、範囲ガイド (region:*) と
 // 表情差分 (expression:*) を実際の顔パーツ位置へ寄せる。
 // 肌色の塊 → 顔の範囲、その中の暗い/鮮やかな成分の左右ペア → 目、
@@ -514,7 +514,39 @@ export function ensureGuideAlignButton(state, host, opts = {}) {
 }
 
 
-// プレビューマーカー (?v=7800、?v=8200でドラッグ可能):
+// ?v=8300: マーカーが画面外だとドラッグできない。検出位置が
+// キャンバスの見えている範囲の外なら、画面内の顔らしい位置
+// (左目・右目・口の三角形) に初期配置し直す。純関数でテスト可能。
+// view = {left, top, width, height, zoom, panX, panY} (画面px)。
+export function placeMarkersInView(markers, view) {
+  const zoom = view.zoom || 1;
+  const margin = 36;
+  const sx = x => view.left + x * zoom + (view.panX || 0);
+  const sy = y => view.top + y * zoom + (view.panY || 0);
+  const inView = m =>
+    sx(m.cx) >= view.left + margin
+    && sx(m.cx) <= view.left + view.width - margin
+    && sy(m.cy) >= view.top + margin
+    && sy(m.cy) <= view.top + view.height - margin - 90;
+  if (markers.every(inView)) return { markers, relocated: false };
+  // 画面内の初期位置 (下部シートに隠れない高さに置く)
+  const defaults = {
+    eye0: [0.36, 0.34], eye1: [0.64, 0.34], mouth: [0.5, 0.47]
+  };
+  const placed = markers.map((m, i) => {
+    const key = String(m.key || "");
+    const slot = defaults[key]
+      || [0.36 + 0.14 * (i % 3), 0.34 + 0.13 * Math.floor(i / 3)];
+    return {
+      ...m,
+      cx: (view.width * slot[0] - (view.panX || 0)) / zoom,
+      cy: (view.height * slot[1] - (view.panY || 0)) / zoom
+    };
+  });
+  return { markers: placed, relocated: true };
+}
+
+// プレビューマーカー (?v=7800、?v=8200でドラッグ可能、?v=8300で画面内配置):
 // 検出した目・口の中心と顔範囲をキャンバスの上に重ねる。
 // マーカーは指/マウスでドラッグでき (大きなタッチ範囲+ラベル)、
 // 適用時はドラッグ後の位置を使う。キャンセルでは何も動かない。
@@ -530,7 +562,8 @@ export function showGuideAlignPreview(state, preview, onApply) {
   const sy = y => rect.top + y * zoom + panY;
   const root = document.createElement("div");
   root.id = "guideAlignPreview";
-  root.style.cssText = "position:fixed;inset:0;z-index:99990;pointer-events:none";
+  // パネル/ドロワーより必ず上に出す
+  root.style.cssText = "position:fixed;inset:0;z-index:2147483000;pointer-events:none";
   const fb = preview.faceBox;
   if (fb) {
     const box = document.createElement("div");
@@ -539,8 +572,19 @@ export function showGuideAlignPreview(state, preview, onApply) {
       + `width:${fb.w * zoom}px;height:${fb.h * zoom}px`;
     root.appendChild(box);
   }
-  // ドラッグで動かせるマーカー状態 (見た目座標)
-  const markers = preview.markers.map(m => ({ ...m }));
+  // ドラッグで動かせるマーカー状態 (見た目座標)。
+  // 検出位置が画面外なら画面内の初期位置へ寄せる (?v=8300)。
+  const view = { left: rect.left, top: rect.top,
+    width: rect.width, height: rect.height, zoom, panX, panY };
+  const { markers, relocated } = placeMarkersInView(
+    preview.markers.map(m => ({ ...m })), view);
+  // ドラッグでも画面外へ出さないための見た目座標の範囲
+  const clampMarker = m => {
+    m.cx = Math.min((rect.width - 28 - panX) / zoom,
+      Math.max((28 - panX) / zoom, m.cx));
+    m.cy = Math.min((rect.height - 118 - panY) / zoom,
+      Math.max((28 - panY) / zoom, m.cy));
+  };
   const note = document.createElement("span");
   const apply = document.createElement("button");
   let dragged = false;
@@ -551,12 +595,15 @@ export function showGuideAlignPreview(state, preview, onApply) {
     note.textContent = [
       (preview.applyBlocked && !dragged)
         ? "検出が不自然です。マーカーを目・口へドラッグしてね"
-        : "マーカーを目・口に合わせてね (ドラッグできます)",
+        : relocated && !dragged
+          ? "検出位置が画面外だったので画面内に出しました。目・口へドラッグしてね"
+          : "マーカーを目・口に合わせてね (ドラッグできます)",
       deltaText,
       preview.excluded ? `大きな表情${preview.excluded}件は除外` : ""
     ].filter(Boolean).join(" / ");
-    // 手で合わせたら適用できる (検出の不自然さは手動で上書き)
-    const blocked = preview.applyBlocked && !dragged;
+    // 手で合わせたら適用できる (検出の不自然さは手動で上書き)。
+    // 画面内へ寄せ直した場合は、ドラッグするまで適用させない。
+    const blocked = (preview.applyBlocked || relocated) && !dragged;
     apply.disabled = !!blocked;
     apply.style.background = blocked ? "#ccc" : "#ff5fd2";
     apply.style.opacity = blocked ? "0.6" : "1";
@@ -597,6 +644,7 @@ export function showGuideAlignPreview(state, preview, onApply) {
         // 画面pxの移動量 → 見た目座標 (zoomで割る)
         m.cx = origCx + (e2.clientX - startX) / zoom;
         m.cy = origCy + (e2.clientY - startY) / zoom;
+        clampMarker(m);
         if (Math.hypot(m.cx - origCx, m.cy - origCy) > 1) dragged = true;
         place();
         refreshNote();
@@ -618,7 +666,8 @@ export function showGuideAlignPreview(state, preview, onApply) {
   bar.style.cssText = "position:absolute;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));"
     + "transform:translateX(-50%);pointer-events:auto;background:rgba(255,255,255,.97);"
     + "border-radius:16px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.25);"
-    + "display:flex;gap:10px;align-items:center;max-width:94vw;flex-wrap:wrap;justify-content:center";
+    + "display:flex;gap:8px;align-items:center;max-width:94vw;flex-wrap:wrap;justify-content:center;"
+    + "max-height:22vh;overflow:auto";
   note.style.cssText = "font-size:13px;color:#333";
   const cancel = document.createElement("button");
   cancel.type = "button"; cancel.textContent = "キャンセル";
@@ -689,7 +738,7 @@ export function alignGuidesToFace(state, opts = {}) {
     return { moved: 0, created: 0, confidence: 0, reason: "unreadable" };
   }
   if (!found || !found.eyes || !found.mouth) {
-    // ?v=8200: 検出が悪くても、現在のガイド位置を初期マーカー
+    // ?v=8300: 検出が悪くても、現在のガイド位置を初期マーカー
     // として手で合わせられるようにする (手動確認時のみ)。
     if (opts.previewConfirm && !opts.auto && !opts.manualTargets) {
       const guideMarkers = [];
@@ -839,7 +888,7 @@ export function alignGuidesToFace(state, opts = {}) {
       faceBox.h = Math.max(...pts.map(q => q.cy)) - faceBox.y + pad;
     }
   }
-  // ?v=8200: プレビューでドラッグされたマーカー位置を最優先する。
+  // ?v=8300: プレビューでドラッグされたマーカー位置を最優先する。
   if (opts.manualTargets) {
     for (const [key, pos] of Object.entries(opts.manualTargets)) {
       const name = `region:${key}`;
