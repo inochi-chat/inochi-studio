@@ -1,7 +1,7 @@
 
 import { createEditorState } from "./core/editor-state.js?v=5900";
-import { initializeEditor } from "./core/editor-init.js?v=6000";
-import { renderCanvas } from "./canvas/canvas-renderer.js?v=5900";
+import { initializeEditor } from "./core/editor-init.js?v=6300";
+import { renderCanvas } from "./canvas/canvas-renderer.js?v=6300";
 
 import { initializePhysicsManager } from "./physics/physics-manager.js?v=5900";
 import { initializePhysicsUI } from "./physics/physics-ui.js?v=5900";
@@ -35,13 +35,13 @@ import { initializeMeshEditor } from "./mesh/mesh-editor.js?v=5900";
 import { initializeMeshControls } from "./mesh/mesh-controls.js?v=5900";
 
 import { initializeEditorMenu } from "./ui/editor-menu.js?v=5900";
-import { initializeChatLink } from "./core/chat-link.js?v=6100";
+import { initializeChatLink } from "./core/chat-link.js?v=6300";
 
 import { initializeMobileUsability } from "./ui/mobile-usability.js?v=5900";
 import { initializeTopBar } from "./ui/topbar.js?v=5900";
 
 import { initializeFeaturePack } from "./ui/feature-pack.js?v=6100";
-import { initializeFeaturesAll } from "./ui/features-all.js?v=6200";
+import { initializeFeaturesAll } from "./ui/features-all.js?v=6300";
 
 import { initializeAiCutout } from "./ai/ai-cutout.js?v=5900";
 import { initializeSheetSlicer } from "./ui/sheet-slicer.js?v=5900";
@@ -54,7 +54,7 @@ import { initializePartExport } from "./ui/part-export.js?v=5900";
 import { initializeScaleTool } from "./ui/scale-tool.js?v=5900";
 
 import { initializeMeshPoints } from "./ui/mesh-points.js?v=5900";
-import { initializePartSelect } from "./ui/part-select.js?v=5900";
+import { initializePartSelect } from "./ui/part-select.js?v=6300";
 import { initializeSoloLock } from "./ui/solo-lock.js?v=5900";
 
 import { initializeLightExport } from "./ui/light-export.js?v=5900";
