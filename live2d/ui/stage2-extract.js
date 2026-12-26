@@ -1,11 +1,14 @@
-// 第2段階 (?v=8500): 元画像を端末内で解析し、目・口パーツを輪郭抽出する。
+// 第2段階 (?v=8600): 元画像を端末内で解析し、目・口パーツを輪郭抽出する。
 // 外部API不使用。ガイド位置 (region:eye0/eye1/mouth) を基準に、
 // 肌色との差 + 色クラス (まつ毛/虹彩/白目/唇) でアルファマスクを作る。
+// v8600 品質改善: 元画素のRGBは一切加工せず保持 (再着色・平滑化なし、
+// 縮小なしで切り取る)。アルファは急峻な境界でくっきりさせ、
+// 連結成分で肌・髪のノイズを落とし、内部の穴を埋める。
 // プレビューで候補ごとに選択・位置/大きさ調整でき、キャンセルで無変更。
 // 既存パーツは削除・上書きせず、不足分だけ生成。重複生成防止。Undo可能。
 import { createPart } from "../parts/part-manager.js";
 import { recordHistory } from "../core/history-manager.js";
-import { partVisualCenter, partVisualSize } from "./guide-align.js?v=8500";
+import { partVisualCenter, partVisualSize } from "./guide-align.js?v=8600";
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 // 純粋関数: 画素分類。kind='eye'|'mouth'。戻り値クラス名 or null
@@ -13,43 +16,83 @@ export function classifyPixel(r,g,b,skin,kind){
   const mx=Math.max(r,g,b),mn=Math.min(r,g,b),sat=mx? (mx-mn)/mx:0,lum=(r+g+b)/3;
   const skinDist=skin?Math.hypot(r-skin[0],g-skin[1],b-skin[2]):999;
   if(kind==="eye"){
-    if(lum<70) return "lash";                       // まつ毛・瞳孔・輪郭
-    if(sat>0.35&&skinDist>45) return "iris";         // 虹彩
-    if(lum>205&&sat<0.18) return "white";            // 白目
-    if(skinDist>70&&lum<150) return "lash";
+    if(lum<85&&sat<0.55) return "lash";              // まつ毛・瞳孔・輪郭 (暗く彩度低め)
+    if(sat>0.28&&skinDist>40&&lum>=45) return "iris"; // 虹彩 (色がはっきり)
+    if(lum>195&&sat<0.22&&skinDist>35) return "white"; // 白目 (肌より明るく無彩色寄り)
+    if(skinDist>85&&lum<140&&sat<0.4) return "lash";
     return null;
   }
   // mouth: 唇の赤み/暗い口線。肌との差が前提
-  if(skinDist<28) return null;
-  if(r>g+18&&r>b+10&&sat>0.18) return "lip";
-  if(lum<110&&skinDist>45) return "lip";
+  if(skinDist<34) return null;
+  if(r>g+22&&r>b+12&&sat>0.2) return "lip";
+  if(lum<100&&skinDist>55) return "lip";
   return null;
 }
 export function sampleSkin(data,w,h){
-  // 縁の画素の中央値近似 (平均) を肌/背景基準にする
-  let r=0,g=0,b=0,n=0;
-  for(let x=0;x<w;x+=3)for(const y of [0,h-1]){const i=(y*w+x)*4;if(data[i+3]>10){r+=data[i];g+=data[i+1];b+=data[i+2];n++;}}
-  return n?[r/n,g/n,b/n]:[240,210,190];
+  // 切り取り範囲の外周リングの中央値を肌基準にする (画像端の背景色を拾わない)
+  const rs=[],gs=[],bs=[];
+  const push=(x,y)=>{const i=(y*w+x)*4;if(data[i+3]>10){rs.push(data[i]);gs.push(data[i+1]);bs.push(data[i+2]);}};
+  for(let x=0;x<w;x+=2){push(x,0);push(x,h-1);if(h>4){push(x,2);push(x,h-3);}}
+  for(let y=0;y<h;y+=2){push(0,y);push(w-1,y);if(w>4){push(2,y);push(w-3,y);}}
+  if(!rs.length)return[240,210,190];
+  const med=a=>{a.sort((p,q)=>p-q);return a[a.length>>1];};
+  return[med(rs),med(gs),med(bs)];
 }
-// 純粋関数: クラス別マスク (0..255、境界フェザー付き) と bbox
+// 純粋関数: 連結成分でノイズ除去。中心から遠い小成分・縁に張り付く
+// 大きな塊 (髪/服の誤抽出) を落とし、本体成分を残す
+export function cleanComponents(raw,w,h){
+  const seen=new Uint8Array(w*h),out=new Uint8Array(w*h),comps=[];
+  const cx=w/2,cy=h/2;
+  for(let s=0;s<w*h;s++){if(!raw[s]||seen[s])continue;
+    const stack=[s];seen[s]=1;const px=[];let edge=0,sx=0,sy=0;
+    while(stack.length){const i=stack.pop();px.push(i);
+      const x=i%w,y=(i/w)|0;sx+=x;sy+=y;
+      if(x===0||y===0||x===w-1||y===h-1)edge++;
+      for(const j of[i-1,i+1,i-w,i+w]){if(j<0||j>=w*h||seen[j]||!raw[j])continue;
+        if(Math.abs((j%w)-x)>1)continue;seen[j]=1;stack.push(j);}}
+    comps.push({px,edge,mx:sx/px.length,my:sy/px.length});}
+  if(!comps.length)return out;
+  const biggest=Math.max(...comps.map(c=>c.px.length));
+  for(const c of comps){
+    const distC=Math.hypot((c.mx-cx)/Math.max(1,w),(c.my-cy)/Math.max(1,h));
+    if(c.px.length<Math.max(6,biggest*0.02))continue;          // 孤立ノイズ
+    if(c.edge>0&&distC>0.34&&c.px.length<biggest)continue;    // 縁に触れる髪・服の塊
+    if(c.edge>c.px.length*0.35&&distC>0.28)continue;
+    if(distC>0.45&&c.px.length<biggest*0.25)continue;          // 中心から遠い小塊
+    for(const i of c.px)out[i]=255;}
+  return out;
+}
+// 純粋関数: 本体に囲まれた穴 (ハイライト等) を埋める
+export function fillHoles(mask,w,h){
+  const outside=new Uint8Array(w*h),stack=[];
+  for(let x=0;x<w;x++)for(const y of[0,h-1]){const i=y*w+x;if(!mask[i]&&!outside[i]){outside[i]=1;stack.push(i);}}
+  for(let y=0;y<h;y++)for(const x of[0,w-1]){const i=y*w+x;if(!mask[i]&&!outside[i]){outside[i]=1;stack.push(i);}}
+  while(stack.length){const i=stack.pop(),x=i%w;
+    for(const j of[i-1,i+1,i-w,i+w]){if(j<0||j>=w*h||outside[j]||mask[j])continue;
+      if(Math.abs((j%w)-x)>1)continue;outside[j]=1;stack.push(j);}}
+  const out=Uint8Array.from(mask);
+  for(let i=0;i<w*h;i++)if(!mask[i]&&!outside[i])out[i]=255;
+  return out;
+}
+// 純粋関数: クラス別マスク (0..255) と bbox。
+// 本体は255固定、境界の外側1pxだけ部分アルファ (急峻な立ち上がり) で
+// 手書き風のぼやけを出さない。RGBには触れない。
 export function buildClassMask(data,w,h,kind,classes){
   const skin=sampleSkin(data,w,h),raw=new Uint8Array(w*h);
   for(let i=0;i<w*h;i++){const o=i*4;if(data[o+3]<10)continue;
     const c=classifyPixel(data[o],data[o+1],data[o+2],skin,kind);
     if(c&&classes.includes(c))raw[i]=255;}
-  // 孤立ノイズ除去 + フェザー (3x3平均、中心重み)
-  const mask=new Uint8Array(w*h);let count=0,minX=w,minY=h,maxX=-1,maxY=-1;
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(!raw[i])continue;
+  let mask=cleanComponents(raw,w,h);
+  if(classes.includes("iris"))mask=fillHoles(mask,w,h); // 白目は虹彩の穴を埋めない
+  const out=new Uint8Array(w*h);
+  let count=0,minX=w,minY=h,maxX=-1,maxY=-1;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;
+    if(mask[i]){out[i]=255;count++;
+      if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y;continue;}
     let nb=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
-      const nx=x+dx,ny=y+dy;if(nx>=0&&ny>=0&&nx<w&&ny<h&&raw[ny*w+nx])nb++;}
-    if(nb<3)continue;count++;mask[i]=255;
-    if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y;}
-  const feather=new Uint8Array(w*h);
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let s=0,n=0;
-    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const nx=x+dx,ny=y+dy;
-      if(nx<0||ny<0||nx>=w||ny>=h)continue;s+=mask[ny*w+nx]*(dx||dy?1:2);n+=(dx||dy?1:2);}
-    feather[y*w+x]=Math.round(s/n);}
-  return {mask:feather,count,bbox:maxX<0?null:{x:minX,y:minY,w:maxX-minX+1,h:maxY-minY+1}};
+      const nx=x+dx,ny=y+dy;if(nx>=0&&ny>=0&&nx<w&&ny<h&&mask[ny*w+nx])nb++;}
+    if(nb>=3)out[i]=Math.min(160,40+nb*18);}
+  return {mask:out,count,bbox:maxX<0?null:{x:minX,y:minY,w:maxX-minX+1,h:maxY-minY+1}};
 }
 const DEFS=[
  {key:"eyeL-lash",guide:"region:eye0",kind:"eye",classes:["lash"],name:"eyelash-l",cat:"まつ毛",label:"左目 まつ毛・輪郭"},
@@ -69,10 +112,12 @@ function basePart(state){return (state.parts||[]).filter(p=>p.image
   &&!String(p.name||"").startsWith("region:")
   &&!String(p.name||"").startsWith("expression:"))
   .sort((a,b)=>b.width*b.height-a.width*a.height)[0]||null;}
-function toCanvas(img,max=1600){const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
+function toCanvas(img,max=4096){const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
+  // 原寸のまま (縮小すると輪郭がぼやけて手書き感が出る)。巨大画像のみ上限
   const s=Math.min(1,max/Math.max(w,h)),c=document.createElement("canvas");
   c.width=Math.max(1,Math.round(w*s));c.height=Math.max(1,Math.round(h*s));
-  c.getContext("2d").drawImage(img,0,0,c.width,c.height);return c;}
+  const ctx=c.getContext("2d");ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(img,0,0,c.width,c.height);return c;}
 // 候補生成: ガイド中心周辺を切り取り、クラス抽出してトリム済みcanvas化
 export function buildCandidates(state){
   const base=basePart(state);if(!base)return{error:"先にイラストを読み込んでね"};
@@ -90,7 +135,8 @@ export function buildCandidates(state){
           sw=Math.max(2,Math.min(src.width-sx,Math.round(rw*src.width))),
           sh=Math.max(2,Math.min(src.height-sy,Math.round(rh*src.height)));
     const crop=document.createElement("canvas");crop.width=sw;crop.height=sh;
-    const cx=crop.getContext("2d");cx.drawImage(src,sx,sy,sw,sh,0,0,sw,sh);
+    const cx=crop.getContext("2d");cx.imageSmoothingEnabled=false;
+    cx.drawImage(src,sx,sy,sw,sh,0,0,sw,sh);
     const img=cx.getImageData(0,0,sw,sh);
     let {mask,count,bbox}=buildClassMask(img.data,sw,sh,def.kind,def.classes);
     if(def.key==="mouth"&&bbox){/* 上唇/下唇は全体を1パーツとし口パク連動 */}
@@ -145,8 +191,8 @@ export function openStage2Modal(state,toast){
     const thumb=c.canvas.toDataURL();
     row.innerHTML=`<label style="display:flex;gap:8px;align-items:center">
       <input type="checkbox" checked style="width:26px;height:26px">
-      <img alt="" src="${thumb}" style="width:72px;height:48px;object-fit:contain;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px">
-      <span>${c.label}</span></label>
+      <img alt="" src="${thumb}" style="width:150px;height:100px;object-fit:contain;border-radius:8px;background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/20px 20px">
+      <span>${c.label}<br><small>${c.canvas.width}×${c.canvas.height}px・元画素そのまま</small></span></label>
       <label>横 <input type="range" min="-40" max="40" value="0" data-k="dx" style="width:70%"></label><br>
       <label>縦 <input type="range" min="-40" max="40" value="0" data-k="dy" style="width:70%"></label><br>
       <label>大きさ <input type="range" min="60" max="160" value="100" data-k="scale" style="width:70%"></label>`;
