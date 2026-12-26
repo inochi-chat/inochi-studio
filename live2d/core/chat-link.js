@@ -10,8 +10,8 @@
 // =========================
 
 import { createProjectData } from "./project-serializer.js?v=6300";
-import { ensureSliderBindings } from "../ui/slider-anim.js?v=7500";
-import { alignGuidesToFace } from "../ui/guide-align.js?v=7500";
+import { ensureSliderBindings } from "../ui/slider-anim.js?v=7600";
+import { ensureGuideAlignButton } from "../ui/guide-align.js?v=7600";
 
 const CHAT_URL = "https://inochi-chat.github.io/inochi-chat/";
 
@@ -400,7 +400,16 @@ export function downloadChatCharacter(state) {
 export function initializeChatLink(state) {
   const saveButton = document.getElementById("saveButton");
   const buttonArea = saveButton?.parentElement;
-  if (!buttonArea || document.getElementById("chatExportButton")) return;
+  if (!buttonArea) return;
+  if (document.getElementById("chatExportButton")) {
+    // 再初期化でも 🎯ボタンだけは欠けていれば補う (重複はしない)
+    const panel = document.querySelector(".header-more-panel");
+    if (panel) {
+      ensureGuideAlignButton(state, panel,
+        { className: saveButton.className });
+    }
+    return;
+  }
 
   // ヘッダーがはみ出さないよう、追加ボタンは「…」メニューにまとめる
   const moreWrap = document.createElement("div");
@@ -488,31 +497,12 @@ export function initializeChatLink(state) {
   moreButton.addEventListener("click", paintGuideButton);
   menuArea.appendChild(guideButton);
 
-  // ガイドを元画像の顔位置へ自動で合わせる (?v=7500)
-  const alignButton = document.createElement("button");
-  alignButton.id = "guideAlignButton";
-  alignButton.type = "button";
-  alignButton.className = saveButton.className;
-  alignButton.textContent = "🎯 ガイドを顔に合わせる";
-  alignButton.addEventListener("click", () => {
-    const result = alignGuidesToFace(state);
-    paintGuideButton();
-    if (result.reason === "aligned" || result.reason === "created") {
-      alert((result.created
-        ? "ガイドを作って、顔の位置に合わせました。\n"
-        : "ガイドと表情差分を顔の位置に合わせました。\n")
-        + "ずれている所は移動で微調整できます (Undoで戻せます)。");
-    } else if (result.reason === "already-aligned") {
-      alert("ガイドは既に顔の位置に合っています。");
-    } else if (result.reason === "implausible") {
-      alert("位置の計算が大きく外れたので、安全のため何も動かしませんでした。");
-    } else if (result.reason === "no-base") {
-      alert("元になるイラストがありません。先に大きなイラストを読み込んでね。");
-    } else {
-      alert("顔の位置を読み取れなかったので、何も動かしませんでした。");
-    }
+  // ガイドを元画像の顔位置へ自動で合わせる (?v=7600)
+  // …メニュー内。✨便利機能側にも同じボタンを置く (feature-pack)。
+  ensureGuideAlignButton(state, menuArea, {
+    className: saveButton.className,
+    onResult: () => paintGuideButton()
   });
-  menuArea.appendChild(alignButton);
 
   const chatButton = document.createElement("button");
   chatButton.id = "openChatButton";
