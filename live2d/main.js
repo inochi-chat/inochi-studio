@@ -1,6 +1,6 @@
 
 import { createEditorState } from "./core/editor-state.js?v=5900";
-import { initializeEditor } from "./core/editor-init.js?v=8000";
+import { initializeEditor } from "./core/editor-init.js?v=8100";
 import { renderCanvas } from "./canvas/canvas-renderer.js?v=6800";
 
 import { initializePhysicsManager } from "./physics/physics-manager.js?v=5900";
