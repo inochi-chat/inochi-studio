@@ -141,11 +141,16 @@ export function initializePartTransformUI(state) {
 
     const locked = Boolean(part.locked);
 
-    fields.x.value = part.x ?? 0;
-    fields.y.value = part.y ?? 0;
-    fields.scaleX.value = part.scaleX ?? 1;
-    fields.scaleY.value = part.scaleY ?? 1;
-    fields.rotation.value = part.rotation ?? 0;
+    // 表示だけ丸める（内部値・保存データは変更しない）
+    const fmt = (v, d) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? String(Math.round(n * 10 ** d) / 10 ** d) : "";
+    };
+    fields.x.value = fmt(part.x ?? 0, 2);
+    fields.y.value = fmt(part.y ?? 0, 2);
+    fields.scaleX.value = fmt(part.scaleX ?? 1, 3);
+    fields.scaleY.value = fmt(part.scaleY ?? 1, 3);
+    fields.rotation.value = fmt(part.rotation ?? 0, 1);
 
     Object.values(fields).forEach(input => {
       input.disabled = locked;
