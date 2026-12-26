@@ -96,15 +96,23 @@ export function defaultAutoSettings() {
   return { enabled, amount, speed: 1 };
 }
 
-export function autoOffsetsAt(settings, t) {
+export function smoothstep(x) {
+  const v = Math.min(1, Math.max(0, x));
+  return v * v * (3 - 2 * v);
+}
+
+export function autoOffsetsAt(settings, t, weights = null) {
   const out = {};
   if (!settings) return out;
   for (const [id, motion] of Object.entries(AUTO_MOTIONS)) {
-    if (!settings.enabled?.[id]) continue;
+    const weight = weights
+      ? (weights[id] ?? 0)
+      : (settings.enabled?.[id] ? 1 : 0);
+    if (weight <= 0) continue;
     const amount = Number.isFinite(settings.amount?.[id])
       ? settings.amount[id] : 1;
     for (const [pid, value] of Object.entries(motion.offset(t))) {
-      out[pid] = (out[pid] || 0) + value * amount;
+      out[pid] = (out[pid] || 0) + value * amount * smoothstep(weight);
     }
   }
   return out;
@@ -351,6 +359,11 @@ export function initializeSliderAnim(state) {
   let lastWritten = "";
   let rafId = null;
   let startAt = null;
+  // 動作ごとの重み（0〜1）。ON/OFFは約0.4秒で滑らかに遷移する
+  const weights = {};
+  for (const id of Object.keys(AUTO_MOTIONS)) weights[id] = 0;
+  let lastTickAt = null;
+  const FADE_SECONDS = 0.4;
 
   const section = document.createElement("section");
   section.className = "panel-section slider-anim";
@@ -424,9 +437,18 @@ export function initializeSliderAnim(state) {
 
     function applyLive(now = performance.now()) {
     if (startAt === null) startAt = now;
-
+    const dt = lastTickAt === null
+      ? 0 : Math.min(0.1, Math.max(0, (now - lastTickAt) / 1000));
+    lastTickAt = now;
+    for (const id of Object.keys(AUTO_MOTIONS)) {
+      const target = settings.enabled[id] ? 1 : 0;
+      const step = dt / FADE_SECONDS;
+      weights[id] = target > weights[id]
+        ? Math.min(target, weights[id] + step)
+        : Math.max(target, weights[id] - step);
+    }
     const t = (now - startAt) / 1000 * settings.speed;
-    const offsets = autoOffsetsAt(settings, t);
+    const offsets = autoOffsetsAt(settings, t, weights);
 
     // 自動動作に関係する全パラメータを毎回更新する
     // OFFになった動きの古い値も基準値に戻す
@@ -447,12 +469,20 @@ export function initializeSliderAnim(state) {
     }
   }
 
+  function anyWeight() {
+    return Object.values(weights).some(w => w > 0);
+  }
   function startLoop() {
-    if (rafId !== null || !anyAutoOn()) return;
+    if (rafId !== null || (!anyAutoOn() && !anyWeight())) return;
     const tick = now => {
       rafId = null;
-      if (!anyAutoOn()) { restoreBase(); return; }
       applyLive(now);
+      if (!anyAutoOn() && !anyWeight()) {
+        restoreBase();
+        startAt = null;
+        lastTickAt = null;
+        return;
+      }
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
@@ -462,6 +492,8 @@ export function initializeSliderAnim(state) {
     if (rafId !== null) cancelAnimationFrame(rafId);
     rafId = null;
     startAt = null;
+    lastTickAt = null;
+    for (const id of Object.keys(weights)) weights[id] = 0;
     restoreBase();
   }
 
@@ -472,6 +504,7 @@ function cancelLoop() {
 
   rafId = null;
   startAt = null;
+  lastTickAt = null;
 }
   
   function rebuild() {
@@ -559,6 +592,9 @@ function cancelLoop() {
     restoreBase();
   }
 
+  for (const id of Object.keys(AUTO_MOTIONS)) {
+    weights[id] = settings.enabled[id] ? 1 : 0;
+  }
   syncSliders();
   syncAuto();
 
@@ -734,8 +770,8 @@ function refreshAll(options = {}) {
       settings.enabled[id] = !settings.enabled[id];
       syncAuto();
       rebuild();
-      if (anyAutoOn()) startLoop();
-      else stopLoop();
+      // OFFでも重みが0になるまでループを続けて滑らかに戻す
+      startLoop();
       toast(`${AUTO_MOTIONS[id].label}を`
         + `${settings.enabled[id] ? "ON" : "OFF"}にしました`);
       return;
