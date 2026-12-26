@@ -2,7 +2,7 @@
 // - 透明部分は当たり判定から外す（アルファ判定）
 // - 同じ場所を続けてタップすると重なったパーツを手前→奥へ巡回
 // - 長押しで候補一覧（サムネイル付き）を出して選ぶ
-import { selectPart } from "../parts/part-manager.js";
+import { selectPart, setPartVisibility, setPartLocked } from "../parts/part-manager.js";
 
 const alphaCache = new WeakMap();
 const thumbCache = new WeakMap();
@@ -19,14 +19,18 @@ function screenToPartLocal(state, point, part, zoom) {
   const worldX = (point.x - (state.panX || 0)) / safeZoom;
   const worldY = (point.y - (state.panY || 0)) / safeZoom;
   const { width, height } = getPartSize(part);
-  const dx = worldX - ((part.x || 0) + width / 2);
-  const dy = worldY - ((part.y || 0) + height / 2);
-  const angle = -(part.rotation || 0) * Math.PI / 180;
+  const anchorX = width * (Number.isFinite(part.anchorX) ? part.anchorX : 0.5);
+  const anchorY = height * (Number.isFinite(part.anchorY) ? part.anchorY : 0.5);
+  const pivotX = width * (Number.isFinite(part.pivotX) ? part.pivotX : (Number.isFinite(part.anchorX) ? part.anchorX : 0.5));
+  const pivotY = height * (Number.isFinite(part.pivotY) ? part.pivotY : (Number.isFinite(part.anchorY) ? part.anchorY : 0.5));
+  const dx = worldX - (part.physicsOffsetX || 0) - (part.x || 0) - pivotX;
+  const dy = worldY - (part.physicsOffsetY || 0) - (part.y || 0) - pivotY;
+  const angle = -((part.rotation || 0) + (part.physicsRotation || 0)) * Math.PI / 180;
   const rx = dx * Math.cos(angle) - dy * Math.sin(angle);
   const ry = dx * Math.sin(angle) + dy * Math.cos(angle);
   return {
-    x: rx / (part.scaleX || 1) + width / 2,
-    y: ry / (part.scaleY || 1) + height / 2,
+    x: (rx - (anchorX - pivotX)) / (part.scaleX ?? 1) + anchorX,
+    y: (ry - (anchorY - pivotY)) / (part.scaleY ?? 1) + anchorY,
     width, height
   };
 }
@@ -167,7 +171,7 @@ function openPicker(state, candidates) {
     eye.textContent = part.visible ? "👁" : "🚫";
     eye.title = "表示／非表示";
     eye.addEventListener("click", () => {
-      part.visible = !part.visible;
+      setPartVisibility(state, part.id, !part.visible);
       eye.textContent = part.visible ? "👁" : "🚫";
       state.refreshPartList?.();
       state.requestRender?.();
@@ -178,7 +182,7 @@ function openPicker(state, candidates) {
     lock.textContent = part.locked ? "🔒" : "🔓";
     lock.title = "ロック切替";
     lock.addEventListener("click", () => {
-      part.locked = !part.locked;
+      setPartLocked(state, part.id, !part.locked);
       lock.textContent = part.locked ? "🔒" : "🔓";
       state.refreshPartList?.();
     });
