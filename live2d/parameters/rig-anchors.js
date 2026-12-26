@@ -29,7 +29,7 @@ export function isEyePart(part) {
 }
 export function isMouthPart(part) {
   return ["口", "唇"].includes(part?.category)
-    || /mouth|lip|口|唇|くち|クチ/i.test(String(part?.name || ""));
+    || /mouth|lip|口|唇|くち|クチ|リップ/i.test(String(part?.name || ""));
 }
 // 口の部位分け (第1段階): 上唇/下唇/口内/口角/汎用口。
 // 部位ごとに拡縮中心が違うと口パクで上下がバラけるため、
