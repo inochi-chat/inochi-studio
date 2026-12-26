@@ -236,6 +236,7 @@ export function createProjectData(state) {
     expressions: cloneData(state.expressions || []),
     bindings: cloneData(state.bindings || []),
     animations: cloneData(state.animations || []),
+    partGroups: cloneData(state.partGroups || []),
 
     physics: collectPhysics(state.parts),
 
@@ -600,6 +601,26 @@ export async function restoreProjectData(state, data) {
   state.expressions = collection("expressions");
   state.bindings = collection("bindings");
   state.animations = collection("animations");
+  const savedGroups = collection("partGroups");
+  if (savedGroups.length) {
+    state.partGroups = savedGroups.filter(g => g && g.id && g.name);
+    const gids = new Set(state.partGroups.map(g => g.id));
+    for (const part of state.parts || []) {
+      if (part.groupId && !gids.has(part.groupId)) part.groupId = null;
+    }
+  }
+  // 孤児参照の掃除 (削除済みパーツの連動/メッシュ/デフォーマー)
+  const validPartIds = new Set((state.parts || []).map(p => p.id));
+  state.meshes = (state.meshes || []).filter(m => validPartIds.has(m.partId));
+  state.deformers = (state.deformers || []).filter(d => validPartIds.has(d.partId));
+  const validDeformerIds = new Set(state.deformers.map(d => d.id));
+  for (const d of state.deformers) {
+    if (d.parentId && !validDeformerIds.has(d.parentId)) d.parentId = null;
+    d.children = (d.children || []).filter(id => validDeformerIds.has(id));
+  }
+  state.bindings = (state.bindings || []).filter(b =>
+    b.targetType === "deformer" ? validDeformerIds.has(b.targetId)
+    : b.targetType === "part" ? validPartIds.has(b.targetId) : true);
 
   restorePhysics(state, data);
 
@@ -643,7 +664,10 @@ export async function restoreProjectData(state, data) {
 
   if (state.meshEditor) {
     state.meshEditor.selectedVertexIndex = null;
+    state.meshEditor.selectedVertexIndices = [];
+    state.meshEditor.enabled = false;
   }
+  if (state.meshManager) state.meshManager.selectedMeshId = null;
 
   if (state.deformerManager) {
     state.deformerManager.nextId = getNextId(
