@@ -24,7 +24,7 @@ import { initializeProjectControls } from "./core/project-controls.js?v=5900";
 import { initializeParameterControls } from "./parameters/parameter-controls.js?v=5900";
 import { renderParameterUI } from "./parameters/parameter-ui.js?v=5900";
 
-import { initializeAutoBlink } from "./animation/auto-blink.js?v=5900";
+import { initializeAutoBlink } from "./animation/auto-blink.js?v=6100";
 import { initializeSimpleBlinkSetup } from "./animation/simple-blink-setup.js?v=5900";
 import { initializeAnimationControls } from "./animation/animation-controls.js?v=5900";
 import { initializeKeyframeEditor } from "./animation/keyframe-editor.js?v=5900";
@@ -35,12 +35,12 @@ import { initializeMeshEditor } from "./mesh/mesh-editor.js?v=5900";
 import { initializeMeshControls } from "./mesh/mesh-controls.js?v=5900";
 
 import { initializeEditorMenu } from "./ui/editor-menu.js?v=5900";
-import { initializeChatLink } from "./core/chat-link.js?v=5900";
+import { initializeChatLink } from "./core/chat-link.js?v=6100";
 
 import { initializeMobileUsability } from "./ui/mobile-usability.js?v=5900";
 import { initializeTopBar } from "./ui/topbar.js?v=5900";
 
-import { initializeFeaturePack } from "./ui/feature-pack.js?v=5900";
+import { initializeFeaturePack } from "./ui/feature-pack.js?v=6100";
 import { initializeFeaturesAll } from "./ui/features-all.js?v=5900";
 
 import { initializeAiCutout } from "./ai/ai-cutout.js?v=5900";
