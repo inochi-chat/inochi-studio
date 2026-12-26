@@ -10,8 +10,8 @@
 // =========================
 
 import { createProjectData } from "./project-serializer.js?v=6300";
-import { ensureSliderBindings } from "../ui/slider-anim.js?v=7800";
-import { ensureGuideAlignButton } from "../ui/guide-align.js?v=7800";
+import { ensureSliderBindings } from "../ui/slider-anim.js?v=8000";
+import { ensureGuideAlignButton } from "../ui/guide-align.js?v=8000";
 
 const CHAT_URL = "https://inochi-chat.github.io/inochi-chat/";
 
@@ -72,6 +72,8 @@ export function applyChatRigPreset(state) {
     }
   }
   for (const part of state.parts || []) {
+    // ?v=8000: 🔒固定中のカテゴリは自動で変えない
+    if (part.locked) continue;
     if (!part.category || part.category === "未分類") {
       part.category = detectPartCategory(part.name);
     }
@@ -152,9 +154,15 @@ export async function applyRegionPreset(state, presetName) {
   if (!preset || !basePart) {
     throw new Error("先に大きなイラストを読み込んでね。");
   }
-  // 古いガイドを消してから置き直す
+  // 古いガイドを消してから置き直す。
+  // ?v=8000: 🔒固定中のガイドは消さず、同名ガイドも作り直さない。
+  const lockedGuideNames = new Set(state.parts
+    .filter(part => part.locked
+      && String(part.name || "").startsWith("region:"))
+    .map(part => part.name));
   state.parts = state.parts.filter(
-    part => !String(part.name || "").startsWith("region:"));
+    part => !String(part.name || "").startsWith("region:")
+      || part.locked);
   const ratioX = basePart.width / preset.viewW;
   const ratioY = basePart.height / preset.viewH;
   const place = region => ({
@@ -173,6 +181,7 @@ export async function applyRegionPreset(state, presetName) {
     part => Number(String(part.id).match(/part_(\d+)/)?.[1] || 0))) + 1;
   for (const [name, region] of guides) {
     if (!region) continue;
+    if (lockedGuideNames.has(name)) continue;
     const placed = place(region);
     state.parts.push({
       id: `part_${nextId++}`,
