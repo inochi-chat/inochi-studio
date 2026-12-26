@@ -693,8 +693,11 @@ export function initializeFeaturePack(state) {
         break;
       case "flip":
         if (!part) { toast("パーツを選んでね"); break; }
+        if (part.locked) { toast("ロック中だよ"); break; }
         recordHistory(state);
         part.scaleX = -(part.scaleX ?? 1);
+        if (Number.isFinite(part.anchorX)) part.anchorX = 1 - part.anchorX;
+        if (Number.isFinite(part.pivotX)) part.pivotX = 1 - part.pivotX;
         recordHistory(state);
         state.requestRender?.();
         toast("左右反転しました");
