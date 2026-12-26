@@ -31,6 +31,41 @@ export function isMouthPart(part) {
   return part?.category === "口"
     || /(^|[\s:_-])mouth($|[\s:_-])|口/i.test(String(part?.name || ""));
 }
+// 口の部位分け (第1段階): 上唇/下唇/口内/口角/汎用口。
+// 部位ごとに拡縮中心が違うと口パクで上下がバラけるため、
+// 口全体で共通の基準点 (上唇ライン) を共有する。
+export function mouthRole(part) {
+  const text = `${part?.category || ""} ${part?.name || ""}`.toLowerCase();
+  if (/upper|上唇|うわくち|うわ唇/.test(text)) return "upper";
+  if (/lower|下唇|したくち|下くち/.test(text)) return "lower";
+  if (/corner|口角/.test(text)) return "corner";
+  if (/inner|口内|開き口|mouth[-_ ]?open|open[-_ ]?mouth/.test(text)) return "inner";
+  return "mouth";
+}
+// 部位ごとの口開閉 scaleY 範囲 (閉じ=基準1.0、潰さない)
+export const MOUTH_OPEN_SCALE = {
+  upper: [1, 1.05], lower: [1, 1.08], corner: [1, 1.05],
+  inner: [0.12, 1], mouth: [1, 1.3]
+};
+export function mouthGroupParts(state) {
+  return (state?.parts || []).filter(part =>
+    isMouthPart(part)
+    && !String(part.name || "").startsWith("region:")
+    && !String(part.name || "").startsWith("expression:")
+    && Number(part.width) > 0 && Number(part.height) > 0);
+}
+export function mouthGroupAnchor(state) {
+  const parts = mouthGroupParts(state);
+  if (!parts.length) return null;
+  const minX = Math.min(...parts.map(part => part.x));
+  const maxX = Math.max(...parts.map(part => part.x + part.width));
+  const minY = Math.min(...parts.map(part => part.y));
+  const maxY = Math.max(...parts.map(part => part.y + part.height));
+  // 上唇ライン = 口グループ上端寄り。全部位で同じ絶対座標を使う
+  return { x: (minX + maxX) / 2, y: minY + (maxY - minY) * 0.12,
+    width: maxX - minX, height: maxY - minY };
+}
+
 export function isHeadPart(part) {
   if (HEAD_CATS.has(part?.category)) return true;
   if (BODY_CATS.has(part?.category)) return false;
@@ -74,14 +109,29 @@ function unsetOrCenter(v) {
 // アンカー／ピボットを設定する。手で付けた値 (中心以外) は上書きしない。
 export function applyRigAnchors(state) {
   const pivot = estimateNeckPivot(state);
+  const mouthAnchor = mouthGroupAnchor(state);
   let changed = 0;
   for (const part of state?.parts || []) {
     if (!(Number(part.width) > 0 && Number(part.height) > 0)) continue;
     if (String(part.name || "").startsWith("region:")) continue;
-    if (isMouthPart(part)) {
-      // 上唇を固定: 開閉で口の場所が上下しない
-      if (unsetOrCenter(part.anchorX)) part.anchorX = 0.5;
-      if (unsetOrCenter(part.anchorY)) { part.anchorY = 0.12; changed++; }
+    if (isMouthPart(part)
+        && !String(part.name || "").startsWith("expression:")) {
+      // 口全体で共通の上唇ラインを拡縮中心にする (部位ごとに
+      // 中心が違うと口パクで上下がバラける)。旧自動値 0.12 と
+      // 自分で付けた共有アンカーは更新し、手付けの値は残す。
+      const autoY = unsetOrCenter(part.anchorY)
+        || Math.abs(part.anchorY - 0.12) < 0.001
+        || part.mouthGroupAnchor === true;
+      if (mouthAnchor && autoY) {
+        const nextX = (mouthAnchor.x - part.x) / part.width;
+        const nextY = (mouthAnchor.y - part.y) / part.height;
+        if (part.anchorX !== nextX || part.anchorY !== nextY) changed++;
+        part.anchorX = nextX;
+        part.anchorY = nextY;
+        part.mouthGroupAnchor = true;
+      } else if (unsetOrCenter(part.anchorX)) {
+        part.anchorX = 0.5;
+      }
     } else if (isEyePart(part)) {
       // 下まぶた側を固定: 上まぶたが降りて閉じる (真っ直ぐ潰れない)
       if (unsetOrCenter(part.anchorX)) part.anchorX = 0.5;
@@ -117,7 +167,10 @@ export function repairRigBindings(state) {
     if (["ParamAngleZ", "ParamAngleX", "ParamAngleY"].includes(pid)
         && isBodyPart(part)) return false;
     if (pid === "ParamMouthOpenY" && isMouthPart(part)
-        && ["x", "y"].includes(binding.property)) return false;
+        && ["x", "y"].includes(binding.property)
+        // 下唇・口角の下げ移動は口パクの正しい動きなので残す
+        && !(binding.property === "y"
+          && ["lower", "corner"].includes(mouthRole(part)))) return false;
     if (["ParamEyeLOpen", "ParamEyeROpen"].includes(pid)
         && isEyePart(part)
         && ["x", "y"].includes(binding.property)) return false;
@@ -132,11 +185,19 @@ export function repairRigBindings(state) {
       const base = Math.sign(binding.outputMax || 1) || 1;
       const lo = Math.min(Math.abs(binding.outputMin), Math.abs(binding.outputMax));
       const hi = Math.max(Math.abs(binding.outputMin), Math.abs(binding.outputMax));
-      // 旧既定のように振れ幅が大きいものだけ寄せる (手調整の小さい値は残す)
-      if (lo < 0.45 || hi > 1.35) {
-        binding.outputMin = base * 0.55;
-        binding.outputMax = base * 1.25;
-        changed++;
+      // 旧既定 (0.55〜1.25 / 0.25〜1.15 等、閉じ口を潰す範囲) だけ
+      // 部位ごとの穏やかな範囲へ寄せる。手調整の小さい振れ幅は残す。
+      if (lo / hi < 0.75) {
+        const [roleLo, roleHi] = MOUTH_OPEN_SCALE[mouthRole(part)];
+        const mag = hi >= 1.1 ? hi / 1.25 : hi;
+        const nextMin = base * roleLo * mag;
+        const nextMax = base * roleHi * mag;
+        if (binding.outputMin !== nextMin
+            || binding.outputMax !== nextMax) {
+          binding.outputMin = nextMin;
+          binding.outputMax = nextMax;
+          changed++;
+        }
       }
     }
     if (["ParamEyeLOpen", "ParamEyeROpen"].includes(binding.parameterId)
