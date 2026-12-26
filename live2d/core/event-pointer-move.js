@@ -124,7 +124,7 @@ export function handlePointerMove(
 
       appendPaintPoint(state, {
         ...local,
-        pressure: event.pressure > 0
+        pressure: event.pointerType === "pen" && event.pressure > 0
           ? event.pressure
           : 1
       });
@@ -205,11 +205,31 @@ export function handlePointerMove(
       );
 
       if (local) {
-        moveSelectedVertex(
-          state,
-          local.x,
-          local.y
-        );
+        const ed = state.meshEditor;
+        const last = interaction.meshLastLocal;
+        if (last && mesh) {
+          const dx = local.x - last.x, dy = local.y - last.y;
+          if (ed.brushMode) {
+            const r = ed.brushRadius || 60;
+            for (const v of mesh.vertices || []) {
+              if (v.locked) continue;
+              const d = Math.hypot(v.x - local.x, v.y - local.y);
+              if (d < r) { const f = (1 - d / r) ** 2; v.x += dx * f; v.y += dy * f; }
+            }
+          } else {
+            const idxs = ed.selectedVertexIndices?.length
+              ? ed.selectedVertexIndices
+              : [ed.selectedVertexIndex];
+            for (const i of idxs) {
+              const v = mesh.vertices?.[i];
+              if (v && !v.locked) { v.x += dx; v.y += dy; }
+            }
+          }
+          interaction.meshLastLocal = { x: local.x, y: local.y };
+        } else {
+          moveSelectedVertex(state, local.x, local.y);
+          interaction.meshLastLocal = { x: local.x, y: local.y };
+        }
       }
     }
 
