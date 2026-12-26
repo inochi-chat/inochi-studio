@@ -21,7 +21,7 @@ import {
   openRatioToScaleY, scaleYToOpenPercent
 } from "./part-sliders.js";
 import { recordHistory } from "../core/history-manager.js";
-import { alignGuidesToFace } from "./guide-align.js?v=8400";
+import { alignGuidesToFace } from "./guide-align.js?v=8500";
 import {
   repairRig, isHeadPart, isBodyPart,
   mouthRole, mouthGroupAnchor, MOUTH_OPEN_SCALE, isMouthPart,
