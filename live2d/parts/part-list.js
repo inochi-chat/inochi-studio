@@ -26,13 +26,103 @@ import {
 
 import { recordHistory } from "../core/history-manager.js";
 
-const PART_CATEGORIES = [
-  "未分類", "顔", "前髪", "後ろ髪", "横髪",
-  "眉", "白目", "虹彩", "瞳孔", "まつ毛",
-  "鼻", "口", "耳", "首", "体",
-  "上半身の服", "下半身の服", "手袋",
-  "靴", "帽子", "しっぽ", "その他"
-];
+// ?v=8000: カテゴリ一覧と部位認識は part-recognize.js が持つ
+import {
+  PART_CATEGORIES,
+  classifyParts,
+  applyRecognizedCategories
+} from "./part-recognize.js?v=8000";
+
+// 🔍 部位を認識 (?v=8000): 推定結果をプレビューで見せ、
+// 「適用」を押したときだけカテゴリを変える。
+// 名前・位置・大きさは変えず、🔒固定中はカテゴリも変えない。
+function showRecognizePreview(state) {
+  document.getElementById("partRecognizePreview")?.remove();
+  const results = classifyParts(state);
+  const overlay = document.createElement("div");
+  overlay.id = "partRecognizePreview";
+  overlay.style.cssText = "position:fixed;inset:0;z-index:99995;"
+    + "display:flex;align-items:center;justify-content:center;"
+    + "padding:16px;background:rgba(60,30,50,.45)";
+  const card = document.createElement("div");
+  card.setAttribute("role", "dialog");
+  card.setAttribute("aria-modal", "true");
+  card.setAttribute("aria-label", "部位を認識");
+  card.style.cssText = "width:min(440px,100%);max-height:84dvh;"
+    + "display:flex;flex-direction:column;background:#fff7fb;"
+    + "color:#333;border:1px solid #f3c6dd;border-radius:16px;"
+    + "padding:16px;box-shadow:0 8px 32px rgba(0,0,0,.3)";
+  const title = document.createElement("div");
+  title.textContent = "🔍 部位を認識";
+  title.style.cssText = "font-size:17px;font-weight:700;margin-bottom:6px";
+  const changeCount = results.filter(
+    r => r.changed && !r.locked).length;
+  const lockedCount = results.filter(r => r.locked).length;
+  const note = document.createElement("div");
+  note.textContent = results.length
+    ? `名前と位置から推定しました。適用すると${changeCount}件の`
+      + "カテゴリが変わります（名前・位置は変わりません）。"
+      + (lockedCount
+        ? `🔒固定中${lockedCount}件は変わりません。` : "")
+    : "パーツがまだありません。";
+  note.style.cssText = "font-size:13px;color:#666;margin-bottom:10px";
+  const list = document.createElement("div");
+  list.style.cssText = "overflow-y:auto;-webkit-overflow-scrolling:touch;"
+    + "border:1px solid #f0d7e6;border-radius:10px;background:#fff";
+  for (const result of results) {
+    const row = document.createElement("div");
+    row.style.cssText = "padding:8px 10px;font-size:14px;"
+      + "border-bottom:1px solid #f7e6f0;overflow-wrap:anywhere"
+      + (result.locked ? ";opacity:.65" : "");
+    const main = document.createElement("div");
+    main.textContent = `${result.name} → ${result.category}`
+      + `（${Math.round(result.confidence * 100)}%）`
+      + (result.locked ? " 🔒固定中（変わりません）" : "")
+      + (!result.locked && result.changed
+        ? ` ※今は${result.currentCategory}` : "");
+    const sub = document.createElement("div");
+    sub.textContent = result.reason || "";
+    sub.style.cssText = "font-size:11px;color:#999";
+    row.append(main, sub);
+    list.appendChild(row);
+  }
+  const actions = document.createElement("div");
+  actions.style.cssText = "display:flex;gap:10px;margin-top:12px";
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.textContent = "キャンセル";
+  const apply = document.createElement("button");
+  apply.type = "button";
+  apply.textContent = "適用";
+  for (const b of [cancel, apply]) {
+    b.style.cssText = "flex:1;min-height:48px;font-size:15px;"
+      + "border-radius:999px;border:1px solid #e7a8d2;background:#fff;"
+      + "touch-action:manipulation";
+  }
+  apply.style.background = "#ff5fd2";
+  apply.style.color = "#fff";
+  if (!changeCount) {
+    apply.disabled = true;
+    apply.style.background = "#ccc";
+    apply.style.opacity = "0.6";
+  }
+  cancel.addEventListener("click", () => overlay.remove());
+  overlay.addEventListener("pointerdown", event => {
+    if (event.target === overlay) overlay.remove();
+  });
+  apply.addEventListener("click", () => {
+    overlay.remove();
+    recordHistory(state);
+    applyRecognizedCategories(state, results);
+    recordHistory(state);
+    renderPartList(state);
+    state.requestRender?.();
+  });
+  actions.append(cancel, apply);
+  card.append(title, note, list, actions);
+  overlay.appendChild(card);
+  document.body.appendChild(overlay);
+}
 
 export function initializePartList(state) {
   state.partListElement = document.getElementById("partsList");
@@ -110,6 +200,29 @@ export function renderPartList(state) {
   });
 
   container.appendChild(filterSelect);
+
+  // 🔍 部位を認識 (?v=8000): カテゴリフィルターのすぐ下。
+  // 一覧は毎回作り直すのでボタンは常に1つだけ。
+  if (!container.querySelector("#partRecognizeButton")) {
+    const recognizeButton = document.createElement("button");
+    recognizeButton.id = "partRecognizeButton";
+    recognizeButton.type = "button";
+    recognizeButton.textContent = "🔍 部位を認識";
+    recognizeButton.title =
+      "名前と位置から各パーツのカテゴリを推定して、確認してから反映します";
+    Object.assign(recognizeButton.style, {
+      width: "100%", minHeight: "44px", padding: "8px",
+      margin: "4px 0", boxSizing: "border-box",
+      background: "#ffe3f2", color: "#a33d77",
+      border: "1px solid #e7a8d2", borderRadius: "8px",
+      fontSize: "14px", fontWeight: "700",
+      touchAction: "manipulation"
+    });
+    recognizeButton.addEventListener("click", () => {
+      showRecognizePreview(state);
+    });
+    container.appendChild(recognizeButton);
+  }
 
   // 名前・カテゴリ検索
   const searchInput = document.createElement("input");
@@ -597,9 +710,12 @@ name.textContent = icons
     "visibility-button"
   );
   const lockButton = createButton(
-    part.locked ? "🔒" : "🔓",
+    part.locked ? "🔒固定中" : "🔓固定",
     "lock-button"
   );
+  lockButton.title = part.locked
+    ? "固定中: 自動の位置合わせ・口の再配置・一括トリム・部位認識では動きません。押すと解除"
+    : "固定する: 自動では動かなくなります";
   const frontButton = createButton("最前", "order-button");
   const forwardButton = createButton("↑", "order-button");
   const backwardButton = createButton("↓", "order-button");
