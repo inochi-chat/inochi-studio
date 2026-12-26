@@ -9,7 +9,8 @@
 //   initializeChatLink(state);   // initializeProjectControls の後
 // =========================
 
-import { createProjectData } from "./project-serializer.js";
+import { createProjectData } from "./project-serializer.js?v=6100";
+import { ensureSliderBindings } from "../ui/slider-anim.js?v=6100";
 
 const CHAT_URL = "https://inochi-chat.github.io/inochi-chat/";
 
@@ -240,7 +241,32 @@ export function downloadChatCharacter(state) {
 
   applyChatRigPreset(state);
 
+  // D-1: createProjectData が複製データだけを基準姿勢へ正規化する。
+  // 画面上の姿勢・自動モーションは止めず、そのまま継続する。
   const data = createProjectData(state);
+  const warnings = [...(data.exportWarnings || [])];
+
+  // D-1: 連動の不足分は書き出し用複製の上でだけ補う。
+  // 基準姿勢のパーツ値から作るので、再生中の瞬間の値が焼き付かない。
+  // 画面上の state には連動を追加しない。
+  let addedBindings = 0;
+  try {
+    const exportState = {
+      parts: data.parts,
+      parameters: data.parameters,
+      bindings: data.bindings
+    };
+    addedBindings = ensureSliderBindings(exportState);
+    data.parts = exportState.parts;
+    data.parameters = exportState.parameters;
+    data.bindings = exportState.bindings;
+    if (addedBindings > 0) {
+      warnings.push(`不足していた連動を${addedBindings}件補って書き出しました`);
+    }
+  } catch (error) {
+    console.warn("連動の補完に失敗しました", error);
+    warnings.push("連動の補完に失敗しました（既存の連動のまま書き出します）");
+  }
   // チャット側が読む連携情報（無くても動くが、あると確実）
   const rig = collectChatRig(state);
   if (rig) {
@@ -333,6 +359,22 @@ export function downloadChatCharacter(state) {
       expressions: collections.expressions.length,
       clips: collections.clips.length
     },
+    // D-1: チャット側が駆動するパラメータと基準ポーズを明示する。
+    // スタジオの自動モーション (スライダー動き) をチャットでも常時再生すると
+    // 音声リップシンク・まばたきと二重駆動になるため、再生対象の選別に使う。
+    // アニメーション自体は削除しない (スタジオへ戻せばそのまま使える)。
+    playback: {
+      basePose: data.basePose || null,
+      autoAnimationName: "スライダー動き",
+      chatDrivenParameterIds: [
+        "ParamBreath", "ParamEyeLOpen", "ParamEyeROpen",
+        "ParamMouthOpenY", "ParamMouthForm",
+        "ParamEyeBallX", "ParamEyeBallY", "ParamAngleZ"
+      ],
+      note: "chatDrivenParameterIds はチャット側の待機/発話/口パクが駆動する。"
+        + "スライダー動きの同パラメータのトラックを常時再生すると二重駆動になる"
+    },
+    warnings,
     note: "inochi-chat の「キャラ読込」で読み込めます"
   };
 
@@ -348,6 +390,7 @@ export function downloadChatCharacter(state) {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return { warnings, addedBindings, basePose: data.basePose || null };
 }
 
 export function initializeChatLink(state) {
@@ -390,9 +433,11 @@ export function initializeChatLink(state) {
   exportButton.className = saveButton.className;
   exportButton.addEventListener("click", () => {
     try {
-      downloadChatCharacter(state);
+      const result = downloadChatCharacter(state);
       alert("書き出しました！\nチャット画面の「キャラ読込」から"
-        + "このファイルを選んでね。");
+        + "このファイルを選んでね。"
+        + (result?.warnings?.length
+          ? "\n\n注意:\n・" + result.warnings.join("\n・") : ""));
     } catch (error) {
       console.error(error);
       alert("書き出しに失敗しました: " + error.message);
