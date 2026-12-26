@@ -21,11 +21,12 @@ import {
   openRatioToScaleY, scaleYToOpenPercent
 } from "./part-sliders.js";
 import { recordHistory } from "../core/history-manager.js";
-import { alignGuidesToFace } from "./guide-align.js?v=7500";
+import { alignGuidesToFace } from "./guide-align.js?v=7600";
 import {
   repairRig, isHeadPart, isBodyPart,
-  mouthRole, mouthGroupAnchor, MOUTH_OPEN_SCALE, isMouthPart
-} from "../parameters/rig-anchors.js?v=6800";
+  mouthRole, mouthGroupAnchor, MOUTH_OPEN_SCALE, isMouthPart,
+  clampMouthExpressionBindings
+} from "../parameters/rig-anchors.js?v=7600";
 
 export const SLIDER_PARAMS = [
   { id: "ParamBreath", name: "呼吸", min: 0, max: 1, def: 0 },
@@ -793,6 +794,9 @@ export function ensureSliderBindings(state) {
   // 笑い目素材もクロスフェード表示の対象として印を付ける
   for (const part of smileEyes) part.expressionCrossfade = true;
   normalizeSmileBindings(state);
+  // 口の表情差分 (驚き口など) が縦に伸びすぎないよう頭打ち (?v=7600)。
+  // 範囲内の手調整はそのまま。
+  clampMouthExpressionBindings(state);
   return added;
 }
 
