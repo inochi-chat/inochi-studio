@@ -1,5 +1,5 @@
 // =========================
-// ガイド自動位置合わせ (?v=7800)
+// ガイド自動位置合わせ (?v=7800、?v=8000で🔒固定中を尊重)
 // 元画像 (1枚絵) の画素を解析して、範囲ガイド (region:*) と
 // 表情差分 (expression:*) を実際の顔パーツ位置へ寄せる。
 // 肌色の塊 → 顔の範囲、その中の暗い/鮮やかな成分の左右ペア → 目、
@@ -441,14 +441,19 @@ export function expressionTargetSuffix(name) {
 }
 
 export function guideAlignResultMessage(result) {
+  const lockedNote = result.skippedLocked
+    ? `\n🔒固定中の${result.skippedLocked}件は動かしていません。`
+    : "";
   if (result.reason === "aligned" || result.reason === "created") {
     return (result.created
       ? "ガイドを作って、顔の位置に合わせました。\n"
       : "ガイドと表情差分を顔の位置に合わせました。\n")
-      + "ずれている所は移動で微調整できます (Undoで戻せます)。";
+      + "ずれている所は移動で微調整できます (Undoで戻せます)。"
+      + lockedNote;
   }
   if (result.reason === "already-aligned") {
-    return "ガイドと表情差分は既に顔の位置に合っています。";
+    return "ガイドと表情差分は既に顔の位置に合っています。"
+      + lockedNote;
   }
   if (result.reason === "implausible") {
     return "位置の計算が大きく外れたので、安全のため何も動かしませんでした。";
@@ -550,9 +555,15 @@ export function showGuideAlignPreview(state, preview, onApply) {
     + "border-radius:16px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.25);"
     + "display:flex;gap:10px;align-items:center;max-width:92vw";
   const note = document.createElement("span");
-  note.textContent = preview.excluded
-    ? `検出位置を確認してね (大きな表情${preview.excluded}件は除外)`
-    : "検出位置を確認してね";
+  // ?v=7900: 移動量 (現在のガイド/表情とのずれ) を必ず表示する。
+  // 現在位置が大きくずれていても、それだけでは止めない。
+  note.textContent = [
+    preview.applyBlocked
+      ? "検出位置が不自然なので適用できません。マーカーを確認してね"
+      : "検出位置を確認してね",
+    preview.deltaText || "",
+    preview.excluded ? `大きな表情${preview.excluded}件は除外` : ""
+  ].filter(Boolean).join(" / ");
   note.style.cssText = "font-size:13px;color:#333";
   const cancel = document.createElement("button");
   cancel.type = "button"; cancel.textContent = "キャンセル";
@@ -562,6 +573,12 @@ export function showGuideAlignPreview(state, preview, onApply) {
     b.style.cssText = "font-size:15px;padding:9px 16px;border-radius:999px;border:1px solid #e7a8d2;background:#fff";
   }
   apply.style.background = "#ff5fd2"; apply.style.color = "#fff";
+  if (preview.applyBlocked) {
+    // 検出点そのものが不自然な場合だけ適用を止める。
+    apply.disabled = true;
+    apply.style.background = "#ccc";
+    apply.style.opacity = "0.6";
+  }
   cancel.addEventListener("click", () => root.remove());
   apply.addEventListener("click", () => { root.remove(); onApply?.(); });
   bar.append(note, cancel, apply);
@@ -613,13 +630,24 @@ export function alignGuidesToFace(state, opts = {}) {
   } catch {
     return { moved: 0, created: 0, confidence: 0, reason: "unreadable" };
   }
-  if (!found || found.confidence < (opts.auto ? 0.78 : 0.35)) {
+  if (!found || !found.eyes || !found.mouth) {
     return { moved: 0, confidence: found?.confidence || 0,
       reason: "not-found" };
   }
-  if (!validateFaceDetection(found)) {
+  // ?v=7900: 検出できたら手動時は必ずプレビューを出す。
+  // 自信度が低い・検出点が不自然な場合はプレビュー上で
+  // 「適用」だけを止め、確認自体はできるようにする。
+  // 自動実行 (話す/笑うON時) は従来どおり厳しく止める。
+  const detectedImplausible = !validateFaceDetection(found);
+  if (opts.auto
+      && (found.confidence < 0.78 || detectedImplausible)) {
     return { moved: 0, created: 0, confidence: found.confidence,
-      reason: "implausible" };
+      reason: detectedImplausible ? "implausible" : "not-found" };
+  }
+  if (!opts.previewConfirm && !opts.userConfirmed
+      && (found.confidence < 0.35 || detectedImplausible)) {
+    return { moved: 0, created: 0, confidence: found.confidence,
+      reason: detectedImplausible ? "implausible" : "not-found" };
   }
   // 画像内座標 → 見た目座標。検出座標を 0..1 に正規化し、
   // 元画像パーツの x/y/width/height/scale/anchor/rotation を
@@ -694,9 +722,13 @@ export function alignGuidesToFace(state, opts = {}) {
   // 足りないガイドは検出位置に新規作成する (プリセット不要)。
   const plan = [];
   const missing = [];
+  // ?v=8000: 🔒固定中のガイド/表情は自動で動かさない。
+  // 件数を数えてプレビューと結果に表示する。
+  let skippedLocked = 0;
   for (const [name, t] of Object.entries(targets)) {
     const guide = guides.find(g => partName(g) === name);
     if (!guide) { missing.push({ name, t }); continue; }
+    if (guide.locked) { skippedLocked++; continue; }
     const gc = partVisualCenter(guide);
     const dx = t.cx - gc.x;
     const dy = t.cy - gc.y;
@@ -708,6 +740,7 @@ export function alignGuidesToFace(state, opts = {}) {
   for (const part of parts) {
     const suffix = expressionTargetSuffix(partName(part));
     if (!suffix) continue;
+    if (part.locked) { skippedLocked++; continue; }
     const t = targets[`region:${suffix}`];
     if (!t) continue;
     const size = partVisualSize(part);
@@ -730,30 +763,29 @@ export function alignGuidesToFace(state, opts = {}) {
     exprPlan.push({ part, dx, dy, t, from: pc, clampScale });
   }
 
-  // 安全クランプ: 移動量が顔サイズを超える、または移動後の
-  // 表情中心が顔範囲を大きく外れる計画は、座標変換や検出の
-  // 誤りとみなして何も動かさない (巨大矩形・大ずれ防止)。
+  // 安全クランプ (?v=7900 で分離):
+  //  targetImplausible = 検出点そのものが不自然 (移動先が顔の外、
+  //    検出サイズが元画像超え)。これだけが適用を止める。
+  //  currentFar = 現在のガイド/表情が検出位置から遠いだけ。
+  //    手動プレビューでは止めず、移動量を表示してユーザー確認に
+  //    任せる。自動実行と未確認の直接適用では従来どおり止める。
   const faceDiag = Math.max(faceBox.w, faceBox.h, 1);
   const inFace = (x, y, m) =>
     x > faceBox.x - faceBox.w * m && x < faceBox.x + faceBox.w * (1 + m)
     && y > faceBox.y - faceBox.h * m
     && y < faceBox.y + faceBox.h * (1 + m);
-  let implausible = false;
+  let targetImplausible = detectedImplausible;
+  let currentFar = false;
   for (const { dx, dy, t } of plan) {
-    if (Math.hypot(dx, dy) > faceDiag) implausible = true;
-    if (!inFace(t.cx, t.cy, 0.75)) implausible = true;
+    if (Math.hypot(dx, dy) > faceDiag) currentFar = true;
+    if (!inFace(t.cx, t.cy, 0.75)) targetImplausible = true;
     if (t.w > baseVis.w * 1.05 || t.h > baseVis.h * 1.05) {
-      implausible = true;
+      targetImplausible = true;
     }
   }
   for (const { t } of missing) {
-    if (!inFace(t.cx, t.cy, 0.75)) implausible = true;
+    if (!inFace(t.cx, t.cy, 0.75)) targetImplausible = true;
   }
-  // 表情差分: 移動先が顔の範囲内であることが主判定。
-  // 現在位置が下へ大きくずれていても (今回の不具合) 直せるよう、
-  // 移動量そのものは緩めに見る。ただし元画像の外へ大きく
-  // はみ出した現在位置・顔より大きい差分・画面を横切るような
-  // 移動は座標変換の誤りとみなして何も動かさない。
   const baseTL = partLocalToVisual(base, 0, 0);
   const baseBR = partLocalToVisual(base, base.width, base.height);
   const baseBox = {
@@ -761,63 +793,78 @@ export function alignGuidesToFace(state, opts = {}) {
     w: Math.abs(baseBR.x - baseTL.x), h: Math.abs(baseBR.y - baseTL.y)
   };
   for (const { part, dx, dy, t, from } of exprPlan) {
-    if (!inFace(t.cx, t.cy, 0.6)) implausible = true;
+    if (!inFace(t.cx, t.cy, 0.6)) targetImplausible = true;
     const size = partVisualSize(part);
     if (size.w > faceBox.w * 0.9 || size.h > faceBox.h * 0.9) {
-      implausible = true; // 除外漏れの保険
+      targetImplausible = true; // 除外漏れの保険
     }
     if (Math.hypot(dx, dy)
         > Math.max(faceDiag * 1.6, baseBox.h * 0.45)) {
-      implausible = true;
+      currentFar = true;
     }
     const mx = baseBox.w * 0.3, my = baseBox.h * 0.3;
     if (from.x < baseBox.x - mx || from.x > baseBox.x + baseBox.w + mx
         || from.y < baseBox.y - my
         || from.y > baseBox.y + baseBox.h + my) {
-      implausible = true;
+      currentFar = true;
     }
   }
-  if (implausible) {
+  // 移動量の表示用サマリ (プレビューダイアログに出す)
+  const allDeltas = [...plan, ...exprPlan]
+    .map(p => Math.hypot(p.dx, p.dy));
+  const maxDelta = allDeltas.length ? Math.max(...allDeltas) : 0;
+  const deltaText = ((!plan.length && !missing.length && !exprPlan.length)
+    ? "ずれはほぼありません"
+    : `最大のずれ約${Math.round(maxDelta)}px`
+      + ` (ガイド${plan.length}件・表情${exprPlan.length}件`
+      + (missing.length ? `・新規ガイド${missing.length}件` : "") + ")")
+    + (skippedLocked
+      ? ` / 🔒固定中${skippedLocked}件は動かしません` : "");
+  if (opts.previewConfirm && !opts.auto) {
+    // 検出できたら必ずプレビュー。現在位置が遠いだけでは止めず、
+    // 検出点が不自然な場合だけ「適用」を無効にする。
+    const markers = [
+      ...(targets["region:eye0"] ? [{ ...targets["region:eye0"], label: "左目" }] : []),
+      ...(targets["region:eye1"] ? [{ ...targets["region:eye1"], label: "右目" }] : []),
+      ...(targets["region:mouth"] ? [{ ...targets["region:mouth"], label: "口" }] : [])
+    ];
+    const applyBlocked = targetImplausible || found.confidence < 0.35;
+    const shown = showGuideAlignPreview(state,
+      { markers, faceBox, excluded: excludedExpressions,
+        skippedLocked, deltaText, applyBlocked },
+      () => {
+        const applied = alignGuidesToFace(state,
+          { ...opts, previewConfirm: false, userConfirmed: true });
+        opts.onApplied?.(applied);
+      });
+    if (shown) {
+      return { moved: 0, created: 0, confidence: found.confidence,
+        excludedExpressions, skippedLocked, maxDelta, applyBlocked,
+        reason: "preview" };
+    }
     return { moved: 0, created: 0, confidence: found.confidence,
-      reason: "implausible" };
+      reason: "preview-unavailable" };
+  }
+  // 自動実行・未確認の直接適用では従来どおり厳しく止める。
+  // ユーザーがプレビューで確認済みなら、現在位置の遠さでは止めない。
+  if (targetImplausible || (currentFar && !opts.userConfirmed)) {
+    return { moved: 0, created: 0, confidence: found.confidence,
+      maxDelta, reason: "implausible" };
   }
   if (!plan.length && !missing.length && !exprPlan.length) {
     state.showRegionGuides = true;
     state.requestRender?.();
     return { moved: 0, created: 0, confidence: found.confidence,
-      excludedExpressions, reason: "already-aligned" };
+      excludedExpressions, skippedLocked, reason: "already-aligned" };
   }
   if (opts.auto) {
-    // 自動では自信が高く、はっきりずれているときだけ
-    const offsets = [...plan, ...exprPlan]
-      .map(p => Math.hypot(p.dx, p.dy));
+    const offsets = allDeltas;
     const maxOff = offsets.length ? Math.max(...offsets) : Infinity;
     if (found.confidence < 0.78
         || maxOff < Math.max(10, baseVis.w * 0.015)) {
       return { moved: 0, created: 0, confidence: found.confidence,
         reason: "auto-skip" };
     }
-  }
-  if (opts.previewConfirm && !opts.auto) {
-    const markers = [
-      ...(targets["region:eye0"] ? [{ ...targets["region:eye0"], label: "左目" }] : []),
-      ...(targets["region:eye1"] ? [{ ...targets["region:eye1"], label: "右目" }] : []),
-      ...(targets["region:mouth"] ? [{ ...targets["region:mouth"], label: "口" }] : [])
-    ];
-    const shown = showGuideAlignPreview(state,
-      { markers, faceBox, excluded: excludedExpressions },
-      () => {
-        const applied = alignGuidesToFace(state,
-          { ...opts, previewConfirm: false });
-        opts.onApplied?.(applied);
-      });
-    if (shown) {
-      return { moved: 0, created: 0, confidence: found.confidence,
-        excludedExpressions, reason: "preview" };
-    }
-    // プレビューを出せない環境では安全側で何もしない
-    return { moved: 0, created: 0, confidence: found.confidence,
-      reason: "preview-unavailable" };
   }
   if (!opts.skipHistory) recordHistory(state);
   let moved = 0;
@@ -879,6 +926,6 @@ export function alignGuidesToFace(state, opts = {}) {
   state.refreshPartList?.();
   state.requestRender?.();
   return { moved, created, expressionsMoved, excludedExpressions,
-    confidence: found.confidence,
+    skippedLocked, confidence: found.confidence,
     reason: created ? "created" : "aligned" };
 }
