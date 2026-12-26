@@ -1,7 +1,7 @@
 
 import { createEditorState } from "./core/editor-state.js?v=5900";
 import { initializeEditor } from "./core/editor-init.js?v=6300";
-import { renderCanvas } from "./canvas/canvas-renderer.js?v=6500";
+import { renderCanvas } from "./canvas/canvas-renderer.js?v=6600";
 
 import { initializePhysicsManager } from "./physics/physics-manager.js?v=5900";
 import { initializePhysicsUI } from "./physics/physics-ui.js?v=5900";
@@ -41,7 +41,7 @@ import { initializeMobileUsability } from "./ui/mobile-usability.js?v=5900";
 import { initializeTopBar } from "./ui/topbar.js?v=5900";
 
 import { initializeFeaturePack } from "./ui/feature-pack.js?v=6400";
-import { initializeFeaturesAll } from "./ui/features-all.js?v=6500";
+import { initializeFeaturesAll } from "./ui/features-all.js?v=6600";
 
 import { initializeAiCutout } from "./ai/ai-cutout.js?v=5900";
 import { initializeSheetSlicer } from "./ui/sheet-slicer.js?v=5900";
