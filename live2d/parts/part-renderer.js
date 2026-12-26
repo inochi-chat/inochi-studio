@@ -28,37 +28,53 @@ export function isRegionGuidePart(part) {
   return String(part?.name || "").startsWith("region:");
 }
 
-// 既存の笑い目素材は肌色パッチが画像端まで届き、矩形帯に見えることがある。
-// 元画像・保存データは書き換えず、描画時だけ楕円形に縁をぼかす。
-const smileEyeImageCache = new WeakMap();
-function featheredSmileEyeImage(part, image) {
-  if (!/^expression:smile-eye/.test(String(part?.name || ""))) return image;
-  const w = image?.naturalWidth || image?.width || 0;
-  const h = image?.naturalHeight || image?.height || 0;
-  if (!w || !h || typeof document === "undefined") return image;
-  const cached = smileEyeImageCache.get(image);
+// 既存の笑い目・閉じ目素材には肌色パッチが矩形で焼き付いている。
+// 元画像・保存データは書き換えず、描画時だけパッチ色を透明化して
+// 暗い弧・まつ毛（と虹彩・唇などの色のある部分）だけを残す。
+// パッチ色は画像四隅の不透明ピクセルから取る。四隅が透明な素材
+// （今後の生成分）や、隅が暗い手作り素材には何もしない。
+export function keyExpressionPixels(data, width, height) {
+  const corners = [[2,2],[width-3,2],[2,height-3],[width-3,height-3]];
+  let kr=0, kg=0, kb=0, kn=0;
+  for (const [cx,cy] of corners) {
+    if (cx<0||cy<0||cx>=width||cy>=height) continue;
+    const i=(cy*width+cx)*4;
+    if (data[i+3] < 200) continue;
+    kr+=data[i]; kg+=data[i+1]; kb+=data[i+2]; kn++;
+  }
+  if (kn < 3) return false;
+  kr/=kn; kg/=kn; kb/=kn;
+  const lum = 0.299*kr+0.587*kg+0.114*kb;
+  const sat = (Math.max(kr,kg,kb)-Math.min(kr,kg,kb))/Math.max(1,Math.max(kr,kg,kb));
+  if (lum < 150 || sat > 0.35) return false;
+  for (let i=0;i<data.length;i+=4) {
+    if (!data[i+3]) continue;
+    const d = Math.hypot(data[i]-kr, data[i+1]-kg, data[i+2]-kb);
+    // パッチ色そのもの=透明、弧・まつ毛=不透明。境目は滑らかに
+    const t = Math.min(1, Math.max(0, (d-14)/46));
+    const f = t*t*(3-2*t);
+    data[i+3] = Math.round(data[i+3]*f);
+  }
+  return true;
+}
+const expressionImageCache = new WeakMap();
+function keyedExpressionImage(part, image) {
+  if (!/^expression:(smile-eye|closed-eyes|half-eyes|sad-eye|.*mouth)/.test(String(part?.name||""))) return image;
+  const w=image?.naturalWidth||image?.width||0;
+  const h=image?.naturalHeight||image?.height||0;
+  if (!w||!h||typeof document==="undefined") return image;
+  const cached=expressionImageCache.get(image);
   if (cached) return cached;
-  const canvas = document.createElement("canvas");
-  canvas.width = w; canvas.height = h;
-  const ctx = canvas.getContext("2d");
+  const canvas=document.createElement("canvas");
+  canvas.width=w; canvas.height=h;
+  const ctx=canvas.getContext("2d",{willReadFrequently:true});
   if (!ctx) return image;
-  ctx.drawImage(image, 0, 0, w, h);
-  ctx.globalCompositeOperation = "destination-in";
-  ctx.save();
-  ctx.translate(w / 2, h / 2);
-  ctx.scale(1, (h * 0.34) / (w * 0.44));
-  const grad = ctx.createRadialGradient(0, 0, w * 0.44 * 0.58,
-    0, 0, w * 0.44);
-  grad.addColorStop(0, "rgba(0,0,0,1)");
-  grad.addColorStop(0.82, "rgba(0,0,0,1)");
-  grad.addColorStop(0.93, "rgba(0,0,0,0.55)");
-  grad.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.arc(0, 0, w * 0.44, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-  smileEyeImageCache.set(image, canvas);
+  ctx.drawImage(image,0,0,w,h);
+  try {
+    const img=ctx.getImageData(0,0,w,h);
+    if (keyExpressionPixels(img.data,w,h)) ctx.putImageData(img,0,0);
+  } catch { return image; }
+  expressionImageCache.set(image,canvas);
   return canvas;
 }
 
@@ -217,7 +233,7 @@ context.translate(
   (part.physicsOffsetY || 0) * (state.zoom || 1)
 );
 
-  const sourceImage = featheredSmileEyeImage(part,
+  const sourceImage = keyedExpressionImage(part,
     getAdjustedPartImage(state, part));
   const deformer = getWarpDeformer(state, part.id);
 
