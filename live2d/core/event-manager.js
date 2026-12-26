@@ -1,5 +1,5 @@
 
-import { renderCanvas } from "../canvas/canvas-renderer.js?v=6300";
+import { renderCanvas } from "../canvas/canvas-renderer.js?v=6700";
 import { selectPart } from "../parts/part-manager.js";
 
 import {
