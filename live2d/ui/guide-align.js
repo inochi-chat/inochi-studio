@@ -1,5 +1,5 @@
 // =========================
-// ガイド自動位置合わせ (?v=7300)
+// ガイド自動位置合わせ (?v=7400)
 // 元画像 (1枚絵) の画素を解析して、範囲ガイド (region:*) と
 // 表情差分 (expression:*) を実際の顔パーツ位置へ寄せる。
 // 肌色の塊 → 顔の範囲、その中の暗い/鮮やかな成分の左右ペア → 目、
@@ -44,117 +44,209 @@ function components(mask, w, h) {
   return out;
 }
 
-// 純粋関数: 画素から顔・目・口・髪の位置を推定する。
+// 純粋関数: 画素から顔・目・口・髪の位置を推定する (?v=7400)。
+// 実画像で読み取れなかったため、多段・寛容判定にした:
+//  肌は淡い/ピンク/影の肌も拾い、最大の肌らしい塊を顔にする。
+//  肌が拾えなければ背景色との差から前景の上部を顔候補にする。
+//  目は暗いまつ毛+鮮やかな虹彩の左右ペア、片目だけなら反転推定、
+//  それも無ければ左右半分の投影から重心を取る。
+//  口は目の下の小さな線を広く探し、無ければ目の配置から推定する
+//  (横向き顔では口が両目中央より少し左に来るため左へ寄せる)。
 // 戻り値は画像内座標 {face, eyes:[l,r]|null, mouth, hair, confidence}
 export function analyzeFacePixels(data, w, h) {
   if (!data || w < 32 || h < 32) return null;
   const skin = new Uint8Array(w * h);
   const dark = new Uint8Array(w * h);
   const vivid = new Uint8Array(w * h);
+  const fg = new Uint8Array(w * h);
+  // 背景色は四隅の平均 (前景判定用)
+  let bgR = 0, bgG = 0, bgB = 0, bgN = 0;
+  for (const [cx, cy] of [[1, 1], [w - 2, 1], [1, h - 2], [w - 2, h - 2]]) {
+    const i = (cy * w + cx) * 4;
+    if (data[i + 3] < 128) continue;
+    bgR += data[i]; bgG += data[i + 1]; bgB += data[i + 2]; bgN++;
+  }
+  if (bgN) { bgR /= bgN; bgG /= bgN; bgB /= bgN; }
   for (let i = 0; i < w * h; i++) {
     const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
     const a = data[i * 4 + 3];
-    if (a < 180) continue;
+    if (a < 128) continue;
     const lum = 0.299 * r + 0.587 * g + 0.114 * b;
     const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
     const sat = mx ? (mx - mn) / mx : 0;
-    // 肌: 明るく、赤みがあり、白背景 (無彩色) とは違う
-    if (lum > 150 && r > g && g >= b - 6 && r - b > 14 && sat < 0.5) {
+    // 肌らしい色: 淡い肌・ピンク頬・影の肌まで広く。
+    // 赤みが少しでもあり、白背景 (無彩色に近い) とは違うもの。
+    if (lum > 95 && r >= g - 6 && g >= b - 22 && r - b > 5
+        && sat > 0.03 && sat < 0.62) {
       skin[i] = 1;
     }
-    if (lum < 120) dark[i] = 1;
-    if (sat > 0.35 && lum < 210) vivid[i] = 1;
+    if (lum < 145) dark[i] = 1;
+    if (sat > 0.26 && lum < 228) vivid[i] = 1;
+    if (!bgN || Math.hypot(r - bgR, g - bgG, b - bgB) > 36) fg[i] = 1;
   }
-  // 顔 = 上半分にある一番大きな肌の塊 (首・手より上を優先)
+  // 顔 = 上寄りにある一番大きな肌らしい塊 (厳密な肌色は要求しない)
   const skinParts = components(skin, w, h)
-    .filter(c => c.count > w * h * 0.004 && c.w > w * 0.08)
-    .sort((a, b) => (b.count - Math.max(0, b.y - h * 0.4) * w)
-      - (a.count - Math.max(0, a.y - h * 0.4) * w));
-  const face = skinParts[0];
-  if (!face) return null;
-  // 顔の上部 (額〜目) は髪で覆われることがあるので、
-  // 肌の塊の上端より少し上まで探索範囲を広げる
-  const fx0 = face.x, fx1 = face.x + face.w;
-  const fy0 = Math.max(0, face.y - face.h * 0.35);
-  const fy1 = face.y + face.h;
-  const faceW = face.w, faceH = fy1 - fy0;
+    .filter(c => c.count > w * h * 0.002 && c.w > w * 0.05
+      && c.y < h * 0.75)
+    .sort((a, b) => (b.count - Math.max(0, b.y - h * 0.35) * w * 0.7)
+      - (a.count - Math.max(0, a.y - h * 0.35) * w * 0.7));
+  let faceBox = skinParts[0] || null;
+  if (!faceBox) {
+    // 肌が拾えない絵: 前景の上部中央を顔候補にする
+    const fgParts = components(fg, w, h)
+      .filter(c => c.count > w * h * 0.01)
+      .sort((a, b) => b.count - a.count);
+    const body = fgParts[0];
+    if (!body) return null;
+    faceBox = {
+      x: body.x + body.w * 0.18, y: body.y,
+      w: body.w * 0.64, h: Math.min(body.h * 0.42, body.w * 0.8),
+      cx: body.cx, cy: body.y + body.h * 0.2, count: body.count
+    };
+  }
+  const fx0 = faceBox.x, fx1 = faceBox.x + faceBox.w;
+  const fy0 = Math.max(0, faceBox.y - faceBox.h * 0.45);
+  const fy1 = Math.min(h, faceBox.y + faceBox.h * 1.08);
+  const faceW = faceBox.w, faceH = Math.max(8, fy1 - fy0);
+  const faceCx = fx0 + faceW / 2;
 
-  // 目: 顔上半分にある暗い/鮮やかな成分の左右ペア
+  // 目候補: 顔上半分の暗い/鮮やかな成分 (まつ毛・虹彩・瞳)
   const eyeMask = new Uint8Array(w * h);
   for (let i = 0; i < w * h; i++) {
     if (dark[i] || vivid[i]) eyeMask[i] = 1;
   }
-  const eyeCands = components(eyeMask, w, h).filter(c =>
-    c.cx > fx0 - faceW * 0.05 && c.cx < fx1 + faceW * 0.05
-    && c.cy > fy0 + faceH * 0.12 && c.cy < fy0 + faceH * 0.62
-    && c.w > faceW * 0.03 && c.w < faceW * 0.34
-    && c.h > faceH * 0.015 && c.h < faceH * 0.30
-    && c.count > c.w * c.h * 0.25);
-  let eyes = null, eyeScore = -1;
+  const inEyeBand = c =>
+    c.cx > fx0 - faceW * 0.14 && c.cx < fx1 + faceW * 0.14
+    && c.cy > fy0 + faceH * 0.06 && c.cy < fy0 + faceH * 0.68
+    && c.w > faceW * 0.02 && c.w < faceW * 0.40
+    && c.h > faceH * 0.008 && c.h < faceH * 0.36
+    && c.count > c.w * c.h * 0.16;
+  const eyeCands = components(eyeMask, w, h).filter(inEyeBand);
+  let eyes = null, eyeScore = -1, singleEye = false;
   for (let i = 0; i < eyeCands.length; i++) {
     for (let j = 0; j < eyeCands.length; j++) {
       if (i === j) continue;
       const L = eyeCands[i], R = eyeCands[j];
       if (L.cx >= R.cx) continue;
       const gap = R.cx - L.cx;
-      if (gap < faceW * 0.18 || gap > faceW * 0.85) continue;
-      if (Math.abs(L.cy - R.cy) > faceH * 0.10) continue;
+      if (gap < faceW * 0.14 || gap > faceW * 0.92) continue;
+      if (Math.abs(L.cy - R.cy) > faceH * 0.17) continue;
       const sizeRatio = Math.min(L.count, R.count)
         / Math.max(L.count, R.count);
-      if (sizeRatio < 0.3) continue;
-      const midOff = Math.abs((L.cx + R.cx) / 2 - (fx0 + faceW / 2));
-      const score = (L.count + R.count) * (0.5 + sizeRatio)
-        - midOff * faceH * 0.6
-        - Math.abs(L.cy - R.cy) * faceW;
+      if (sizeRatio < 0.16) continue;
+      const midOff = Math.abs((L.cx + R.cx) / 2 - faceCx);
+      const score = (L.count + R.count) * (0.4 + sizeRatio)
+        - midOff * faceH * 0.35
+        - Math.abs(L.cy - R.cy) * faceW * 0.7;
       if (score > eyeScore) { eyeScore = score; eyes = [L, R]; }
     }
   }
+  if (!eyes && eyeCands.length) {
+    // 片目だけ拾えた場合: 顔中心で反転して反対側を推定する
+    const c = [...eyeCands].sort((a, b) =>
+      (b.count - Math.abs(b.cx - faceCx) * 2)
+      - (a.count - Math.abs(a.cx - faceCx) * 2))[0];
+    if (Math.abs(c.cx - faceCx) > faceW * 0.07) {
+      const mirror = { ...c, cx: faceCx * 2 - c.cx,
+        x: faceCx * 2 - c.cx - c.w / 2 };
+      eyes = c.cx < faceCx ? [c, mirror] : [mirror, c];
+      singleEye = true;
+    }
+  }
+  if (!eyes) {
+    // 投影フォールバック: 顔上半分の左右それぞれで
+    // 暗い/鮮やかな画素の重心を目とみなす
+    const halves = [[fx0, faceCx], [faceCx, fx1]].map(([x0, x1]) => {
+      let n = 0, sx = 0, sy = 0;
+      for (let y = Math.floor(fy0 + faceH * 0.1);
+           y < fy0 + faceH * 0.62; y++) {
+        for (let x = Math.floor(x0); x < x1; x++) {
+          if (x < 0 || x >= w || y < 0 || y >= h) continue;
+          if (!eyeMask[y * w + x] || skin[y * w + x]) continue;
+          n++; sx += x; sy += y;
+        }
+      }
+      return n > faceW * faceH * 0.0015
+        ? { cx: sx / n, cy: sy / n, w: faceW * 0.16,
+            h: faceH * 0.09, count: n }
+        : null;
+    });
+    if (halves[0] && halves[1]
+        && halves[1].cx - halves[0].cx > faceW * 0.14) {
+      eyes = halves;
+      singleEye = true;
+    }
+  }
 
-  // 口: 目の下〜顔下部の、小さく横長の暗い/赤みのある線
+  // 口: 目の下〜顔下部の、小さく横長の暗い/赤い線を広く探す
   const mouthMask = new Uint8Array(w * h);
   for (let i = 0; i < w * h; i++) {
     const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
     const a = data[i * 4 + 3];
-    if (a < 180) continue;
+    if (a < 128) continue;
     const lum = 0.299 * r + 0.587 * g + 0.114 * b;
     const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
     const sat = mx ? (mx - mn) / mx : 0;
-    if (lum > 195) continue;
-    if (lum < 55 && sat < 0.25) continue; // 黒髪
-    if (b > r + 12) continue;
-    mouthMask[i] = 1;
+    if (lum > 215) continue;
+    if (lum < 48 && sat < 0.22) continue; // 黒髪
+    if (b > r + 16) continue;
+    if (skin[i] && lum > 150 && sat < 0.3) continue; // 肌そのもの
+    if (lum < 150 || r > g + 10 || sat > 0.32) mouthMask[i] = 1;
   }
+  const eyeY = eyes ? (eyes[0].cy + eyes[1].cy) / 2 : fy0 + faceH * 0.4;
   const eyeBottom = eyes
-    ? Math.max(eyes[0].y + eyes[0].h, eyes[1].y + eyes[1].h)
-    : fy0 + faceH * 0.5;
+    ? Math.max(eyes[0].cy + (eyes[0].h || 0) / 2,
+               eyes[1].cy + (eyes[1].h || 0) / 2)
+    : fy0 + faceH * 0.48;
+  const eyeMidX = eyes ? (eyes[0].cx + eyes[1].cx) / 2 : faceCx;
+  const eyeGap = eyes ? Math.max(8, eyes[1].cx - eyes[0].cx)
+    : faceW * 0.42;
+  // 横向き顔では口は両目中央より少し左 (実測でガイドが右下にずれていた)
+  const expectedMouthX = eyeMidX - faceW * 0.055;
+  const expectedMouthY = eyeY + Math.min(
+    Math.max(eyeGap * 0.66, faceH * 0.24),
+    Math.max(eyeGap * 1.15, faceH * 0.24));
   const mouthCands = components(mouthMask, w, h).filter(c =>
-    c.cx > fx0 + faceW * 0.12 && c.cx < fx1 - faceW * 0.12
-    && c.cy > eyeBottom + faceH * 0.03 && c.cy < fy1 - faceH * 0.02
-    && c.w > faceW * 0.03 && c.w < faceW * 0.42
-    && c.h < Math.max(6, c.w * 0.65)
-    && c.w / Math.max(1, c.h) >= 1.3
-    && c.count > c.w * 0.3);
-  let mouth = null, mouthScore = -1;
+    c.cx > fx0 + faceW * 0.04 && c.cx < fx1 - faceW * 0.04
+    && c.cy > Math.max(eyeBottom + faceH * 0.015, eyeY + faceH * 0.17)
+    && c.cy < fy1 + faceH * 0.06
+    && c.w > faceW * 0.018 && c.w < faceW * 0.50
+    && c.h < Math.max(8, c.w * 0.85)
+    && c.w / Math.max(1, c.h) >= 1.1
+    && c.count > c.w * 0.22);
+  let mouth = null, mouthScore = -1, mouthEstimated = false;
   for (const c of mouthCands) {
-    const score = c.w
-      - Math.abs(c.cx - (fx0 + faceW / 2)) * 0.35
-      - Math.abs(c.cy - (fy0 + faceH * 0.82)) * 0.25;
+    const score = c.w * 1.2
+      - Math.abs(c.cx - expectedMouthX) * 0.55
+      - Math.abs(c.cy - expectedMouthY) * 0.45;
     if (score > mouthScore) { mouthScore = score; mouth = c; }
+  }
+  if (!mouth && eyes) {
+    // 口線が拾えなければ目の配置から推定 (左寄せ・目間隔比例)
+    mouth = {
+      cx: expectedMouthX,
+      cy: Math.min(expectedMouthY, fy1 - faceH * 0.05),
+      w: eyeGap * 0.34, h: Math.max(3, faceH * 0.03),
+      count: 0
+    };
+    mouthEstimated = true;
   }
 
   // 髪: 顔の上〜左右にある大きな暗い塊
   const hairCands = components(dark, w, h).filter(c =>
-    c.count > w * h * 0.01
-    && c.y < fy0 + faceH * 0.4
-    && c.cx > fx0 - faceW * 0.7 && c.cx < fx1 + faceW * 0.7)
+    c.count > w * h * 0.004
+    && c.y < fy0 + faceH * 0.45
+    && c.cx > fx0 - faceW * 0.8 && c.cx < fx1 + faceW * 0.8)
     .sort((a, b) => b.count - a.count);
   const hair = hairCands[0] || null;
 
-  const confidence = (eyes ? 0.55 : 0) + (mouth ? 0.35 : 0)
-    + (hair ? 0.1 : 0);
+  const confidence = 0.15
+    + (eyes ? (singleEye ? 0.32 : 0.5) : 0)
+    + (mouth ? (mouthEstimated ? 0.14 : 0.35) : 0);
   return {
     face: { x: fx0, y: fy0, w: faceW, h: faceH },
-    eyes, mouth, hair, confidence
+    eyes, mouth, hair, confidence,
+    singleEye, mouthEstimated
   };
 }
 
@@ -243,7 +335,7 @@ export function alignGuidesToFace(state, opts = {}) {
   } catch {
     return { moved: 0, created: 0, confidence: 0, reason: "unreadable" };
   }
-  if (!found || found.confidence < 0.5) {
+  if (!found || found.confidence < (opts.auto ? 0.78 : 0.35)) {
     return { moved: 0, confidence: found?.confidence || 0,
       reason: "not-found" };
   }
@@ -310,7 +402,7 @@ export function alignGuidesToFace(state, opts = {}) {
     // 自動では自信が高く、はっきりずれているときだけ
     const maxOff = plan.length
       ? Math.max(...plan.map(p => Math.hypot(p.dx, p.dy))) : Infinity;
-    if (found.confidence < 0.85
+    if (found.confidence < 0.78
         || maxOff < Math.max(10, base.width * 0.015)) {
       return { moved: 0, created: 0, confidence: found.confidence,
         reason: "auto-skip" };
