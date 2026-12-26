@@ -1,20 +1,20 @@
-
 function cloneData(value) {
-  // 経路上の循環だけを落とす（共有参照は通常どおり複製される）
   const stack = [];
+
   return JSON.parse(JSON.stringify(value ?? null, function (key, item) {
     if (item && typeof item === "object") {
-      // 画像・キャンバス等のDOM要素はJSON化できないので落とす
-      // （本体は assets 側に別途入る）
       if (typeof Element !== "undefined" && item instanceof Element) {
         return undefined;
       }
+
       while (stack.length && stack[stack.length - 1] !== this) {
         stack.pop();
       }
+
       if (stack.includes(item)) return undefined;
       stack.push(item);
     }
+
     return item;
   }));
 }
@@ -36,13 +36,9 @@ const VALID_BLEND_MODES = new Set([
 ]);
 
 function normalizeBlendMode(mode) {
-  return VALID_BLEND_MODES.has(mode)
-    ? mode
-    : "source-over";
+  return VALID_BLEND_MODES.has(mode) ? mode : "source-over";
 }
 
-// クリッピングマスク設定を正規化
-// （part.clipToPartId / part.clipMode: "alpha" | "inverse"）
 export function normalizeClipFields(part, validPartIds = null) {
   const targetId =
     typeof part?.clipToPartId === "string" && part.clipToPartId
@@ -60,27 +56,25 @@ export function normalizeClipFields(part, validPartIds = null) {
   };
 }
 
-// 物理演算はパーツ内蔵（part.physics）が正。
-// トップレベル physics 配列にも [{ partId, ...設定 }] として
-// 書き出し、チャット側などがまとめて読めるようにする。
 export function collectPhysics(parts) {
   return (parts || [])
-    .filter(part => part && part.physics &&
-      typeof part.physics === "object")
+    .filter(part =>
+      part &&
+      part.physics &&
+      typeof part.physics === "object"
+    )
     .map(part => ({
       partId: part.id,
       ...cloneData(part.physics)
     }));
 }
 
-// トップレベル physics 配列を各パーツへ戻す
-// （part.physics が既にある場合はそちらを土台に上書きマージ）
 function restorePhysics(state, data) {
   const saved = Array.isArray(data.physics)
     ? data.physics
-    : (Array.isArray(data.chat?.physics)
-        ? data.chat.physics
-        : []);
+    : Array.isArray(data.chat?.physics)
+      ? data.chat.physics
+      : [];
 
   const partsById = new Map(
     (state.parts || []).map(part => [part.id, part])
@@ -88,9 +82,12 @@ function restorePhysics(state, data) {
 
   for (const entry of saved) {
     if (!entry || typeof entry !== "object") continue;
+
     const part = partsById.get(entry.partId);
     if (!part) continue;
+
     const { partId, ...settings } = entry;
+
     part.physics = {
       ...(part.physics && typeof part.physics === "object"
         ? part.physics
@@ -99,13 +96,9 @@ function restorePhysics(state, data) {
     };
   }
 
-  // 参照用ミラー（正は part.physics）
   state.physics = collectPhysics(state.parts);
 }
 
-// HTMLImageElement は src が変わらない限り中身も不変なので、
-// PNG化結果を控えて自動保存・バックアップ・書き出しを軽くする。
-// キャンバスは中身が書き換わる可能性があるため毎回作る。
 const imageDataCache = new WeakMap();
 
 function getImageData(image) {
@@ -114,11 +107,15 @@ function getImageData(image) {
   const cacheable =
     typeof HTMLImageElement !== "undefined" &&
     image instanceof HTMLImageElement &&
-    typeof image.src === "string" && image.src;
+    typeof image.src === "string" &&
+    image.src;
 
   if (cacheable) {
     const cached = imageDataCache.get(image);
-    if (cached && cached.src === image.src) return cached.data;
+
+    if (cached && cached.src === image.src) {
+      return cached.data;
+    }
   }
 
   const width = image.naturalWidth || image.width;
@@ -140,10 +137,16 @@ function getImageData(image) {
     }
 
     context.drawImage(image, 0, 0);
+
     const data = canvas.toDataURL("image/png");
+
     if (cacheable) {
-      imageDataCache.set(image, { src: image.src, data });
+      imageDataCache.set(image, {
+        src: image.src,
+        data
+      });
     }
+
     return data;
   } finally {
     canvas.width = 1;
@@ -169,6 +172,7 @@ export function createProjectData(state) {
     });
 
     imageIndexes.set(image, index);
+
     return index;
   }
 
@@ -189,8 +193,6 @@ export function createProjectData(state) {
       ...part,
       image: undefined
     }),
-    // クリッピング設定は明示して必ず残す
-    // （spread でも残るが、欠け・不正値をここで正規化）
     ...normalizeClipFields(part, validPartIds),
     assetIndex: registerAsset(part.image)
   }));
@@ -234,7 +236,7 @@ export function createProjectData(state) {
     expressions: cloneData(state.expressions || []),
     bindings: cloneData(state.bindings || []),
     animations: cloneData(state.animations || []),
-    // 物理演算（part.physics から集約。無ければ空配列）
+
     physics: collectPhysics(state.parts),
 
     chat: state.chat
@@ -387,9 +389,10 @@ function restorePaintLayers(state, data) {
     }
 
     for (const stroke of part.paintStrokes) {
-      const exists = validLayerIds.has(stroke.layerId);
-
-      if (!stroke.layerId || !exists) {
+      if (
+        !stroke.layerId ||
+        !validLayerIds.has(stroke.layerId)
+      ) {
         stroke.layerId = firstLayerId;
       }
     }
@@ -438,71 +441,91 @@ export async function restoreProjectData(state, data) {
     throw new Error("対応していないプロジェクトファイルです");
   }
 
-const loadedAssets = await Promise.all(
-  data.assets.map(asset => {
-    if (
-      !asset ||
-      typeof asset.data !== "string"
-    ) {
-      throw new Error("画像データが正しくありません");
-    }
+  // 読み込み開始時に古いアニメーションを停止
+  pauseProjectPlayback(state);
 
-    return loadImage(asset.data);
-  })
-);
+  // 画像をすべて読み込む
+  const loadedAssets = await Promise.all(
+    data.assets.map(asset => {
+      if (
+        !asset ||
+        typeof asset.data !== "string"
+      ) {
+        throw new Error("画像データが正しくありません");
+      }
 
-pauseProjectPlayback(state);
+      return loadImage(asset.data);
+    })
+  );
 
-  const savedImages = Array.isArray(data.images) ? data.images : [];
-  const savedParts = Array.isArray(data.parts) ? data.parts : [];
+  const savedImages = Array.isArray(data.images)
+    ? data.images
+    : [];
+
+  const savedParts = Array.isArray(data.parts)
+    ? data.parts
+    : [];
 
   const images = savedImages
-    .filter(image => image && typeof image === "object")
+    .filter(image =>
+      image && typeof image === "object"
+    )
     .map(image => {
-    const {
-      assetIndex,
-      ...properties
-    } = image;
+      const {
+        assetIndex,
+        ...properties
+      } = image;
 
-    return {
-      ...properties,
-      image: restoreAsset(assetIndex, loadedAssets)
-    };
-  });
+      return {
+        ...properties,
+        image: restoreAsset(assetIndex, loadedAssets)
+      };
+    });
 
   const savedPartIds = new Set(
     savedParts.map(part => part?.id)
   );
 
   const usedPartIds = new Set();
+
   const parts = savedParts
-    .filter(part => part && typeof part === "object")
+    .filter(part =>
+      part && typeof part === "object"
+    )
     .map(part => {
-    const {
-      assetIndex,
-      ...properties
-    } = part;
+      const {
+        assetIndex,
+        ...properties
+      } = part;
 
-    // IDが無い・重複しているパーツは一意なIDを付け直して残す
-    // （選択やクリッピング参照が壊れるのを防ぐ。参照は先勝ち）
-    let id = typeof properties.id === "string" && properties.id
-      ? properties.id
-      : null;
-    if (!id || usedPartIds.has(id)) {
-      let n = usedPartIds.size + 1;
-      while (usedPartIds.has(`part_${n}`)) n++;
-      id = `part_${n}`;
-    }
-    usedPartIds.add(id);
+      let id =
+        typeof properties.id === "string" &&
+        properties.id
+          ? properties.id
+          : null;
 
-    return {
-      ...properties,
-      id,
-      // クリッピング先が無い・自分自身なら解除して復元
-      ...normalizeClipFields({ ...properties, id }, savedPartIds),
-      image: restoreAsset(assetIndex, loadedAssets)
-    };
-  });
+      if (!id || usedPartIds.has(id)) {
+        let n = usedPartIds.size + 1;
+
+        while (usedPartIds.has(`part_${n}`)) {
+          n++;
+        }
+
+        id = `part_${n}`;
+      }
+
+      usedPartIds.add(id);
+
+      return {
+        ...properties,
+        id,
+        ...normalizeClipFields(
+          { ...properties, id },
+          savedPartIds
+        ),
+        image: restoreAsset(assetIndex, loadedAssets)
+      };
+    });
 
   state.images = images;
   state.parts = parts;
@@ -563,12 +586,12 @@ pauseProjectPlayback(state);
         : 0.35;
   }
 
-  // トップレベルが無い古い／チャット用ファイルでは
-  // data.chat 側のコピーをフォールバックに使う
   const collection = key => cloneData(
     Array.isArray(data[key])
       ? data[key]
-      : (Array.isArray(data.chat?.[key]) ? data.chat[key] : [])
+      : Array.isArray(data.chat?.[key])
+        ? data.chat[key]
+        : []
   );
 
   state.meshes = collection("meshes");
@@ -578,7 +601,6 @@ pauseProjectPlayback(state);
   state.bindings = collection("bindings");
   state.animations = collection("animations");
 
-  // 物理演算を各パーツへ復元（トップレベル→chat の順）
   restorePhysics(state, data);
 
   state.chat = data.chat
@@ -593,8 +615,12 @@ pauseProjectPlayback(state);
 
   const finiteOr = (value, fallback) =>
     Number.isFinite(value) ? value : fallback;
-  state.zoom = Math.max(0.05, Math.min(20,
-    finiteOr(data.view?.zoom, 1)));
+
+  state.zoom = Math.max(
+    0.05,
+    Math.min(20, finiteOr(data.view?.zoom, 1))
+  );
+
   state.panX = finiteOr(data.view?.panX, 0);
   state.panY = finiteOr(data.view?.panY, 0);
 
@@ -647,9 +673,7 @@ pauseProjectPlayback(state);
       state.animations,
       "animation_"
     );
-  }
 
-  if (state.animationManager) {
     state.animationManager.selectedAnimationId =
       state.animations[0]?.id || null;
   }
@@ -662,9 +686,7 @@ pauseProjectPlayback(state);
       state.images,
       "image_"
     );
-  }
 
-  if (state.imageManager) {
     state.imageManager.selectedImageId =
       state.images[0]?.id || null;
   }
@@ -674,15 +696,20 @@ pauseProjectPlayback(state);
 
   state.project.modified = false;
 
+  // UIと一覧を更新
   state.refreshPartList?.();
   state.refreshPaintUI?.();
   state.refreshPaintLayersUI?.();
   state.refreshPaintLayerEffectsUI?.();
 
+  // 物理演算をリセットして設定画面を同期
   state.physicsManager?.reset?.();
   state.refreshPhysicsUI?.();
+
+  // スライダーアニメ設定を新しいモデルに合わせて再読み込み
   state.refreshSliderAnim?.({ force: true });
 
+  // キャンバスとタイムラインを更新
   state.requestRender?.();
   state.requestTimelineRender?.();
 
@@ -744,5 +771,4 @@ export async function readProjectFile(state, file) {
   }
 
   return restoreProjectData(state, data);
-  
 }
