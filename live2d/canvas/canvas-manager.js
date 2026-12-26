@@ -79,4 +79,56 @@ export function resizeCanvas(state) {
 
   state.canvasWidth = rect.width;
   state.canvasHeight = rect.height;
+
+  // canvas.width/height への代入で描画内容は消去される。
+  // サイズが実際に変わったときは必ず描き直す（ドロワー開閉で
+  // 最後のリサイズ後に描画が来ずモデルが消える問題の修正）。
+  // 最終的な state.requestRender（main.js）は rAF で1フレームに
+  // 集約されるので、連続リサイズでも最後のサイズで描かれる。
+  // カメラは触らない。
+  requestRenderAfterResize(state);
+}
+
+// 初期化中は state.requestRender がまだ定義されていないことがある
+// （initializeCanvas は editor-init / main の定義より先に走る）。
+// その場合は定義されるまで rAF で待ってから描き直す。
+// 上限を付けて、初期化失敗時に無限に回らないようにする。
+function requestRenderAfterResize(state) {
+  if (typeof state.requestRender === "function") {
+    state.resizeRenderAttemptsLeft = 0;
+    state.requestRender();
+    return;
+  }
+
+  // 待機中に再度リサイズされたら期限を延ばす。最後のリサイズから
+  // 120フレーム以内に定義されれば、必ず最終サイズで描き直す。
+  // リサイズが止まれば120フレームで打ち切るので無限には回らない。
+  state.resizeRenderAttemptsLeft = 120;
+
+  if (state.resizeRenderPending) {
+    return;
+  }
+
+  state.resizeRenderPending = true;
+
+  const tick = () => {
+    state.resizeRenderPending = false;
+
+    if (typeof state.requestRender === "function") {
+      state.resizeRenderAttemptsLeft = 0;
+      state.requestRender();
+      return;
+    }
+
+    state.resizeRenderAttemptsLeft -= 1;
+
+    if (state.resizeRenderAttemptsLeft <= 0) {
+      return;
+    }
+
+    state.resizeRenderPending = true;
+    requestAnimationFrame(tick);
+  };
+
+  requestAnimationFrame(tick);
 }
