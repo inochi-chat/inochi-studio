@@ -631,6 +631,10 @@ export async function restoreProjectData(state, data) {
   // 読み込み開始時に古いアニメーションを停止
   pauseProjectPlayback(state);
 
+  // 範囲ガイドは復元直後は非表示（画面側の状態のみ。
+  // 保存データ内のガイドパーツと visible は書き換えない）
+  state.showRegionGuides = false;
+
   // 画像をすべて読み込む
   const loadedAssets = await Promise.all(
     data.assets.map(asset => {
