@@ -559,7 +559,7 @@ function applyLayerEffects(
 // ペイント描画
 // ========================================
 
-export function drawPaintStrokes(state, context) {
+export function drawPaintStrokes(state, context, onlyPartId = null) {
   const paintLayers =
     Array.isArray(state.paintLayers) &&
     state.paintLayers.length
@@ -576,7 +576,10 @@ export function drawPaintStrokes(state, context) {
         }];
 
   for (const part of state.parts || []) {
+    if (onlyPartId && part.id !== onlyPartId) continue;
     if (!part.visible || !part.image) continue;
+    const grp = part.groupId && (state.partGroups || []).find(g => g.id === part.groupId);
+    if (grp && grp.visible === false) continue;
 
     const strokes = part.paintStrokes || [];
 
@@ -635,12 +638,15 @@ export function drawPaintStrokes(state, context) {
 
       const scale = state.zoom || 1;
 
+      const anchorX = width * (Number.isFinite(part.anchorX) ? part.anchorX : 0.5);
+      const anchorY = height * (Number.isFinite(part.anchorY) ? part.anchorY : 0.5);
+      const pivotX = width * (Number.isFinite(part.pivotX) ? part.pivotX : (Number.isFinite(part.anchorX) ? part.anchorX : 0.5));
+      const pivotY = height * (Number.isFinite(part.pivotY) ? part.pivotY : (Number.isFinite(part.anchorY) ? part.anchorY : 0.5));
       const centerX =
-        ((part.x || 0) + width / 2) * scale +
+        ((part.x || 0) + (part.physicsOffsetX || 0) + pivotX) * scale +
         (state.panX || 0);
-
       const centerY =
-        ((part.y || 0) + height / 2) * scale +
+        ((part.y || 0) + (part.physicsOffsetY || 0) + pivotY) * scale +
         (state.panY || 0);
 
       context.save();
@@ -668,20 +674,11 @@ export function drawPaintStrokes(state, context) {
         Math.PI / 180
       );
 
-      context.scale(
-        part.scaleX ?? 1,
-        part.scaleY ?? 1
-      );
-
+      context.scale(scale, scale);
+      context.translate(anchorX - pivotX, anchorY - pivotY);
+      context.scale(part.scaleX ?? 1, part.scaleY ?? 1);
       context.filter = getColorAdjustmentFilter(part);
-
-      context.drawImage(
-        effectCanvas,
-        -width * scale / 2,
-        -height * scale / 2,
-        width * scale,
-        height * scale
-      );
+      context.drawImage(effectCanvas, -anchorX, -anchorY, width, height);
 
       context.filter = "none";
       context.restore();
