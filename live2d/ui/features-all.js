@@ -876,8 +876,9 @@ export function openMotionPreview(state) {
     const breath = playing && motions.breath
       ? Math.sin(t * Math.PI * 2 / 4.4) : 0;
     // 傾きは頭だけ (首軸)。全身を回すと体まで傾いて見えるのでやらない
+    // 実再生と統一: 周期2.4秒・±4°（ParamAngleZ ±30 × 連動 -4〜4°/±30）
     const headTilt = playing && motions.tilt
-      ? Math.sin(t * 0.5) * 0.05 + Math.sin(t * 0.23) * 0.03 : 0;
+      ? Math.sin(t * Math.PI * 2 / 2.4) * 4 * Math.PI / 180 : 0;
     ctx.translate(footX, footY);
     ctx.scale(1, 1 + breath * 0.006);
     ctx.translate(-footX, -footY - breath * bounds.h * 0.004);
