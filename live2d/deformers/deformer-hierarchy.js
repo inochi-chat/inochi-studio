@@ -1,5 +1,35 @@
 
 import { getDeformerById } from "./deformer-manager.js";
+import { recordHistory } from "../core/history-manager.js";
+
+function worldOf(state, deformer) {
+  const chain = [];
+  let cur = deformer, guard = 0;
+  while (cur && guard++ < 100) { chain.unshift(cur); cur = cur.parentId ? getDeformerById(state, cur.parentId) : null; }
+  let w = { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 };
+  for (const d of chain) {
+    const r = w.rotation * Math.PI / 180;
+    const sx = (d.x || 0) * w.scaleX, sy = (d.y || 0) * w.scaleY;
+    w = { x: w.x + sx * Math.cos(r) - sy * Math.sin(r),
+          y: w.y + sx * Math.sin(r) + sy * Math.cos(r),
+          rotation: w.rotation + (d.rotation || 0),
+          scaleX: w.scaleX * (d.scaleX ?? 1), scaleY: w.scaleY * (d.scaleY ?? 1) };
+  }
+  return w;
+}
+function setLocalFromWorld(child, world, parentWorld) {
+  if (!parentWorld) {
+    child.x = world.x; child.y = world.y; child.rotation = world.rotation;
+    child.scaleX = world.scaleX; child.scaleY = world.scaleY; return;
+  }
+  const dx = world.x - parentWorld.x, dy = world.y - parentWorld.y;
+  const r = -parentWorld.rotation * Math.PI / 180;
+  child.x = (dx * Math.cos(r) - dy * Math.sin(r)) / (parentWorld.scaleX || 1);
+  child.y = (dx * Math.sin(r) + dy * Math.cos(r)) / (parentWorld.scaleY || 1);
+  child.rotation = world.rotation - parentWorld.rotation;
+  child.scaleX = world.scaleX / (parentWorld.scaleX || 1);
+  child.scaleY = world.scaleY / (parentWorld.scaleY || 1);
+}
 
 // 階層管理を初期化
 export function initializeDeformerHierarchy(state) {
@@ -94,6 +124,10 @@ export function setDeformerParent(
     }
   }
 
+  if ((child.parentId || null) === (parent ? parent.id : null)) return true;
+  recordHistory(state);
+  const childWorld = worldOf(state, child);
+  const parentWorld = parent ? worldOf(state, parent) : null;
   // 既存の親から子を取り除く
   if (child.parentId) {
     const oldParent = getDeformerById(
@@ -110,6 +144,9 @@ export function setDeformerParent(
   }
 
   child.parentId = parent ? parent.id : null;
+  setLocalFromWorld(child, childWorld, parentWorld);
+  if (state.project) state.project.modified = true;
+  recordHistory(state);
 
   // 新しい親に子を登録
   if (parent) {
