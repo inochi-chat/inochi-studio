@@ -63,6 +63,19 @@ export function initializeMeshControls(state) {
     "選択三角形を削除"
   );
 
+  const multiButton = createMeshButton("meshMultiButton", "複数選択: OFF");
+  multiButton.addEventListener("click", () => {
+    if (!state.meshEditor) return;
+    state.meshEditor.multiSelect = !state.meshEditor.multiSelect;
+    multiButton.textContent = `複数選択: ${state.meshEditor.multiSelect ? "ON" : "OFF"}`;
+  });
+  const brushButton = createMeshButton("meshBrushButton", "ブラシ変形: OFF");
+  brushButton.addEventListener("click", () => {
+    if (!state.meshEditor) return;
+    state.meshEditor.brushMode = !state.meshEditor.brushMode;
+    brushButton.textContent = `ブラシ変形: ${state.meshEditor.brushMode ? "ON" : "OFF"}`;
+  });
+
   meshButton.addEventListener("click", () => {
     const part = state.parts.find(
       item => item.id === state.selectedPartId
