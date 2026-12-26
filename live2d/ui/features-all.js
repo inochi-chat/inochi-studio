@@ -247,14 +247,14 @@ function patchCanvas(w, h, draw) {
   return canvas;
 }
 
-function skinPatch(ctx, w, h, rx = 0.47, ry = 0.46) {
+function skinPatch(ctx, w, h, rx = 0.34, ry = 0.30) {
   // パッチを画像端で切らない。楕円の縁で透明へ落とし矩形帯にしない。
   ctx.save();
   ctx.translate(w/2, h/2);
   ctx.scale(1, (h*ry) / (w*rx));
-  const grad = ctx.createRadialGradient(0, 0, w*rx*0.55, 0, 0, w*rx);
+  const grad = ctx.createRadialGradient(0, 0, w*rx*0.35, 0, 0, w*rx);
   grad.addColorStop(0, SKIN);
-  grad.addColorStop(0.82, SKIN);
+  grad.addColorStop(0.55, SKIN);
   grad.addColorStop(1, "rgba(247,227,220,0)");
   ctx.fillStyle = grad;
   ctx.beginPath();
@@ -264,7 +264,7 @@ function skinPatch(ctx, w, h, rx = 0.47, ry = 0.46) {
 }
 
 function eyeLine(ctx, w, h, curve, style) {
-  skinPatch(ctx, w, h, 0.44, 0.34);
+  skinPatch(ctx, w, h, 0.36, 0.26);
   if (style?.tilt) { ctx.translate(w/2,h/2); ctx.rotate(style.tilt); ctx.translate(-w/2,-h/2); }
   ctx.strokeStyle = style ? rgbStr(style.lash,.92) : "rgba(70,40,45,.9)";
   ctx.lineWidth = Math.max(2.5, h * 0.09 * (style?.lashWidth || 1));
@@ -304,7 +304,7 @@ function closedEye(ctx, w, h, curve, style) {
 }
 
 function halfEye(ctx, w, h, style) {
-  skinPatch(ctx, w, h, 0.44, 0.34);
+  skinPatch(ctx, w, h, 0.36, 0.26);
   if (style?.tilt) { ctx.translate(w/2,h/2); ctx.rotate(style.tilt); ctx.translate(-w/2,-h/2); }
   // 読み取った虹彩色の下半分を見せる
   if (style) {
