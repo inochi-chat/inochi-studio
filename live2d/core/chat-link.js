@@ -10,8 +10,8 @@
 // =========================
 
 import { createProjectData } from "./project-serializer.js?v=6300";
-import { ensureSliderBindings } from "../ui/slider-anim.js?v=7400";
-import { alignGuidesToFace } from "../ui/guide-align.js?v=7400";
+import { ensureSliderBindings } from "../ui/slider-anim.js?v=7500";
+import { alignGuidesToFace } from "../ui/guide-align.js?v=7500";
 
 const CHAT_URL = "https://inochi-chat.github.io/inochi-chat/";
 
@@ -488,7 +488,7 @@ export function initializeChatLink(state) {
   moreButton.addEventListener("click", paintGuideButton);
   menuArea.appendChild(guideButton);
 
-  // ガイドを元画像の顔位置へ自動で合わせる (?v=7400)
+  // ガイドを元画像の顔位置へ自動で合わせる (?v=7500)
   const alignButton = document.createElement("button");
   alignButton.id = "guideAlignButton";
   alignButton.type = "button";
@@ -504,6 +504,8 @@ export function initializeChatLink(state) {
         + "ずれている所は移動で微調整できます (Undoで戻せます)。");
     } else if (result.reason === "already-aligned") {
       alert("ガイドは既に顔の位置に合っています。");
+    } else if (result.reason === "implausible") {
+      alert("位置の計算が大きく外れたので、安全のため何も動かしませんでした。");
     } else if (result.reason === "no-base") {
       alert("元になるイラストがありません。先に大きなイラストを読み込んでね。");
     } else {
