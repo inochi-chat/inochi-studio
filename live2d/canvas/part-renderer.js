@@ -21,7 +21,17 @@ import {
 
 import { drawPaintStrokes } from "./paint-renderer.js";
 
+// 範囲ガイド（region:）は編集用表示。表示ON/OFFは画面側の状態
+// （state.showRegionGuides）だけで持ち、保存データには入れない。
+// 未設定＝OFF（復元直後・動き確認で矩形が出ない）。
+export function isRegionGuidePart(part) {
+  return String(part?.name || "").startsWith("region:");
+}
+
 export function isPartEffectivelyVisible(state, part) {
+  if (isRegionGuidePart(part) && state.showRegionGuides !== true) {
+    return false;
+  }
   if (!part.visible) return false;
   if (!part.groupId) return true;
   const group = (state.partGroups || []).find(g => g.id === part.groupId);
