@@ -21,6 +21,7 @@ import {
   openRatioToScaleY, scaleYToOpenPercent
 } from "./part-sliders.js";
 import { recordHistory } from "../core/history-manager.js";
+import { alignGuidesToFace } from "./guide-align.js?v=7200";
 import {
   repairRig, isHeadPart, isBodyPart,
   mouthRole, mouthGroupAnchor, MOUTH_OPEN_SCALE, isMouthPart
@@ -68,14 +69,14 @@ export const AUTO_MOTIONS = {
     const s = 0.5 - 0.5 * Math.cos(TAU * t / 4);
     // 笑い目素材があれば ParamEyeSmile のクロスフェードが主役。
     // 目の縦潰しは補助程度に弱める (素材なしでも破壊的にならない)。
-    return { ParamMouthForm: 0.9 * s, ParamEyeSmile: s,
+    return { ParamMouthForm: 1.0 * s, ParamEyeSmile: s,
       ParamEyeLOpen: -0.35 * s,
       ParamEyeROpen: -0.35 * s, ParamAngleZ: 3 * s };
   } },
   talk: { label: "🗣 話す（口パク）", offset: t => ({
     ParamMouthOpenY: Math.min(1, Math.max(0,
-      0.5 + 0.38 * Math.sin(TAU * t / 0.45)
-      + 0.22 * Math.sin(TAU * t / 0.19 + 0.7))) }) },
+      0.55 + 0.45 * Math.sin(TAU * t / 0.45)
+      + 0.28 * Math.sin(TAU * t / 0.19 + 0.7))) }) },
   nod: { label: "🙂 うなずく", offset: t => ({
     ParamAngleY: Math.sin(TAU * t / 1.6) * 6 }) },
   tilt: { label: "🐱 首かしげ", offset: t => ({
@@ -271,7 +272,7 @@ export function detectMouthLineInPixels(data, w, h) {
     const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
     const sat = mx ? (mx - mn) / mx : 0;
     // 肌 (明るい) と黒髪 (暗くて無彩色) は口ではない
-    if (lum > 168) continue;
+    if (lum > 190) continue;
     if (lum < 55 && sat < 0.25) continue;
     // 口の線は茶・赤茶・ピンク寄り (青緑寄りは除外)
     if (b > r + 12) continue;
@@ -302,15 +303,15 @@ export function detectMouthLineInPixels(data, w, h) {
       }
     }
     const bw = maxX - minX + 1, bh = maxY - minY + 1;
-    if (bw < 6 || bw > w * 0.72) continue;
-    if (bh > Math.max(5, bw * 0.45)) continue;
-    if (bw / Math.max(1, bh) < 1.8) continue;
-    if (count < bw * 0.45) continue;
+    if (bw < 4 || bw > w * 0.8) continue;
+    if (bh > Math.max(8, bw * 0.6)) continue;
+    if (bw / Math.max(1, bh) < 1.4) continue;
+    if (count < bw * 0.35) continue;
     const cx = minX + bw / 2, cy = minY + bh / 2;
     // 横長で、探索範囲の中央寄り・中段にあるものを優先
     const score = bw
-      - Math.abs(cx - w / 2) * 0.55
-      - Math.abs(cy - h * 0.52) * 0.45;
+      - Math.abs(cx - w / 2) * 0.3
+      - Math.abs(cy - h * 0.52) * 0.3;
     if (!best || score > best.score) {
       best = { x: minX, y: minY, w: bw, h: bh, cx, cy, score };
     }
@@ -324,10 +325,10 @@ export function detectMouthLineInPixels(data, w, h) {
 function detectBakedMouthRect(state, eye) {
   if (typeof document === "undefined" || !eye) return null;
   const box = {
-    x0: eye.cx - eye.eyeW * 1.45,
-    x1: eye.cx + eye.eyeW * 1.45,
-    y0: eye.eyeBottom + eye.eyeH * 0.12,
-    y1: eye.eyeBottom + eye.eyeH * 2.05
+    x0: eye.cx - eye.eyeW * 2.3,
+    x1: eye.cx + eye.eyeW * 2.3,
+    y0: eye.eyeBottom - eye.eyeH * 0.15,
+    y1: eye.eyeBottom + eye.eyeH * 3.1
   };
   const boxW = box.x1 - box.x0, boxH = box.y1 - box.y0;
   if (!(boxW > 8 && boxH > 8)) return null;
@@ -350,7 +351,7 @@ function detectBakedMouthRect(state, eye) {
         ? 1 : 0;
     return faceScore(b) - faceScore(a)
       || b.width * b.height - a.width * a.height;
-  }).slice(0, 3);
+  }).slice(0, 5);
   const scale = Math.min(1, 340 / boxW);
   const cw = Math.max(8, Math.round(boxW * scale));
   const ch = Math.max(8, Math.round(boxH * scale));
@@ -391,14 +392,28 @@ function legacyMouthRect(state) {
 
 export function estimateMouthRect(state) {
   const parts = state.parts || [];
-  const guide = parts.find(p => p.name === "region:mouth");
-  if (guide && guide.width > 0 && guide.height > 0) {
-    return { x: guide.x, y: guide.y, w: guide.width, h: guide.height };
-  }
   const eye = eyeGeometry(state);
+  // ?v=7100: 画素検出を最優先。ガイド矩形 (region:mouth) は
+  // ずれていても従来は検出より優先され、口が右下に浮く原因だった。
   if (eye) {
     const detected = detectBakedMouthRect(state, eye);
     if (detected) return detected;
+  }
+  const guide = parts.find(p => p.name === "region:mouth");
+  if (guide && guide.width > 0 && guide.height > 0) {
+    // ガイドは目の下・中央付近にあるときだけ信じる
+    const gcx = guide.x + guide.width / 2;
+    const gcy = guide.y + guide.height / 2;
+    const plausible = !eye
+      || (Math.abs(gcx - eye.cx) <= eye.eyeW * 1.6
+        && gcy > eye.eyeBottom - eye.eyeH * 0.3
+        && gcy < eye.eyeBottom + eye.eyeH * 3.2);
+    if (plausible) {
+      return { x: guide.x, y: guide.y, w: guide.width, h: guide.height,
+        source: "guide" };
+    }
+  }
+  if (eye) {
     // 検出できない場合は目の下。旧来 (1.15) より少し上寄せ
     return eyeBasedMouthRect(eye, 0.92);
   }
@@ -483,7 +498,7 @@ export function ensureAutoMouthParts(state) {
         && Math.abs(part.y - part.autoMouthPos.y) <= 1.5;
     } else if (legacy) {
       // ?v=6900 生成分: 旧推定の中心付近にあれば未調整とみなす
-      const tol = Math.max(4, part.width * 0.15);
+      const tol = Math.max(8, part.width * 0.7);
       untouched = Math.abs(part.x + part.width / 2
           - (legacy.x + legacy.w / 2)) <= tol
         && Math.abs(part.y + part.height / 2
@@ -500,6 +515,8 @@ export function ensureAutoMouthParts(state) {
       moved++;
     }
     part.autoMouthPos = { x: part.x, y: part.y };
+    part.autoMouthEst = { cx: rectCx, cy: rectCy,
+      source: rect.source || (rect.detected ? "detect" : "eye") };
   }
   if (!missing.length) {
     if (moved) {
@@ -725,7 +742,9 @@ export function ensureSliderBindings(state) {
         const created = state.bindings.find(b => b.targetId === part.id
           && b.parameterId === pid && b.property === "opacity");
         if (created) {
-          created.inputMin = 0; created.inputMax = 1;
+          created.inputMin = 0;
+          // 早めに不透明になって動きが見えるように (?v=7100)
+          created.inputMax = kind === "open" ? 0.65 : 0.8;
           created.outputMin = 0; created.outputMax = 1;
         }
         // パラメータが基準値の間は出さない (初回表示で浮かない)
@@ -733,6 +752,40 @@ export function ensureSliderBindings(state) {
         if (!param || Math.abs(param.value - param.min) < 0.01
             || (pid === "ParamMouthForm" && Math.abs(param.value) < 0.01)) {
           part.opacity = 0;
+        }
+      }
+    }
+  }
+  // ?v=7100: 自動生成口の既存連動も振幅を上げる。
+  // 不透明度は早めに最大へ、開き口は縦・笑い口は横にも動かす。
+  if (!hasNormalMouth) {
+    for (const part of state.parts || []) {
+      if (part.autoGenerated !== "mouth-fix") continue;
+      const kind = isExpressionMouthPart(part, "open") ? "open"
+        : isExpressionMouthPart(part, "smile") ? "smile" : null;
+      if (!kind) continue;
+      const pid = kind === "open" ? "ParamMouthOpenY" : "ParamMouthForm";
+      for (const b of state.bindings) {
+        if (b.targetId === part.id && b.parameterId === pid
+            && b.property === "opacity"
+            && b.outputMin === 0 && b.outputMax === 1
+            && b.inputMax > 0.8) {
+          b.inputMax = kind === "open" ? 0.65 : 0.8;
+        }
+      }
+      const prop = kind === "open" ? "scaleY" : "scaleX";
+      const hasScale = state.bindings.some(b => b.targetId === part.id
+        && b.parameterId === pid && b.property === prop);
+      if (!hasScale) {
+        if (!Number.isFinite(part[prop])) part[prop] = 1;
+        const base = Math.abs(part[prop]) || 1;
+        const [lo, hi] = kind === "open" ? [0.55, 1.3] : [0.88, 1.14];
+        add(part, pid, prop, base * lo - base, base * hi - base, false);
+        const created = state.bindings.find(b => b.targetId === part.id
+          && b.parameterId === pid && b.property === prop);
+        if (created) {
+          created.inputMin = 0; created.inputMax = 1;
+          created.outputMin = base * lo; created.outputMax = base * hi;
         }
       }
     }
@@ -1306,6 +1359,14 @@ function refreshAll(options = {}) {
       // 履歴を先に記録するので、口の自動生成もUndoで戻せる
       recordHistory(state);
       if (!settings.enabled[id] && (id === "talk" || id === "smile")) {
+        // ガイドが顔から大きくずれていれば先に合わせる (?v=7200)
+        try {
+          const aligned = alignGuidesToFace(state,
+            { auto: true, skipHistory: true });
+          if (aligned.reason === "aligned") {
+            toast("ガイドを顔の位置に合わせました");
+          }
+        } catch { /* 読めない画像では従来どおり */ }
         const made = ensureAutoMouthParts(state);
         if (made) toast("口パーツが無かったので、開き口と笑い口を作りました"
           + "（位置はパーツ一覧から調整できます）");
