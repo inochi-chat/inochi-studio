@@ -422,13 +422,22 @@ export function initializeSliderAnim(state) {
     return Object.values(settings.enabled).some(Boolean);
   }
 
-  function applyLive(now = performance.now()) {
+    function applyLive(now = performance.now()) {
     if (startAt === null) startAt = now;
+
     const t = (now - startAt) / 1000 * settings.speed;
     const offsets = autoOffsetsAt(settings, t);
+
+    // 自動動作に関係する全パラメータを毎回更新する
+    // OFFになった動きの古い値も基準値に戻す
     for (const def of SLIDER_PARAMS) {
-      if (!(def.id in offsets)) continue;
-      applySliderValue(state, def.id, base[def.id] + offsets[def.id]);
+      const offset = offsets[def.id] || 0;
+
+      applySliderValue(
+        state,
+        def.id,
+        base[def.id] + offset
+      );
     }
   }
 
