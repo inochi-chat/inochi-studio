@@ -62,7 +62,7 @@ import { initializeClippingMask } from "./ui/clipping-mask.js?v=5900";
 import { initializeAutoMesh } from "./ui/auto-mesh.js?v=5900";
 import { initializeProjectBackup } from "./ui/project-backup.js?v=5900";
 import { initializePartSliders } from "./ui/part-sliders.js?v=5900";
-import { initializeSliderAnim } from "./ui/slider-anim.js?v=6800";
+import { initializeSliderAnim } from "./ui/slider-anim.js?v=6900";
 
 import { initializeSettingsOrganizer } from "./ui/settings-organizer.js?v=5900";
 import { initializeSettingsPanelLayout } from "./ui/settings-panel-layout.js?v=5900";
