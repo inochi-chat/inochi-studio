@@ -1,5 +1,5 @@
 // =========================
-// ガイド自動位置合わせ (?v=7800、?v=8000で🔒固定中を尊重、?v=8300でマーカー手動ドラッグ)
+// ガイド自動位置合わせ (?v=7800、?v=8000で🔒固定中を尊重、?v=8300でマーカー手動ドラッグ、?v=8400で全幅ドラッグ+表情サイズ正規化)
 // 元画像 (1枚絵) の画素を解析して、範囲ガイド (region:*) と
 // 表情差分 (expression:*) を実際の顔パーツ位置へ寄せる。
 // 肌色の塊 → 顔の範囲、その中の暗い/鮮やかな成分の左右ペア → 目、
@@ -518,16 +518,49 @@ export function ensureGuideAlignButton(state, host, opts = {}) {
 // キャンバスの見えている範囲の外なら、画面内の顔らしい位置
 // (左目・右目・口の三角形) に初期配置し直す。純関数でテスト可能。
 // view = {left, top, width, height, zoom, panX, panY} (画面px)。
+// 見た目座標 <-> 画面座標 (?v=8400)。描画 (canvas-renderer) と
+// event-coordinates の screenToWorld と同じ式:
+//   画面 = canvasRect.left/top + 見た目*zoom + pan
+// マーカーは画面全体 (fixed) に出るので、ドラッグ範囲は
+// キャンバス矩形ではなく画面全幅でクランプする。ドロワーが
+// 開いてキャンバスが狭くなっても右端まで動かせる。
+export function worldToScreenPoint(pt, view) {
+  const zoom = view.zoom || 1;
+  return {
+    x: view.left + pt.cx * zoom + (view.panX || 0),
+    y: view.top + pt.cy * zoom + (view.panY || 0)
+  };
+}
+export function screenToWorldPoint(pt, view) {
+  const zoom = view.zoom || 1;
+  return {
+    cx: (pt.x - view.left - (view.panX || 0)) / zoom,
+    cy: (pt.y - view.top - (view.panY || 0)) / zoom
+  };
+}
+export function clampMarkerToScreen(m, view) {
+  const screenW = view.screenWidth || view.left + view.width;
+  const screenH = view.screenHeight || view.top + view.height;
+  const sp = worldToScreenPoint(m, view);
+  sp.x = Math.min(screenW - 28, Math.max(28, sp.x));
+  sp.y = Math.min(screenH - 118, Math.max(28, sp.y));
+  const w = screenToWorldPoint(sp, view);
+  m.cx = w.cx; m.cy = w.cy;
+  return m;
+}
+
 export function placeMarkersInView(markers, view) {
   const zoom = view.zoom || 1;
   const margin = 36;
+  const screenW = view.screenWidth || view.left + view.width;
+  const screenH = view.screenHeight || view.top + view.height;
   const sx = x => view.left + x * zoom + (view.panX || 0);
   const sy = y => view.top + y * zoom + (view.panY || 0);
   const inView = m =>
-    sx(m.cx) >= view.left + margin
-    && sx(m.cx) <= view.left + view.width - margin
-    && sy(m.cy) >= view.top + margin
-    && sy(m.cy) <= view.top + view.height - margin - 90;
+    sx(m.cx) >= margin
+    && sx(m.cx) <= screenW - margin
+    && sy(m.cy) >= margin
+    && sy(m.cy) <= screenH - margin - 90;
   if (markers.every(inView)) return { markers, relocated: false };
   // 画面内の初期位置 (下部シートに隠れない高さに置く)
   const defaults = {
@@ -539,8 +572,8 @@ export function placeMarkersInView(markers, view) {
       || [0.36 + 0.14 * (i % 3), 0.34 + 0.13 * Math.floor(i / 3)];
     return {
       ...m,
-      cx: (view.width * slot[0] - (view.panX || 0)) / zoom,
-      cy: (view.height * slot[1] - (view.panY || 0)) / zoom
+      cx: (screenW * slot[0] - view.left - (view.panX || 0)) / zoom,
+      cy: (screenH * slot[1] - view.top - (view.panY || 0)) / zoom
     };
   });
   return { markers: placed, relocated: true };
@@ -575,16 +608,13 @@ export function showGuideAlignPreview(state, preview, onApply) {
   // ドラッグで動かせるマーカー状態 (見た目座標)。
   // 検出位置が画面外なら画面内の初期位置へ寄せる (?v=8300)。
   const view = { left: rect.left, top: rect.top,
-    width: rect.width, height: rect.height, zoom, panX, panY };
+    width: rect.width, height: rect.height, zoom, panX, panY,
+    screenWidth: innerWidth, screenHeight: innerHeight };
   const { markers, relocated } = placeMarkersInView(
     preview.markers.map(m => ({ ...m })), view);
-  // ドラッグでも画面外へ出さないための見た目座標の範囲
-  const clampMarker = m => {
-    m.cx = Math.min((rect.width - 28 - panX) / zoom,
-      Math.max((28 - panX) / zoom, m.cx));
-    m.cy = Math.min((rect.height - 118 - panY) / zoom,
-      Math.max((28 - panY) / zoom, m.cy));
-  };
+  // ドラッグ範囲は画面座標で全幅 (?v=8400)。キャンバス矩形で
+  // クランプするとドロワー分だけ右へ動かせなくなる。
+  const clampMarker = m => clampMarkerToScreen(m, view);
   const note = document.createElement("span");
   const apply = document.createElement("button");
   let dragged = false;
@@ -895,6 +925,16 @@ export function alignGuidesToFace(state, opts = {}) {
       if (targets[name] && Number.isFinite(pos?.cx)
           && Number.isFinite(pos?.cy)) {
         targets[name] = { ...targets[name], cx: pos.cx, cy: pos.cy };
+        // 手で合わせた場合は検出サイズを信じず、既存ガイドの
+        // 大きさを表情正規化の基準にする (?v=8400)。
+        const g = guides.find(p => partName(p) === name);
+        if (g) {
+          const gs = partVisualSize(g);
+          if (gs.w > 4 && gs.h > 4) {
+            targets[name].w = gs.w;
+            targets[name].h = gs.h;
+          }
+        }
       }
     }
   }
@@ -929,18 +969,14 @@ export function alignGuidesToFace(state, opts = {}) {
     const t = targets[`region:${suffix}`];
     if (!t) continue;
     const size = partVisualSize(part);
-    // 顔全体サイズの表情差分 (大きな顔の重なり) は中心合わせから
-    // 除外する。肌色パッチの透明化は描画側 (part-renderer) の
-    // キーイングに任せ、ここでは動かさない (?v=7800)。
-    if (size.w > faceBox.w * 0.85 || size.h > faceBox.h * 0.85) {
-      excludedExpressions++;
-      continue;
-    }
-    // ガイドに対して大きすぎる表情は、中心を保ったまま
-    // ガイドの約1.8倍までに縮める (適用時に scale を寄せる)。
+    // ?v=8400: 表情差分の大きさをガイドサイズへ正規化する。
+    // 顔全体サイズの差分をそのまま中心合わせすると、大きな
+    // 半透明の顔が重なって見える。除外せず、中心を保ったまま
+    // ガイドの約1.25倍 (横) / 1.8倍 (縦) に収まるまで縮める。
+    // 既に収まっている表情は大きさを変えない。
     let clampScale = 1;
-    if (size.w > t.w * 1.8) clampScale = Math.min(clampScale, t.w * 1.8 / size.w);
-    if (size.h > t.h * 2.6) clampScale = Math.min(clampScale, t.h * 2.6 / size.h);
+    if (size.w > t.w * 1.25) clampScale = Math.min(clampScale, t.w * 1.25 / size.w);
+    if (size.h > t.h * 1.8) clampScale = Math.min(clampScale, t.h * 1.8 / size.h);
     const pc = partVisualCenter(part);
     const dx = t.cx - pc.x;
     const dy = t.cy - pc.y;
@@ -979,10 +1015,6 @@ export function alignGuidesToFace(state, opts = {}) {
   };
   for (const { part, dx, dy, t, from } of exprPlan) {
     if (!inFace(t.cx, t.cy, 0.6)) targetImplausible = true;
-    const size = partVisualSize(part);
-    if (size.w > faceBox.w * 0.9 || size.h > faceBox.h * 0.9) {
-      targetImplausible = true; // 除外漏れの保険
-    }
     if (Math.hypot(dx, dy)
         > Math.max(faceDiag * 1.6, baseBox.h * 0.45)) {
       currentFar = true;
@@ -1064,7 +1096,7 @@ export function alignGuidesToFace(state, opts = {}) {
       maxDelta, reason: "implausible" };
   }
   if (!plan.length && !missing.length && !exprPlan.length) {
-    state.showRegionGuides = true;
+    state.showRegionGuides = false;
     state.requestRender?.();
     return { moved: 0, created: 0, confidence: found.confidence,
       excludedExpressions, skippedLocked, reason: "already-aligned" };
@@ -1134,7 +1166,9 @@ export function alignGuidesToFace(state, opts = {}) {
     expressionsMoved++;
     moved++;
   }
-  state.showRegionGuides = true;
+  // 適用後はガイド矩形を隠す (?v=8400)。保存データの visible は
+  // 変えず、画面状態だけOFFにする。
+  state.showRegionGuides = false;
   state.refreshPartList?.();
   state.requestRender?.();
   return { moved, created, expressionsMoved, excludedExpressions,
