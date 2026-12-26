@@ -1,7 +1,7 @@
 
 import {
   renderPartForExport
-} from "./export-renderer.js";
+} from "./export-renderer.js?v=6800";
 
 // =========================
 // 共通
