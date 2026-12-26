@@ -339,9 +339,18 @@ export function removeDeformer(state, deformerId) {
     }
   }
 
+  // 連動の孤児を消す
+  if (Array.isArray(state.bindings)) {
+    state.bindings = state.bindings.filter(b =>
+      !(b.targetType === "deformer" && b.targetId === deformerId));
+  }
   for (const child of state.deformers) {
     if (child.parentId === deformerId) {
-      child.parentId = null;
+      child.parentId = deformer.parentId || null;
+      if (deformer.parentId) {
+        const gp = getDeformerById(state, deformer.parentId);
+        if (gp && !(gp.children || []).includes(child.id)) (gp.children ||= []).push(child.id);
+      }
     }
 
     child.children = (child.children || []).filter(
@@ -358,8 +367,7 @@ export function removeDeformer(state, deformerId) {
   }
 
   if (manager.selectedDeformerId === deformerId) {
-    manager.selectedDeformerId =
-      state.deformers[0]?.id || null;
+    manager.selectedDeformerId = null;
   }
 
   recordHistory(state);
