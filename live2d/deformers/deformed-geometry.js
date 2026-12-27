@@ -3,7 +3,7 @@ import {
   getWorldTransform,
   transformPoint,
   inverseTransformPoint
-} from "./deformer-transform.js";
+} from "./deformer-transform.js?v=10100";
 
 // パーツに適用されているワープデフォーマーを取得
 export function getPartWarpDeformer(state, partId) {
