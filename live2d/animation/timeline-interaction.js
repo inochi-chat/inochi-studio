@@ -4,15 +4,15 @@ import {
   positionToTime,
   setTimelineScroll,
   setTimelineZoom
-} from "./timeline-manager.js";
+} from "./timeline-manager.js?v=10100";
 
 import {
   seekAnimation
-} from "./animation-playback.js";
+} from "./animation-playback.js?v=10100";
 
 import {
   findKeyframeAtPosition
-} from "./keyframe-interaction.js";
+} from "./keyframe-interaction.js?v=10100";
 
 export function initializeTimelineInteraction(state, canvas) {
   if (!canvas) {
