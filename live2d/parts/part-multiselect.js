@@ -13,11 +13,11 @@ import { recordHistory } from "../core/history-manager.js";
 import {
   openCreateMoveGroupDialog,
   refreshMoveGroupTransformBar
-} from "./part-move-groups.js?v=9200";
+} from "./part-move-groups.js?v=9300";
 // ?v=9200: バーに「🖼 複製して結合」を追加（元パーツは消さない）
 import {
   openDuplicateMergeDialog
-} from "./part-duplicate-merge.js?v=9200";
+} from "./part-duplicate-merge.js?v=9300";
 
 export function ensureMultiSelect(state) {
   if (!state) return state;
