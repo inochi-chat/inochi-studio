@@ -5,11 +5,11 @@
 // 大きさ・横だけ・縦だけ・回転をスライダーと数値で調整できる。
 // 左右反転（scaleX がマイナス）の符号は保ったまま大きさだけ変える。
 // main.js に2行足すだけ:
-//   import { initializeScaleTool } from "./ui/scale-tool.js?v=1900";
+//   import { initializeScaleTool } from "./ui/scale-tool.js?v=10100";
 //   initializeScaleTool(state);
 // =========================
 
-import { recordHistory } from "../core/history-manager.js";
+import { recordHistory } from "../core/history-manager.js?v=10100";
 
 export const MIN_SCALE = 0.05;
 export const MAX_SCALE = 5;
