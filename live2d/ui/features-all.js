@@ -22,6 +22,9 @@ import {
   repairRig, isHeadPart, estimateNeckPivot,
   mouthRole, MOUTH_OPEN_SCALE
 } from "../parameters/rig-anchors.js?v=7600";
+// 第3段階 案A (?v=8800): 完了モーダルから第2段階抽出プレビューを開く。
+// 実行中には抽出せず、自動適用もしない (プレビューで選んだ分だけ生成)。
+import { openStage2Modal } from "./stage2-extract.js?v=8800";
 
 export const EXPRESSIONS = [
   { key: "smile", label: "😊 笑顔" },
@@ -1628,6 +1631,9 @@ async function oneTapComplete(state) {
         <button type="button" data-act="export">通常書き出し</button>
         <button type="button" data-act="close">閉じる</button>
       </div>
+      <div class="features-all-row onetap-actions3" style="display:none">
+        <button type="button" data-act="stage2">👁 不足パーツを画像から補う（プレビュー）</button>
+      </div>
       <p class="features-all-note">手作りパーツ・既存メッシュ・連動は壊しません。
       undo（↶）で一発完成前に戻れます。</p>
     </div>`;
@@ -1656,10 +1662,20 @@ async function oneTapComplete(state) {
   }
   modal.querySelector(".onetap-actions").style.display = "";
   modal.querySelector(".onetap-actions2").style.display = "";
+  modal.querySelector(".onetap-actions3").style.display = "";
   modal.addEventListener("click", async event => {
     const act = event.target.dataset?.act;
     if (!act) return;
     if (act === "close") modal.remove();
+    if (act === "stage2") {
+      // 押したときだけ抽出プレビューを開く。候補生成・キャンセルでは
+      // プロジェクトは変わらず、適用は別履歴になる (Undoで抽出だけ戻せる)。
+      try {
+        openStage2Modal(state, toast);
+      } catch (error) {
+        toast(`プレビューを開けませんでした（${error.message}）`);
+      }
+    }
     if (act === "preview") openMotionPreview(state);
     if (act === "export") {
       try {
