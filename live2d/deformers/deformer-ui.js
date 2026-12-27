@@ -1,5 +1,5 @@
 
-import { recordHistory } from "../core/history-manager.js";
+import { recordHistory } from "../core/history-manager.js?v=10100";
 import {
   createDeformer,
   getAllDeformers,
@@ -8,17 +8,17 @@ import {
   renameDeformer,
   setDeformerVisibility,
   setDeformerLocked
-} from "./deformer-manager.js";
+} from "./deformer-manager.js?v=10100";
 
 import {
   setDeformerParent,
   getDeformerAncestors,
   isDeformerDescendant
-} from "./deformer-hierarchy.js";
+} from "./deformer-hierarchy.js?v=10100";
 
 import {
   setDeformerRotation
-} from "./deformer-transform.js";
+} from "./deformer-transform.js?v=10100";
 
 export function initializeDeformerUI(state) {
   const list = document.getElementById("deformerList");
