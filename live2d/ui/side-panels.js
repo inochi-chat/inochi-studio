@@ -885,3 +885,98 @@ export function initializeSidePanels(state) {
 
   applyViewport();
 }
+
+
+/* =====================================
+   上部メニューを2段構成に統一
+   ===================================== */
+
+@media (max-width: 820px) {
+
+  /* 上部メニュー全体 */
+  .editor-menu {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 5px !important;
+
+    height: 48px !important;
+    min-height: 48px !important;
+    padding: 4px 8px !important;
+
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    white-space: nowrap !important;
+
+    background: #171717 !important;
+    border-top: 1px solid #303030 !important;
+    border-bottom: 1px solid #303030 !important;
+    box-sizing: border-box !important;
+  }
+
+  /* カテゴリアイコン列 */
+  .editor-menu .side-rail {
+    position: static !important;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 4px !important;
+
+    flex: 0 0 auto !important;
+    width: auto !important;
+    height: 100% !important;
+    padding: 0 6px !important;
+    margin: 0 !important;
+
+    overflow: visible !important;
+    background: transparent !important;
+    border: 0 !important;
+  }
+
+  /* カテゴリボタン */
+  .editor-menu .side-rail-btn {
+    display: inline-flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 4px !important;
+
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-width: 42px !important;
+    height: 36px !important;
+    min-height: 36px !important;
+
+    padding: 0 8px !important;
+    margin: 0 !important;
+
+    color: #eeeeee !important;
+    background: #292929 !important;
+    border: 1px solid #414141 !important;
+    border-radius: 8px !important;
+
+    font-size: 12px !important;
+    white-space: nowrap !important;
+  }
+
+  /* アイコン */
+  .editor-menu .side-rail-icon {
+    font-size: 16px !important;
+    line-height: 1 !important;
+  }
+
+  /* 選択中 */
+  .editor-menu .side-rail-btn.active {
+    color: #ffffff !important;
+    background: #713d65 !important;
+    border-color: #d58ac4 !important;
+  }
+
+  /* 余白用の部品を非表示 */
+  .editor-menu .side-rail-spacer {
+    display: none !important;
+  }
+}
