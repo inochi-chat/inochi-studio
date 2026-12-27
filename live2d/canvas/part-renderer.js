@@ -25,7 +25,7 @@ import { drawPaintStrokes } from "./paint-renderer.js";
 // （個別 part.visible は変えず、ここで AND する）
 import {
   isPartHiddenByMoveGroup
-} from "../parts/part-move-groups.js?v=9300";
+} from "../parts/part-move-groups.js?v=9400";
 // ?v=9200: 複製して結合の合成用に対象だけ描く入口を追加
 // （描画本体 drawPartLayer は無変更）
 
