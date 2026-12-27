@@ -1708,3 +1708,13 @@ body.side-panels-on .timeline-panel {
 .feature-group .feature-grid button {
   min-height: 44px;
 }
+
+/* ?v=9600: ✨便利／🌟新機能の見出しトグルを効くようにする。
+   上の強制表示（.settings-organizer-content[hidden] を block）が
+   この2セクションでは折りたたみを無効化し、押しても変わらなかった。
+   ドロワーを開き直すと side-panels が必ず表示に戻すので、
+   閉じたまま埋もれることはない。他セクションは今までどおり。 */
+.side-pane #featurePack .settings-organizer-content[hidden],
+.side-pane #featuresAllPanel .settings-organizer-content[hidden] {
+  display: none !important;
+}
