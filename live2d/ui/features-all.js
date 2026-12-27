@@ -10,14 +10,14 @@ import { createPart } from "../parts/part-manager.js";
 import {
   applyChatRigPreset,
   downloadChatCharacter
-} from "../core/chat-link.js?v=7600";
+} from "../core/chat-link.js?v=9400";
 import { generateMesh } from "../mesh/mesh-generator.js";
 import { recordHistory } from "../core/history-manager.js";
 import {
   buildLightData,
   formatSize,
   LIGHT_PRESETS
-} from "./light-export.js";
+} from "./light-export.js?v=9400";
 import {
   repairRig, isHeadPart, estimateNeckPivot,
   mouthRole, MOUTH_OPEN_SCALE
