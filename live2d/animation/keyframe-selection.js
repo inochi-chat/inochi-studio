@@ -2,15 +2,15 @@
 import {
   selectKeyframe,
   clearKeyframeSelection
-} from "./keyframe-editor.js";
+} from "./keyframe-editor.js?v=10100";
 
 import {
   timeToPosition
-} from "./timeline-manager.js";
+} from "./timeline-manager.js?v=10100";
 
 import {
   findKeyframeAtPosition
-} from "./keyframe-interaction.js";
+} from "./keyframe-interaction.js?v=10100";
 
 export function initializeKeyframeSelection(state, canvas) {
   if (!canvas) {
