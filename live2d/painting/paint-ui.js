@@ -3,14 +3,14 @@ import {
   setPaintSettings,
   clearPartPaint,
   setSymmetrySettings
-} from "./paint-manager.js";
+} from "./paint-manager.js?v=10100";
 
 import {
   initializePalette,
   getPaletteColors,
   addPaletteColor,
   removePaletteColor
-} from "./palette-manager.js";
+} from "./palette-manager.js?v=10100";
 
 const COLOR_PRESETS = [
   "#ff6699", "#ff3366", "#ff9900",
