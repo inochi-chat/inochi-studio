@@ -1,5 +1,5 @@
 
-import { getSelectedAnimation } from "./animation-manager.js";
+import { getSelectedAnimation } from "./animation-manager.js?v=10100";
 
 import {
   getAllTracks,
@@ -8,9 +8,9 @@ import {
   setTrackEnabled,
   clearTrackKeyframes,
   reorderTrack
-} from "./animation-track.js";
+} from "./animation-track.js?v=10100";
 
-import { recordHistory } from "../core/history-manager.js";
+import { recordHistory } from "../core/history-manager.js?v=10100";
 
 export function initializeTrackUI(state, parent) {
   if (!parent) return null;
