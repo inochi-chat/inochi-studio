@@ -1,3 +1,4 @@
+
 import { createEditorState } from "./core/editor-state.js?v=8900";
 import { initializeEditor } from "./core/editor-init.js?v=9700";
 import { renderCanvas } from "./canvas/canvas-renderer.js?v=9700";
@@ -37,7 +38,6 @@ import { initializeEditorMenu } from "./ui/editor-menu.js?v=5900";
 import { initializeChatLink } from "./core/chat-link.js?v=9400";
 
 import { initializeMobileUsability } from "./ui/mobile-usability.js?v=7600";
-import { initializeTopBar } from "./ui/topbar.js?v=5900";
 
 import { initializeFeaturePack } from "./ui/feature-pack.js?v=9400";
 import { initializeFeaturesAll } from "./ui/features-all.js?v=8800";
@@ -71,26 +71,31 @@ import { initializeUsabilityPolish } from "./ui/usability-polish.js?v=5900";
 import { initializeFeatureDrawerGroups } from "./ui/feature-drawer-groups.js?v=9600";
 import { installAppDialog, showAppMessage } from "./ui/app-dialog.js?v=5900";
 
-// alert をアプリ内ダイアログへ（confirm/prompt は同期戻り値のため標準のまま）
 installAppDialog();
 
-// 未処理エラーを黙って落とさず、控えめに知らせる（連発時は間引く）
 let lastErrorShownAt = 0;
+
 function reportUnhandledError(error) {
   const message = String(error?.message || error || "");
-  // ブラウザ内部の無害な通知は出さない
+
   if (!message || message.includes("ResizeObserver loop")) return;
+
   const now = Date.now();
   if (now - lastErrorShownAt < 10000) return;
+
   lastErrorShownAt = now;
+
   showAppMessage(
     "エラーが起きました。作業は自動保存されていることが多いので、"
     + "おかしければ画面を再読み込みして「続きから作る」を選んでね。\n"
-    + `（${message.slice(0, 200)}）`);
+    + `（${message.slice(0, 200)}）`
+  );
 }
+
 window.addEventListener("error", event => {
   reportUnhandledError(event.error || event.message);
 });
+
 window.addEventListener("unhandledrejection", event => {
   reportUnhandledError(event.reason);
 });
@@ -115,15 +120,20 @@ function startEditor() {
   state.safeInit = safe;
 
   try {
-    // スマホUI
-    safe("スマホUI", () => initializeMobileUsability(state));
-    safe("タブバー", () => initializeTopBar(state));
+    // モバイル操作・自動保存・復元
+    // 古いタブバーは初期化しない
+    safe("スマホ操作・自動保存", () =>
+      initializeMobileUsability(state)
+    );
 
-    // パーツグループを先に (一覧の初回描画にグループを出す)
+    // パーツグループ
     safe("パーツグループ", () => initializePartGroups(state));
+
     // エディター本体
     safe("エディター本体", () => initializeEditor(state));
     state.refreshPartList?.();
+
+    // 履歴管理
     safe("履歴管理", () => initializeHistory(state));
     safe("履歴操作", () => initializeHistoryControls(state));
 
@@ -155,10 +165,12 @@ function startEditor() {
 
     // 描画処理
     let renderQueued = false;
+
     state.requestRender = () => {
       if (renderQueued) return;
 
       renderQueued = true;
+
       requestAnimationFrame(() => {
         renderQueued = false;
         syncCanvasEmpty();
@@ -187,11 +199,13 @@ function startEditor() {
     safe("タイムラインUI", () => initializeTimelineUI(state));
 
     // プロジェクト操作
-    safe("プロジェクト操作", () => initializeProjectControls(
-      state,
-      renderParameterUI,
-      initializeHistory
-    ));
+    safe("プロジェクト操作", () =>
+      initializeProjectControls(
+        state,
+        renderParameterUI,
+        initializeHistory
+      )
+    );
 
     // エディターメニュー
     safe("エディターメニュー", () => initializeEditorMenu());
@@ -206,7 +220,9 @@ function startEditor() {
     // AI画像編集
     safe("AI切り抜き", () => initializeAiCutout(state));
     safe("シート分割", () => initializeSheetSlicer(state));
-    safe("シートパーツ読み込み", () => initializeSheetPartsImport(state));
+    safe("シートパーツ読み込み", () =>
+      initializeSheetPartsImport(state)
+    );
     safe("画像修復", () => initializeInpaint(state));
 
     // 選択・編集ツール
@@ -232,12 +248,15 @@ function startEditor() {
     safe("設定整理", () => initializeSettingsOrganizer());
     safe("設定パネル配置", () => initializeSettingsPanelLayout());
 
-    // サイドパネル（セクション移動のため最後に初期化する）
+    // 新しいサイドパネル
+    // セクション移動が必要なので最後に初期化
     safe("サイドパネル", () => initializeSidePanels(state));
+
     safe("短い文言", () => initializeShortLabels());
     safe("操作性", () => initializeUsabilityPolish());
-    // ✨便利／🌟新機能の小見出し整理 (?v=9600、移動のみ)
-    safe("便利ドロワー整理", () => initializeFeatureDrawerGroups());
+    safe("便利ドロワー整理", () =>
+      initializeFeatureDrawerGroups()
+    );
 
     console.log("Inochi Studio 起動処理完了");
   } catch (error) {
