@@ -4,11 +4,11 @@
 // 周りの肌色で自動で埋める。髪・服の隠れた部分にも使える。
 // 全部端末内で処理（無料・外部送信なし）。
 // main.js に2行足すだけ:
-//   import { initializeInpaint } from "./ui/inpaint.js?v=1500";
+//   import { initializeInpaint } from "./ui/inpaint.js?v=10100";
 //   initializeInpaint(state);
 // =========================
 
-import { createPart } from "../parts/part-manager.js";
+import { createPart } from "../parts/part-manager.js?v=10100";
 
 function toast(message) {
   let el = document.getElementById("featureToast");
