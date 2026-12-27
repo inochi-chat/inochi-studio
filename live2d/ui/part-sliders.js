@@ -10,12 +10,12 @@
 // 「試しにまばたきを作る」で目のパーツにキーフレームを自動で打つ。
 //
 // main.js に2行足すだけ:
-//   import { initializePartSliders } from "./ui/part-sliders.js?v=3700";
+//   import { initializePartSliders } from "./ui/part-sliders.js?v=10100";
 //   safe("パーツスライダー", () => initializePartSliders(state));
 // =========================
 
-import { recordHistory } from "../core/history-manager.js";
-import { recordPart } from "../animation/animation-recorder.js";
+import { recordHistory } from "../core/history-manager.js?v=10100";
+import { recordPart } from "../animation/animation-recorder.js?v=10100";
 
 // ---------- 純粋ロジック（テスト用に export） ----------
 
