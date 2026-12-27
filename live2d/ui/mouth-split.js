@@ -107,6 +107,27 @@ export function applyTapEdit(split, role, mode, selection, opaque, w, h) {
   }
   return { ok: true };
 }
+// プレビュー表示座標 → 画像座標。表示を拡大しても rect 基準で正しく変換する。
+export function tapPointToImage(clientX, clientY, rect, w, h) {
+  if (!rect || !rect.width || !rect.height) return null;
+  return {
+    x: (clientX - rect.left) / rect.width * w,
+    y: (clientY - rect.top) / rect.height * h
+  };
+}
+// タップ結果をモーダル内ステータス行へ出す文言。全タップ経路で必ず何か返す。
+export function describeTapEdit({ ok, reason, mode, label,
+  beforeCount, afterCount, selectionCount }) {
+  if (!selectionCount) return "そこは透明で選択できません";
+  if (!ok) return reason || "そのタップでは変更できませんでした";
+  const delta = afterCount - beforeCount;
+  if (mode === "subtract") {
+    if (delta < 0) return `${-delta}pxを${label}から引きました`;
+    return `${label}には入っていない場所です。別のパーツボタンを選んでね`;
+  }
+  if (delta > 0) return `${delta}pxを${label}に足しました`;
+  return `既に${label}に入っています。別のパーツボタンを選んでね`;
+}
 function refreshPart(part, opaque, w, h) {
   part.mask = featherMask(part.raw, opaque, w, h);
   const st = maskStats(part.raw, w, h);
@@ -766,8 +787,8 @@ function showPreview(state, toast, source, srcCanvas, imageData, split) {
     <h2>👄 口を上唇・下唇・中に分ける</h2>
     <p class="feature-note"></p>
     <div style="text-align:center">
-      <canvas class="ms-overlay" style="max-width:100%;max-height:220px;
-        width:auto;height:auto;touch-action:manipulation;border-radius:8px;
+      <canvas class="ms-overlay" style="width:100%;height:auto;
+        touch-action:manipulation;border-radius:8px;
         background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/20px 20px">
       </canvas>
       <div style="font-size:13px;padding:4px 0">
@@ -776,6 +797,11 @@ function showPreview(state, toast, source, srcCanvas, imageData, split) {
         <span style="color:#2563eb">■</span>口の中
         （画像をタップで自動選択して直せます）
       </div>
+    </div>
+    <div class="ms-status" aria-live="polite" style="min-height:44px;
+      display:flex;align-items:center;justify-content:center;text-align:center;
+      font-size:16px;font-weight:bold;color:#333;background:#fff0f6;
+      border:1px solid #f3c6d8;border-radius:12px;padding:8px;margin:6px 0">
     </div>
     <div class="ms-roles" style="display:flex;gap:6px;flex-wrap:wrap"></div>
     <div style="display:flex;gap:6px;padding:6px 0">
@@ -797,7 +823,15 @@ function showPreview(state, toast, source, srcCanvas, imageData, split) {
   const note = modal.querySelector(".feature-note");
   const list = modal.querySelector(".ms-list");
   const overlay = modal.querySelector(".ms-overlay");
+  const status = modal.querySelector(".ms-status");
   overlay.width = iw; overlay.height = ih;
+  // 小さい口でもタップしやすいよう横幅いっぱいに拡大する。
+  // 縦長素材で画面を占めすぎないよう、表示高さ約360px相当で頭打ちにする。
+  overlay.style.width = `min(100%, ${Math.max(220,
+    Math.round(360 * iw / Math.max(1, ih)))}px)`;
+  let tapMarker = null;
+  let markerTimer = null;
+  const setStatus = text => { status.textContent = text; };
   let current = split;
   let activeRole = current.parts.some(p => p.role === "inner")
     ? "inner" : "upper";
@@ -823,6 +857,32 @@ function showPreview(state, toast, source, srcCanvas, imageData, split) {
     tmp.width = iw; tmp.height = ih;
     tmp.getContext("2d").putImageData(od, 0, 0);
     ctx.drawImage(tmp, 0, 0);
+    if (tapMarker) {
+      const r = Math.max(6, Math.min(iw, ih) * 0.06);
+      ctx.save();
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = Math.max(3, r * 0.35);
+      ctx.beginPath(); ctx.arc(tapMarker.x, tapMarker.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#e11d63"; ctx.lineWidth = Math.max(2, r * 0.2);
+      ctx.beginPath(); ctx.arc(tapMarker.x, tapMarker.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(tapMarker.x - r, tapMarker.y);
+      ctx.lineTo(tapMarker.x + r, tapMarker.y);
+      ctx.moveTo(tapMarker.x, tapMarker.y - r);
+      ctx.lineTo(tapMarker.x, tapMarker.y + r);
+      ctx.stroke();
+      ctx.restore();
+    }
+  };
+  const showTapMarker = (x, y) => {
+    tapMarker = { x, y };
+    drawOverlay();
+    if (markerTimer) clearTimeout(markerTimer);
+    markerTimer = setTimeout(() => {
+      tapMarker = null;
+      if (modal.isConnected) drawOverlay();
+    }, 800);
   };
   const renderRoles = () => {
     const box = modal.querySelector(".ms-roles");
@@ -836,6 +896,8 @@ function showPreview(state, toast, source, srcCanvas, imageData, split) {
           ? "background:#f9a8c9;font-weight:bold" : "");
       btn.addEventListener("click", () => {
         activeRole = part.role; renderRoles();
+        setStatus(`画像をタップすると自動選択して「${part.label}」に`
+          + (tapMode === "add" ? "足します" : "から引きます"));
       });
       box.appendChild(btn);
     }
@@ -845,26 +907,45 @@ function showPreview(state, toast, source, srcCanvas, imageData, split) {
       btn.style.fontWeight = tapMode === mode ? "bold" : "";
     }
   };
+  const activeLabel = () =>
+    current.parts.find(p => p.role === activeRole)?.label || "パーツ";
   modal.querySelector(".ms-add").addEventListener("click", () => {
     tapMode = "add"; renderRoles();
+    setStatus(`画像をタップすると自動選択して「${activeLabel()}」に足します`);
   });
   modal.querySelector(".ms-sub").addEventListener("click", () => {
     tapMode = "subtract"; renderRoles();
+    setStatus(`画像をタップすると自動選択して「${activeLabel()}」から引きます`);
   });
   overlay.addEventListener("pointerdown", e => {
-    const rect = overlay.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const x = (e.clientX - rect.left) / rect.width * iw;
-    const y = (e.clientY - rect.top) / rect.height * ih;
+    e.preventDefault();
+    const point = tapPointToImage(e.clientX, e.clientY,
+      overlay.getBoundingClientRect(), iw, ih);
+    if (!point) {
+      setStatus("タップ位置を読み取れませんでした。もう一度タップしてね");
+      return;
+    }
+    const { x, y } = point;
+    const target = current.parts.find(p => p.role === activeRole);
+    const label = target?.label || "パーツ";
+    const beforeCount = target?.count || 0;
     const selection = mouthTapSelection(imageData.data, iw, ih, x, y);
-    if (!selection.some(v => v)) {
-      toast?.("そこは透明で選択できませんでした");
+    let selectionCount = 0;
+    for (const v of selection) if (v) selectionCount++;
+    if (!selectionCount) {
+      setStatus(describeTapEdit({ ok: false, mode: tapMode, label,
+        beforeCount, afterCount: beforeCount, selectionCount }));
+      showTapMarker(x, y);
       return;
     }
     const result = applyTapEdit(current, activeRole, tapMode,
       selection, current.opaque, iw, ih);
-    if (!result.ok) { toast?.(result.reason); return; }
-    render();
+    const afterCount = current.parts
+      .find(p => p.role === activeRole)?.count || 0;
+    setStatus(describeTapEdit({ ok: result.ok, reason: result.reason,
+      mode: tapMode, label, beforeCount, afterCount, selectionCount }));
+    if (result.ok) render();
+    showTapMarker(x, y);
   });
 
   const render = () => {
@@ -907,11 +988,18 @@ function showPreview(state, toast, source, srcCanvas, imageData, split) {
     }
   };
   render();
+  setStatus(`画像をタップすると自動選択して「${activeLabel()}」に足します`);
 
   modal.querySelector(".ms-shift").addEventListener("input", e => {
     const next = splitMouthPixels(imageData.data, iw, ih,
       { shift: Number(e.target.value) });
-    if (next.ok) { current = next; render(); }
+    if (next.ok) {
+      current = next; render();
+      setStatus("境界を動かしました（タップ修正はリセット）。"
+        + `画像をタップすると「${activeLabel()}」を直せます`);
+    } else {
+      setStatus(next.reason || "その境界では分けられませんでした");
+    }
   });
   modal.querySelector(".feature-close")
     .addEventListener("click", () => modal.remove());
