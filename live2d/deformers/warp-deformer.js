@@ -1,13 +1,29 @@
-const MIN_GRID = 1;
-const MAX_GRID = 12;
 
-function clampGrid(value, fallback) {
+function clampInteger(value, min, max, fallback) {
   const number = Number(value);
-  if (!Number.isFinite(number)) return fallback;
-  return Math.max(MIN_GRID, Math.min(MAX_GRID, Math.floor(number)));
+
+  if (!Number.isFinite(number)) {
+    return fallback;
+  }
+
+  return Math.max(
+    min,
+    Math.min(max, Math.floor(number))
+  );
 }
 
-function isValidGrid(warp) {
+function createVertex(x, y, index) {
+  return {
+    id: `warp_vertex_${index + 1}`,
+    x,
+    y,
+    originalX: x,
+    originalY: y,
+    locked: false
+  };
+}
+
+function isValidWarp(warp) {
   return Boolean(
     warp &&
     Array.isArray(warp.vertices) &&
@@ -15,101 +31,333 @@ function isValidGrid(warp) {
     Number.isInteger(warp.rows) &&
     warp.columns >= 1 &&
     warp.rows >= 1 &&
-    warp.vertices.length === (warp.columns + 1) * (warp.rows + 1)
+    warp.vertices.length ===
+      (warp.columns + 1) * (warp.rows + 1)
   );
 }
 
-// 格子を変更しても、元の格子が持つ変位を正規化座標上で補間して引き継ぐ。
-// 頂点IDとロック状態は格子再構築で変わるため、呼び出し側で事前確認する。
-export function resizeWarpGridPreservingDeformation(warp, columns, rows) {
-  if (!isValidGrid(warp)) {
-    return { success: false, changed: false, reason: "invalid-grid" };
+export function createWarpDeformer(options = {}) {
+  const columns = clampInteger(
+    options.columns,
+    1,
+    30,
+    2
+  );
+
+  const rows = clampInteger(
+    options.rows,
+    1,
+    30,
+    2
+  );
+
+  const width = Number.isFinite(options.width)
+    ? Math.max(1, options.width)
+    : 200;
+
+  const height = Number.isFinite(options.height)
+    ? Math.max(1, options.height)
+    : 200;
+
+  const vertices = [];
+
+  for (let row = 0; row <= rows; row++) {
+    for (let column = 0; column <= columns; column++) {
+      const x = (width / columns) * column;
+      const y = (height / rows) * row;
+
+      vertices.push(
+        createVertex(x, y, vertices.length)
+      );
+    }
   }
 
-  const nextColumns = clampGrid(columns, warp.columns);
-  const nextRows = clampGrid(rows, warp.rows);
-  const oldColumns = warp.columns;
-  const oldRows = warp.rows;
-  const width = Number.isFinite(warp.width) && warp.width > 0 ? warp.width : 200;
-  const height = Number.isFinite(warp.height) && warp.height > 0 ? warp.height : 200;
-  const lockedVertexCount = warp.vertices.filter(vertex => vertex?.locked).length;
+  return {
+    type: "warp",
+    width,
+    height,
+    columns,
+    rows,
+    vertices
+  };
+}
 
-  if (nextColumns === oldColumns && nextRows === oldRows) {
-    return { success: true, changed: false, lockedVertexCount };
+export function getWarpVertex(warp, index) {
+  if (
+    !isValidWarp(warp) ||
+    !Number.isInteger(index) ||
+    index < 0 ||
+    index >= warp.vertices.length
+  ) {
+    return null;
   }
 
-  const getDisplacement = (column, row) => {
-    const vertex = warp.vertices[row * (oldColumns + 1) + column];
-    if (!vertex || !Number.isFinite(vertex.x) || !Number.isFinite(vertex.y)) {
-      return null;
+  return warp.vertices[index] || null;
+}
+
+export function getWarpVertexIndex(warp, column, row) {
+  if (
+    !warp ||
+    !Number.isInteger(column) ||
+    !Number.isInteger(row) ||
+    column < 0 ||
+    row < 0 ||
+    column > warp.columns ||
+    row > warp.rows
+  ) {
+    return -1;
+  }
+
+  return row * (warp.columns + 1) + column;
+}
+
+export function getWarpVertexCoordinates(warp, index) {
+  if (
+    !isValidWarp(warp) ||
+    !Number.isInteger(index) ||
+    index < 0 ||
+    index >= warp.vertices.length
+  ) {
+    return null;
+  }
+
+  return {
+    column: index % (warp.columns + 1),
+    row: Math.floor(index / (warp.columns + 1))
+  };
+}
+
+export function moveWarpVertex(warp, index, x, y) {
+  const vertex = getWarpVertex(warp, index);
+
+  if (
+    !vertex ||
+    vertex.locked ||
+    !Number.isFinite(x) ||
+    !Number.isFinite(y)
+  ) {
+    return false;
+  }
+
+  vertex.x = x;
+  vertex.y = y;
+
+  return true;
+}
+
+export function moveWarpVertexBy(warp, index, dx, dy) {
+  const vertex = getWarpVertex(warp, index);
+
+  if (
+    !vertex ||
+    vertex.locked ||
+    !Number.isFinite(dx) ||
+    !Number.isFinite(dy)
+  ) {
+    return false;
+  }
+
+  return moveWarpVertex(
+    warp,
+    index,
+    vertex.x + dx,
+    vertex.y + dy
+  );
+}
+
+export function setWarpVertexPosition(
+  warp,
+  index,
+  position
+) {
+  if (!position) return false;
+
+  return moveWarpVertex(
+    warp,
+    index,
+    position.x,
+    position.y
+  );
+}
+
+export function resetWarpVertex(warp, index) {
+  const vertex = getWarpVertex(warp, index);
+
+  if (!vertex || vertex.locked) {
+    return false;
+  }
+
+  if (
+    !Number.isFinite(vertex.originalX) ||
+    !Number.isFinite(vertex.originalY)
+  ) {
+    return false;
+  }
+
+  vertex.x = vertex.originalX;
+  vertex.y = vertex.originalY;
+
+  return true;
+}
+
+export function resetWarp(warp) {
+  if (!isValidWarp(warp)) {
+    return false;
+  }
+
+  let changed = false;
+
+  for (const vertex of warp.vertices) {
+    if (!vertex || vertex.locked) continue;
+
+    if (
+      !Number.isFinite(vertex.originalX) ||
+      !Number.isFinite(vertex.originalY)
+    ) {
+      continue;
     }
 
-    const baseX = Number.isFinite(vertex.originalX)
-      ? vertex.originalX
-      : width * column / oldColumns;
-    const baseY = Number.isFinite(vertex.originalY)
-      ? vertex.originalY
-      : height * row / oldRows;
+    vertex.x = vertex.originalX;
+    vertex.y = vertex.originalY;
 
-    return { x: vertex.x - baseX, y: vertex.y - baseY };
-  };
+    changed = true;
+  }
 
-  const sampleDisplacement = (u, v) => {
-    const gx = Math.max(0, Math.min(oldColumns, u * oldColumns));
-    const gy = Math.max(0, Math.min(oldRows, v * oldRows));
-    const x0 = Math.floor(gx);
-    const y0 = Math.floor(gy);
-    const x1 = Math.min(oldColumns, x0 + 1);
-    const y1 = Math.min(oldRows, y0 + 1);
-    const tx = gx - x0;
-    const ty = gy - y0;
+  return changed;
+}
 
-    const a = getDisplacement(x0, y0);
-    const b = getDisplacement(x1, y0);
-    const c = getDisplacement(x0, y1);
-    const d = getDisplacement(x1, y1);
-    if (![a, b, c, d].every(Boolean)) return null;
+export function setWarpVertexLocked(warp, index, locked) {
+  const vertex = getWarpVertex(warp, index);
 
-    const interpolate = key => {
-      const top = a[key] * (1 - tx) + b[key] * tx;
-      const bottom = c[key] * (1 - tx) + d[key] * tx;
-      return top * (1 - ty) + bottom * ty;
-    };
+  if (!vertex) {
+    return false;
+  }
 
-    return { x: interpolate("x"), y: interpolate("y") };
-  };
+  vertex.locked = Boolean(locked);
 
-  // 先に全頂点を生成し、途中で失敗した場合は元データを変更しない。
-  const nextVertices = [];
+  return true;
+}
+
+export function setAllWarpVerticesLocked(warp, locked) {
+  if (!isValidWarp(warp)) {
+    return false;
+  }
+
+  for (const vertex of warp.vertices) {
+    if (vertex) {
+      vertex.locked = Boolean(locked);
+    }
+  }
+
+  return true;
+}
+
+export function setWarpVertexOriginalPosition(
+  warp,
+  index,
+  x,
+  y
+) {
+  const vertex = getWarpVertex(warp, index);
+
+  if (
+    !vertex ||
+    !Number.isFinite(x) ||
+    !Number.isFinite(y)
+  ) {
+    return false;
+  }
+
+  vertex.originalX = x;
+  vertex.originalY = y;
+
+  return true;
+}
+
+export function rebuildWarpGrid(
+  warp,
+  columns,
+  rows,
+  width = warp?.width,
+  height = warp?.height
+) {
+  if (!warp) return false;
+
+  const nextColumns = clampInteger(
+    columns,
+    1,
+    30,
+    warp.columns || 2
+  );
+
+  const nextRows = clampInteger(
+    rows,
+    1,
+    30,
+    warp.rows || 2
+  );
+
+  const nextWidth = Number.isFinite(width)
+    ? Math.max(1, width)
+    : 200;
+
+  const nextHeight = Number.isFinite(height)
+    ? Math.max(1, height)
+    : 200;
+
+  const vertices = [];
+
   for (let row = 0; row <= nextRows; row++) {
-    for (let column = 0; column <= nextColumns; column++) {
-      const originalX = width * column / nextColumns;
-      const originalY = height * row / nextRows;
-      const displacement = sampleDisplacement(
-        column / nextColumns,
-        row / nextRows
+    for (
+      let column = 0;
+      column <= nextColumns;
+      column++
+    ) {
+      const x = (nextWidth / nextColumns) * column;
+      const y = (nextHeight / nextRows) * row;
+
+      vertices.push(
+        createVertex(x, y, vertices.length)
       );
-
-      if (!displacement) {
-        return { success: false, changed: false, reason: "invalid-vertex" };
-      }
-
-      nextVertices.push({
-        id: `warp_vertex_${nextVertices.length + 1}`,
-        x: originalX + displacement.x,
-        y: originalY + displacement.y,
-        originalX,
-        originalY,
-        locked: false
-      });
     }
   }
 
   warp.columns = nextColumns;
   warp.rows = nextRows;
-  warp.width = width;
-  warp.height = height;
-  warp.vertices = nextVertices;
+  warp.width = nextWidth;
+  warp.height = nextHeight;
+  warp.vertices = vertices;
 
-  return { success: true, changed: true, lockedVertexCount };
+  return true;
+}
+
+export function getWarpGridInfo(warp) {
+  if (!isValidWarp(warp)) {
+    return null;
+  }
+
+  return {
+    columns: warp.columns,
+    rows: warp.rows,
+    vertexCount: warp.vertices.length,
+    width: warp.width,
+    height: warp.height,
+    lockedVertexCount: warp.vertices.filter(
+      vertex => vertex?.locked
+    ).length
+  };
+}
+
+export function getWarpVertices(warp) {
+  if (!isValidWarp(warp)) {
+    return [];
+  }
+
+  return warp.vertices.map(vertex => ({
+    ...vertex
+  }));
+}
+
+export function isValidWarpDeformer(warp) {
+  return isValidWarp(warp);
 }
