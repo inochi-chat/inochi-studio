@@ -69,7 +69,7 @@ import { initializeSettingsPanelLayout } from "./ui/settings-panel-layout.js?v=5
 import { initializeSidePanels } from "./ui/side-panels.js?v=5900";
 import { initializeShortLabels } from "./ui/short-labels.js?v=6000";
 import { initializeUsabilityPolish } from "./ui/usability-polish.js?v=5900";
-import { initializeFeatureDrawerGroups } from "./ui/feature-drawer-groups.js?v=9500";
+import { initializeFeatureDrawerGroups } from "./ui/feature-drawer-groups.js?v=9600";
 import { installAppDialog, showAppMessage } from "./ui/app-dialog.js?v=5900";
 
 // alert をアプリ内ダイアログへ（confirm/prompt は同期戻り値のため標準のまま）
@@ -241,7 +241,7 @@ function startEditor() {
     safe("サイドパネル", () => initializeSidePanels(state));
     safe("短い文言", () => initializeShortLabels());
     safe("操作性", () => initializeUsabilityPolish());
-    // ✨便利／🌟新機能の小見出し整理 (?v=9500、移動のみ)
+    // ✨便利／🌟新機能の小見出し整理 (?v=9600、移動のみ)
     safe("便利ドロワー整理", () => initializeFeatureDrawerGroups());
 
     console.log("Inochi Studio 起動処理完了");
