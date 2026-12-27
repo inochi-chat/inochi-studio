@@ -4,23 +4,23 @@ import {
   setTimelineZoom,
   setTimelineSnap,
   setSnapInterval
-} from "./timeline-manager.js";
+} from "./timeline-manager.js?v=10100";
 
 import {
   renderTimeline
-} from "./timeline-renderer.js";
+} from "./timeline-renderer.js?v=10100";
 
 import {
   initializeTimelineInteraction
-} from "./timeline-interaction.js";
+} from "./timeline-interaction.js?v=10100";
 
 import {
   initializeKeyframeSelection
-} from "./keyframe-selection.js";
+} from "./keyframe-selection.js?v=10100";
 
 import {
   initializeKeyframeInteraction
-} from "./keyframe-interaction.js";
+} from "./keyframe-interaction.js?v=10100";
 
 export function initializeTimelineUI(state) {
   if (state.timelineUIInitialized) return;
