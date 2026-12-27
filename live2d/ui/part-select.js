@@ -2,7 +2,7 @@
 // - 透明部分は当たり判定から外す（アルファ判定）
 // - 同じ場所を続けてタップすると重なったパーツを手前→奥へ巡回
 // - 長押しで候補一覧（サムネイル付き）を出して選ぶ
-import { selectPart, setPartVisibility, setPartLocked } from "../parts/part-manager.js";
+import { selectPart, setPartVisibility, setPartLocked } from "../parts/part-manager.js?v=10100";
 
 const alphaCache = new WeakMap();
 const thumbCache = new WeakMap();
