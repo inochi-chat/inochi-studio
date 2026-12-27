@@ -25,7 +25,7 @@ import { drawPaintStrokes } from "./paint-renderer.js";
 // （個別 part.visible は変えず、ここで AND する）
 import {
   isPartHiddenByMoveGroup
-} from "../parts/part-move-groups.js?v=9000";
+} from "../parts/part-move-groups.js?v=9100";
 
 // 範囲ガイド（region:）は編集用表示。表示ON/OFFは画面側の状態
 // （state.showRegionGuides）だけで持ち、保存データには入れない。
