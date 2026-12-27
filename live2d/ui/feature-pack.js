@@ -4,7 +4,7 @@
 // 画像を綺麗に / 複製・反転・表示・ロック / PNG書き出し /
 // 書き出しチェック
 // main.js に2行足すだけ:
-//   import { initializeFeaturePack } from "./ui/feature-pack.js?v=10200";
+//   import { initializeFeaturePack } from "./ui/feature-pack.js?v=10400";
 //   initializeFeaturePack(state);
 // =========================
 
@@ -14,7 +14,7 @@ import { recordHistory } from "../core/history-manager.js?v=10100";
 import {
   applyChatRigPreset,
   downloadChatCharacter
-} from "../core/chat-link.js?v=10200";
+} from "../core/chat-link.js?v=10400";
 import { normalizeExportPose } from "../core/project-serializer.js?v=10100";
 import { ensureGuideAlignButton } from "./guide-align.js?v=10200";
 import { openStage2Modal } from "./stage2-extract.js?v=10200";
