@@ -1,4 +1,5 @@
-// リグのアンカー／ピボット修復 (?v=5600、口表情クランプ ?v=7600)
+// リグのアンカー／ピボット修復 (?v=5600、口表情クランプ ?v=7600、
+// 口連動修復の冪等化＋ロック尊重 ?v=10400)
 // 口パクで口が移動する・まばたきが真っ直ぐ・首かしげで体が傾く、の再発防止。
 //  - 口: 拡縮の中心 (anchor) を上唇に固定 → 開いても場所が動かない
 //  - 目: 拡縮の中心を下まぶた側に固定 → 上まぶたが降りて閉じる
@@ -72,7 +73,7 @@ export function clampMouthExpressionBindings(state) {
   for (const binding of state.bindings) {
     if (binding.property !== "scaleY") continue;
     const part = byId.get(binding.targetId);
-    if (!part || !isMouthExpressionPart(part)) continue;
+    if (!part || part.locked || !isMouthExpressionPart(part)) continue;
     const nominal = Math.abs(Number(part.openScaleY)) || 1;
     const cap = nominal * MOUTH_EXPRESSION_SCALE_Y_MAX;
     for (const key of ["outputMin", "outputMax"]) {
@@ -150,6 +151,8 @@ export function applyRigAnchors(state) {
   const mouthAnchor = mouthGroupAnchor(state);
   let changed = 0;
   for (const part of state?.parts || []) {
+    // ロック中パーツの anchor/pivot は書き換えない (?v=10400)
+    if (part.locked) continue;
     if (!(Number(part.width) > 0 && Number(part.height) > 0)) continue;
     if (String(part.name || "").startsWith("region:")) continue;
     if (isMouthPart(part)
@@ -201,6 +204,8 @@ export function repairRigBindings(state) {
   state.bindings = state.bindings.filter(binding => {
     const part = byId.get(binding.targetId);
     if (!part || binding.targetType !== "part") return true;
+    // ロック中パーツの連動は削除も書き換えもしない (?v=10400)
+    if (part.locked) return true;
     const pid = binding.parameterId;
     if (["ParamAngleZ", "ParamAngleX", "ParamAngleY"].includes(pid)
         && isBodyPart(part)) return false;
@@ -217,23 +222,26 @@ export function repairRigBindings(state) {
   let changed = before - state.bindings.length;
   for (const binding of state.bindings) {
     const part = byId.get(binding.targetId);
-    if (!part) continue;
+    if (!part || part.locked) continue;
     if (binding.parameterId === "ParamMouthOpenY"
         && binding.property === "scaleY" && isMouthPart(part)
         && !isMouthExpressionPart(part)) {
       const base = Math.sign(binding.outputMax || 1) || 1;
       const lo = Math.min(Math.abs(binding.outputMin), Math.abs(binding.outputMax));
       const hi = Math.max(Math.abs(binding.outputMin), Math.abs(binding.outputMax));
-      // 旧既定 (0.55〜1.25 / 0.25〜1.15 等、閉じ口を潰す範囲) だけ
-      // 部位ごとの穏やかな範囲へ寄せる。手調整の小さい振れ幅は残す。
+      // 旧既定と一致する連動だけ部位ごとの範囲へ寄せる (?v=10400)。
+      // 以前は lo/hi<0.75 でも修復していたが、正常な通常口 [1,1.9]
+      // (比0.526) を誤判定し、実行のたび約1.52倍ずつ拡大し続けた。
+      // 正常範囲・手調整・拡大済みの連動は一切書き換えない
+      // (拡大済みを自動で戻す処理は安全性検証まで入れない)。
       const role0 = mouthRole(part);
       const [oldLo, oldHi] = OLD_MOUTH_OPEN_SCALE[role0];
       const mag0 = hi / oldHi;
       const isOldAuto = Math.abs(lo - oldLo * mag0) < 0.03 * mag0
         && Math.abs(hi - oldHi * mag0) < 0.03 * mag0;
-      if (lo / hi < 0.75 || isOldAuto) {
+      if (isOldAuto) {
         const [roleLo, roleHi] = MOUTH_OPEN_SCALE[mouthRole(part)];
-        const mag = isOldAuto ? mag0 : (hi >= 1.1 ? hi / 1.25 : hi);
+        const mag = mag0;
         const nextMin = base * roleLo * mag;
         const nextMax = base * roleHi * mag;
         if (binding.outputMin !== nextMin
