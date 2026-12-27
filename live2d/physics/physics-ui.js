@@ -1,5 +1,5 @@
 
-import { recordHistory } from "../core/history-manager.js";
+import { recordHistory } from "../core/history-manager.js?v=10100";
 
 export function initializePhysicsUI(state) {
   const manager = state.physicsManager;
