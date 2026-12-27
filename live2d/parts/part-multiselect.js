@@ -13,7 +13,11 @@ import { recordHistory } from "../core/history-manager.js";
 import {
   openCreateMoveGroupDialog,
   refreshMoveGroupTransformBar
-} from "./part-move-groups.js?v=9100";
+} from "./part-move-groups.js?v=9200";
+// ?v=9200: バーに「🖼 複製して結合」を追加（元パーツは消さない）
+import {
+  openDuplicateMergeDialog
+} from "./part-duplicate-merge.js?v=9200";
 
 export function ensureMultiSelect(state) {
   if (!state) return state;
@@ -153,6 +157,25 @@ export function refreshMultiSelectBar(state) {
     });
     groupButton.id = "moveGroupCreateButton";
 
+    const mergeButton = makeButton("🖼 複製して結合", () => {
+      try {
+        openDuplicateMergeDialog(state, {
+          ids: [...getMultiSelectedIds(state)],
+          recordHistory,
+          onDone: () => {
+            setMultiSelectMode(state, false);
+            refreshMoveGroupTransformBar(state, { recordHistory });
+            state.refreshPartList?.();
+            state.requestRender?.();
+          }
+        });
+      } catch (error) {
+        console.error("複製して結合を開けませんでした:", error);
+        alert(`複製して結合を開けませんでした（${error?.message || error}）`);
+      }
+    });
+    mergeButton.id = "duplicateMergeButton";
+
     const clearButton = makeButton("選択解除", () => {
       clearMultiSelection(state);
       refreshMultiSelectBar(state);
@@ -169,7 +192,8 @@ export function refreshMultiSelectBar(state) {
     endButton.style.color = "#fff";
     endButton.style.webkitTextFillColor = "#fff";
 
-    bar.append(label, groupButton, clearButton, endButton);
+    bar.append(label, groupButton, mergeButton,
+      clearButton, endButton);
     document.body.appendChild(bar);
   }
 
@@ -185,5 +209,13 @@ export function refreshMultiSelectBar(state) {
     groupButton.title = count < 2
       ? "2個以上選ぶとグループ化できます"
       : "選んだパーツをまとめて移動できるグループにします";
+  }
+  const mergeButton = bar.querySelector("#duplicateMergeButton");
+  if (mergeButton) {
+    mergeButton.disabled = count < 2;
+    mergeButton.style.opacity = count < 2 ? "0.5" : "1";
+    mergeButton.title = count < 2
+      ? "2個以上選ぶと複製して結合できます"
+      : "選んだパーツの見た目を1枚に複製します（元は消えません）";
   }
 }
