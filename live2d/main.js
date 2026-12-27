@@ -1,14 +1,14 @@
 
 import { createEditorState } from "./core/editor-state.js?v=8900";
-import { initializeEditor } from "./core/editor-init.js?v=9700";
-import { renderCanvas } from "./canvas/canvas-renderer.js?v=9700";
+import { initializeEditor } from "./core/editor-init.js?v=10000";
+import { renderCanvas } from "./canvas/canvas-renderer.js?v=10000";
 
 import { initializePhysicsManager } from "./physics/physics-manager.js?v=5900";
 import { initializePhysicsUI } from "./physics/physics-ui.js?v=5900";
 import { initializePartGroups } from "./parts/part-groups.js?v=5900";
 
 import { initializeDeformerManager } from "./deformers/deformer-manager.js?v=5900";
-import { initializeDeformerUI } from "./deformers/deformer-ui.js?v=9700";
+import { initializeDeformerUI } from "./deformers/deformer-ui.js?v=10000";
 
 import { initializeHistory } from "./core/history-manager.js?v=9400";
 import { initializeHistoryControls } from "./core/history-controls.js?v=5900";
@@ -37,7 +37,7 @@ import { initializeMeshControls } from "./mesh/mesh-controls.js?v=5900";
 import { initializeEditorMenu } from "./ui/editor-menu.js?v=5900";
 import { initializeChatLink } from "./core/chat-link.js?v=9400";
 
-import { initializeMobileUsability } from "./ui/mobile-usability.js?v=7600";
+import { initializeMobileUsability } from "./ui/mobile-usability.js?v=10000";
 
 import { initializeFeaturePack } from "./ui/feature-pack.js?v=9400";
 import { initializeFeaturesAll } from "./ui/features-all.js?v=8800";
@@ -65,10 +65,10 @@ import { initializeSliderAnim } from "./ui/slider-anim.js?v=8800";
 
 import { initializeSettingsOrganizer } from "./ui/settings-organizer.js?v=5900";
 import { initializeSettingsPanelLayout } from "./ui/settings-panel-layout.js?v=5900";
-import { initializeSidePanels } from "./ui/side-panels.js?v=9800";
+import { initializeSidePanels } from "./ui/side-panels.js?v=10000";
 import { initializeShortLabels } from "./ui/short-labels.js?v=6000";
 import { initializeUsabilityPolish } from "./ui/usability-polish.js?v=5900";
-import { initializeFeatureDrawerGroups } from "./ui/feature-drawer-groups.js?v=9600";
+import { initializeFeatureDrawerGroups } from "./ui/feature-drawer-groups.js?v=10000";
 import { installAppDialog, showAppMessage } from "./ui/app-dialog.js?v=5900";
 
 installAppDialog();
