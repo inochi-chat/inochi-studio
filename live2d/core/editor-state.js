@@ -16,6 +16,10 @@ export function createEditorState() {
     parts: [],
     selectedPartId: null,
 
+    // 複数選択 (?v=8900)。保存・Undo履歴には入れない
+    multiSelectMode: false,
+    multiSelectedPartIds: [],
+
     // ツール
     activeTool: "select",
 
