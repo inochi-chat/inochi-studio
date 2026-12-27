@@ -98,7 +98,7 @@ export function initializeEditorToolbar(state) {
     resetButton = document.createElement("button");
     resetButton.id = "resetCameraButton";
     resetButton.type = "button";
-    resetButton.textContent = "戻す";
+    resetButton.textContent = "表示リセット";
     resetButton.title = "表示リセット";
     controls.appendChild(resetButton);
   }
