@@ -33,6 +33,17 @@ import {
   applyRecognizedCategories
 } from "./part-recognize.js?v=8100";
 
+// ?v=8900: 複数選択の土台（グループ化・結合は次段階）
+import {
+  isMultiSelectMode,
+  isMultiSelected,
+  multiSelectCount,
+  setMultiSelectMode,
+  toggleMultiSelected,
+  clearMultiSelection,
+  refreshMultiSelectBar
+} from "./part-multiselect.js?v=8900";
+
 // 🔍 部位を認識 (?v=8000): 推定結果をプレビューで見せ、
 // 「適用」を押したときだけカテゴリを変える。
 // 名前・位置・大きさは変えず、🔒固定中はカテゴリも変えない。
@@ -224,6 +235,75 @@ export function renderPartList(state) {
       showRecognizePreview(state);
     });
     container.appendChild(recognizeButton);
+  }
+
+  // ☑ 複数選択 (?v=8900): モード切替＋選択数＋選択解除。
+  // 一覧は毎回作り直すのでボタンは常に1組だけ。
+  // 選択状態は保存もUndo履歴も増やさない。
+  {
+    const multiMode = isMultiSelectMode(state);
+    const multiCount = multiSelectCount(state);
+
+    const multiRow = document.createElement("div");
+    multiRow.style.cssText =
+      "display:flex;gap:6px;margin:4px 0;align-items:stretch";
+
+    const multiToggle = document.createElement("button");
+    multiToggle.id = "multiSelectToggleButton";
+    multiToggle.type = "button";
+    multiToggle.textContent = multiMode
+      ? `☑ 複数選択中：${multiCount}個（押すと終了）`
+      : "☑ 複数選択";
+    multiToggle.title = multiMode
+      ? "複数選択モードを終了します（選択は残ります）"
+      : "チェックボックスやキャンバスのタップで、"
+        + "複数のパーツを選べるようにします";
+    multiToggle.setAttribute("aria-pressed", String(multiMode));
+    Object.assign(multiToggle.style, {
+      flex: "1", minWidth: "0", minHeight: "44px", padding: "8px",
+      boxSizing: "border-box",
+      background: multiMode ? "#ff5fd2" : "#ffe3f2",
+      color: multiMode ? "#fff" : "#a33d77",
+      border: "1px solid #e7a8d2", borderRadius: "8px",
+      fontSize: "14px", fontWeight: "700",
+      touchAction: "manipulation"
+    });
+    multiToggle.style.webkitTextFillColor =
+      multiMode ? "#fff" : "#a33d77";
+    multiToggle.addEventListener("click", () => {
+      setMultiSelectMode(state, !isMultiSelectMode(state));
+      renderPartList(state);
+      state.requestRender?.();
+    });
+    multiRow.appendChild(multiToggle);
+
+    if (multiMode) {
+      const multiClear = document.createElement("button");
+      multiClear.id = "multiSelectClearButton";
+      multiClear.type = "button";
+      multiClear.textContent = "選択解除";
+      multiClear.disabled = multiCount === 0;
+      Object.assign(multiClear.style, {
+        flex: "0 0 auto", minHeight: "44px", padding: "8px 14px",
+        boxSizing: "border-box",
+        background: "#fff", color: "#a33d77",
+        border: "1px solid #e7a8d2", borderRadius: "8px",
+        fontSize: "14px", fontWeight: "700",
+        opacity: multiCount === 0 ? "0.5" : "1",
+        touchAction: "manipulation"
+      });
+      multiClear.style.webkitTextFillColor = "#a33d77";
+      multiClear.addEventListener("click", () => {
+        clearMultiSelection(state);
+        refreshMultiSelectBar(state);
+        renderPartList(state);
+        state.requestRender?.();
+      });
+      multiRow.appendChild(multiClear);
+    }
+
+    container.appendChild(multiRow);
+    refreshMultiSelectBar(state);
   }
 
   // 名前・カテゴリ検索
@@ -457,18 +537,28 @@ function createPartItem(state, part) {
   item.className = "part-list-item";
 
   const isSelected = part.id === state.selectedPartId;
+  // ?v=8900: 複数選択に入っているカードはピンク枠で分かるように
+  const multiMode = isMultiSelectMode(state);
+  const inMulti = multiMode && isMultiSelected(state, part.id);
 
   if (isSelected) {
     item.classList.add("active");
   }
+  if (inMulti) {
+    item.classList.add("multi-selected");
+  }
 
   Object.assign(item.style, {
-    border: isSelected
-      ? "2px solid #72a7ff"
-      : "1px solid #555",
-    background: isSelected
-      ? "rgba(75, 125, 210, 0.22)"
-      : "#292b3d",
+    border: inMulti
+      ? "3px solid #ff5fd2"
+      : isSelected
+        ? "2px solid #72a7ff"
+        : "1px solid #555",
+    background: inMulti
+      ? "rgba(255, 95, 210, 0.18)"
+      : isSelected
+        ? "rgba(75, 125, 210, 0.22)"
+        : "#292b3d",
     borderRadius: "8px",
     padding: "8px",
     margin: "6px 0",
@@ -844,6 +934,25 @@ name.textContent = icons
   );
 
 item.addEventListener("click", () => {
+  // ?v=8900: 複数選択モードではカードのタップでも入れる/外す。
+  // 中のボタン・セレクトは各自 stopPropagation するので誤爆しない。
+  if (isMultiSelectMode(state)) {
+    const added = toggleMultiSelected(state, part.id);
+    if (added) {
+      selectPart(state, part.id);
+    }
+    refreshMultiSelectBar(state);
+    renderPartList(state);
+    state.requestRender?.();
+    if (added) {
+      state.refreshMaskUI?.();
+      state.refreshPartTransformUI?.();
+      state.refreshColorAdjustmentUI?.();
+      state.onPartSelected?.(part);
+    }
+    return;
+  }
+
   selectPart(state, part.id);
   renderPartList(state);
 
@@ -856,7 +965,58 @@ item.addEventListener("click", () => {
   }
 });
 
+  // ?v=8900: 複数選択モードのときだけ出すチェックボックス行。
+  // 指で押しやすいよう行全体が44px以上のタップ範囲。
+  let multiCheckRow = null;
+  if (multiMode) {
+    multiCheckRow = document.createElement("label");
+    multiCheckRow.className = "part-multi-check";
+    Object.assign(multiCheckRow.style, {
+      display: "flex", alignItems: "center", gap: "10px",
+      width: "100%", minHeight: "44px", padding: "4px 6px",
+      boxSizing: "border-box", cursor: "pointer",
+      borderRadius: "8px",
+      background: inMulti ? "#ffe3f4" : "#34364b",
+      color: inMulti ? "#a33d77" : "#fff",
+      fontSize: "14px", fontWeight: "700",
+      touchAction: "manipulation"
+    });
+
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = inMulti;
+    checkbox.setAttribute("aria-label",
+      `${part.name || "パーツ"}を複数選択に${inMulti ? "含めない" : "含める"}`);
+    Object.assign(checkbox.style, {
+      flex: "0 0 26px", width: "26px", height: "26px",
+      margin: "0", accentColor: "#ff5fd2"
+    });
+
+    const checkText = document.createElement("span");
+    checkText.textContent = inMulti ? "☑ 選択中" : "☐ 選択する";
+
+    // label経由でもカード経由でも二重に切り替わらないよう、
+    // ここでは伝播を止めて1回だけ切り替える
+    multiCheckRow.addEventListener("click", event => {
+      // preventDefault で label の自動チェック切替を止め、
+      // 1タップで2回切り替わるのを防ぐ
+      event.preventDefault();
+      event.stopPropagation();
+      const added = toggleMultiSelected(state, part.id);
+      if (added) {
+        selectPart(state, part.id);
+        state.onPartSelected?.(part);
+      }
+      refreshMultiSelectBar(state);
+      renderPartList(state);
+      state.requestRender?.();
+    });
+
+    multiCheckRow.append(checkbox, checkText);
+  }
+
   item.append(
+    ...(multiCheckRow ? [multiCheckRow] : []),
     thumb,
     name,
     headerLock,
