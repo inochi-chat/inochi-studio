@@ -8,16 +8,16 @@
 import {
   createParameter,
   setParameterValue
-} from "../parameters/parameter-manager.js";
+} from "../parameters/parameter-manager.js?v=10100";
 
 import {
   applyParameterBindings
-} from "../parameters/parameter-binding.js";
+} from "../parameters/parameter-binding.js?v=10100";
 
 import {
   updateParameterUI
-} from "../parameters/parameter-ui.js";
-import { applyRigAnchors } from "../parameters/rig-anchors.js?v=7600";
+} from "../parameters/parameter-ui.js?v=10100";
+import { applyRigAnchors } from "../parameters/rig-anchors.js?v=10100";
 
 const EYE_PATTERN = /eye|目|瞳|虹彩|白目|まつ毛|eyelash|iris/i;
 const NOT_EYE_PATTERN = /眉|brow|expression:|region:|まばたき|blink/i;
