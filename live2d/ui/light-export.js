@@ -5,7 +5,7 @@
 // =========================
 
 import { createProjectData }
-  from "../core/project-serializer.js?v=9300";
+  from "../core/project-serializer.js?v=9400";
 
 export const LIGHT_PRESETS = {
   high: { label: "高画質", quality: 0.92, maxSide: 2048, factor: 2 },
