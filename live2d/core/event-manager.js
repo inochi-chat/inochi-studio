@@ -1,4 +1,4 @@
-import { renderCanvas } from "../canvas/canvas-renderer.js?v=9700";
+import { renderCanvas } from "../canvas/canvas-renderer.js?v=10000";
 import { selectPart } from "../parts/part-manager.js";
 
 import {
@@ -28,7 +28,7 @@ import {
   getWorldTransform,
   inverseTransformPoint
 } from "../deformers/deformer-transform.js";
-import { moveWarpVertex } from "../deformers/warp-deformer.js";
+import { moveWarpVertex } from "../deformers/warp-deformer.js?v=9900";
 
 import {
   createPartPicker,
@@ -40,8 +40,8 @@ import {
   initializeRotationInteraction
 } from "./rotation-interaction.js";
 
-import { handlePointerDown } from "./event-pointer-down.js?v=9400";
-import { handlePointerMove } from "./event-pointer-move.js?v=9400";
+import { handlePointerDown } from "./event-pointer-down.js?v=10000";
+import { handlePointerMove } from "./event-pointer-move.js?v=10000";
 import { handlePointerEnd } from "./event-pointer-end.js";
 import { createToolManager } from "./event-tool-manager.js";
 
