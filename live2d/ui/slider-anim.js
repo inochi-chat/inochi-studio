@@ -10,23 +10,23 @@
 // チャットでもそのまま再生される。スマホではタイムライン自体を表示しない。
 // =========================
 
-import { applyParameterBindings } from "../parameters/parameter-binding.js";
-import { setParameterValue } from "../parameters/parameter-manager.js";
+import { applyParameterBindings } from "../parameters/parameter-binding.js?v=10100";
+import { setParameterValue } from "../parameters/parameter-manager.js?v=10100";
 import {
   createAnimation, selectAnimation
-} from "../animation/animation-manager.js";
-import { createTrack } from "../animation/animation-track.js";
-import { addKeyframe } from "../animation/keyframe-manager.js";
+} from "../animation/animation-manager.js?v=10100";
+import { createTrack } from "../animation/animation-track.js?v=10100";
+import { addKeyframe } from "../animation/keyframe-manager.js?v=10100";
 import {
   openRatioToScaleY, scaleYToOpenPercent
-} from "./part-sliders.js?v=5900";
-import { recordHistory } from "../core/history-manager.js";
-import { alignGuidesToFace } from "./guide-align.js?v=8700";
+} from "./part-sliders.js?v=10100";
+import { recordHistory } from "../core/history-manager.js?v=10100";
+import { alignGuidesToFace } from "./guide-align.js?v=10100";
 import {
   repairRig, isHeadPart, isBodyPart,
   mouthRole, mouthGroupAnchor, MOUTH_OPEN_SCALE, isMouthPart,
   clampMouthExpressionBindings
-} from "../parameters/rig-anchors.js?v=7600";
+} from "../parameters/rig-anchors.js?v=10100";
 
 export const SLIDER_PARAMS = [
   { id: "ParamBreath", name: "呼吸", min: 0, max: 1, def: 0 },
