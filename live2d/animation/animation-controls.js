@@ -8,7 +8,7 @@ import {
   renameAnimation,
   setAnimationDuration,
   setAnimationLoop
-} from "./animation-manager.js";
+} from "./animation-manager.js?v=10100";
 
 import {
   initializePlayback,
@@ -16,11 +16,11 @@ import {
   pauseAnimation,
   stopAnimation,
   setPlaybackSpeed
-} from "./animation-playback.js";
+} from "./animation-playback.js?v=10100";
 
 import {
   recordSelectedPart
-} from "./animation-recorder.js";
+} from "./animation-recorder.js?v=10100";
 
 import {
   duplicateSelectedKeyframes,
@@ -28,31 +28,31 @@ import {
   pasteKeyframes,
   deleteSelectedKeyframes,
   getSelectedKeyframes
-} from "./keyframe-editor.js";
+} from "./keyframe-editor.js?v=10100";
 
 import {
   getTrackById
-} from "./animation-track.js";
+} from "./animation-track.js?v=10100";
 
 import {
   updateKeyframe
-} from "./keyframe-manager.js";
+} from "./keyframe-manager.js?v=10100";
 
 import {
   initializeKeyframeMobileControls
-} from "./keyframe-mobile-controls.js";
+} from "./keyframe-mobile-controls.js?v=10100";
 
 import {
   getInterpolationTypes
-} from "./animation-interpolation.js";
+} from "./animation-interpolation.js?v=10100";
 
 import {
   initializeTrackUI
-} from "./track-ui.js";
+} from "./track-ui.js?v=10100";
 
 import {
   recordHistory
-} from "../core/history-manager.js";
+} from "../core/history-manager.js?v=10100";
 
 // ボタン作成
 function createControlButton(parent, id, label, action) {
