@@ -142,7 +142,19 @@ export function initializeSidePanels(state) {
       title="ドラッグで幅変更"></div>
   `;
 
-  document.body.append(rail, drawer);
+  
+  // カテゴリアイコンを上部メニューバーへ統合
+  const menuBar = document.querySelector(".editor-menu");
+
+  if (menuBar) {
+    menuBar.appendChild(rail);
+  } else {
+    document.body.appendChild(rail);
+  }
+
+  // ドロワーは画面上に重ねて表示
+  document.body.appendChild(drawer);
+
 
   const titleEl = drawer.querySelector(".side-drawer-title");
   const panes = {};
