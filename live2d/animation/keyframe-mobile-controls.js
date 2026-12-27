@@ -1,7 +1,7 @@
 
 import {
   getSelectedKeyframes
-} from "./keyframe-editor.js";
+} from "./keyframe-editor.js?v=10100";
 
 export function initializeKeyframeMobileControls(state, controls) {
   if (!state.keyframeEditor) {
