@@ -1682,3 +1682,29 @@ body.side-panels-on .timeline-panel {
     padding: 6px 4px !important; font-size: 12px;
   }
 }
+
+/* =================================
+   UI整理 第3段階 ?v=9500
+   ✨便利機能／🌟新機能ドロワーの小見出し
+================================= */
+.feature-group {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin-top: 10px;
+}
+.feature-group[hidden] {
+  display: none !important;
+}
+.feature-group-title {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  margin: 2px 0 4px;
+  opacity: .75;
+}
+.feature-group .feature-grid {
+  margin-top: 0;
+}
+.feature-group .feature-grid button {
+  min-height: 44px;
+}
