@@ -3,19 +3,19 @@ import {
   getWorldTransform,
   transformPoint,
   inverseTransformPoint
-} from "../deformers/deformer-transform.js";
+} from "../deformers/deformer-transform.js?v=10100";
 
 import {
   moveWarpVertex
-} from "../deformers/warp-deformer.js?v=9900";
+} from "../deformers/warp-deformer.js?v=10100";
 
 import {
   screenToWorld
-} from "./event-coordinates.js";
+} from "./event-coordinates.js?v=10100";
 
 import {
   partPointToScreen
-} from "../canvas/render-utils.js";
+} from "../canvas/render-utils.js?v=10100";
 
 // ========================================
 // ワープ頂点の画面座標を取得
