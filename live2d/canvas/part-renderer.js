@@ -4,28 +4,28 @@ import {
   partPointToScreen,
   getAdjustedPartImage,
   getWarpDeformer
-} from "./render-utils.js";
+} from "./render-utils.js?v=10100";
 
 import {
   getWorldTransform,
   transformPoint
-} from "../deformers/deformer-transform.js";
+} from "../deformers/deformer-transform.js?v=10100";
 
 import {
   getDeformerAncestors
-} from "../deformers/deformer-hierarchy.js";
+} from "../deformers/deformer-hierarchy.js?v=10100";
 
 import {
   getDeformedMeshVertices
-} from "../deformers/deformed-geometry.js";
+} from "../deformers/deformed-geometry.js?v=10100";
 
-import { drawPaintStrokes } from "./paint-renderer.js";
+import { drawPaintStrokes } from "./paint-renderer.js?v=10100";
 
 // ?v=9000: グループ表示OFFのメンバーは描かない
 // （個別 part.visible は変えず、ここで AND する）
 import {
   isPartHiddenByMoveGroup
-} from "../parts/part-move-groups.js?v=9400";
+} from "../parts/part-move-groups.js?v=10100";
 // ?v=9200: 複製して結合の合成用に対象だけ描く入口を追加
 // （描画本体 drawPartLayer は無変更）
 
