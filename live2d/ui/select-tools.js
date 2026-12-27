@@ -4,15 +4,15 @@
 // スポイトで色を拾って、塗りブラシや背景透明化に使える。
 // 全部端末内で処理（無料・外部送信なし）。
 // main.js に2行足すだけ:
-//   import { initializeSelectTools } from "./ui/select-tools.js?v=1600";
+//   import { initializeSelectTools } from "./ui/select-tools.js?v=10100";
 //   initializeSelectTools(state);
 // =========================
 
-import { createPart } from "../parts/part-manager.js";
+import { createPart } from "../parts/part-manager.js?v=10100";
 import {
   colorDistance, wandSelect, pickColor,
   growShrink, featherSelection, transparentizeColor
-} from "./select-tools-core.js?v=3300";
+} from "./select-tools-core.js?v=10100";
 
 export {
   colorDistance, wandSelect, pickColor,
