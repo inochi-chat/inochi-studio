@@ -1,7 +1,7 @@
 
 import { createEditorState } from "./core/editor-state.js?v=8900";
-import { initializeEditor } from "./core/editor-init.js?v=9300";
-import { renderCanvas } from "./canvas/canvas-renderer.js?v=9300";
+import { initializeEditor } from "./core/editor-init.js?v=9400";
+import { renderCanvas } from "./canvas/canvas-renderer.js?v=9400";
 
 import { initializePhysicsManager } from "./physics/physics-manager.js?v=5900";
 import { initializePhysicsUI } from "./physics/physics-ui.js?v=5900";
@@ -10,7 +10,7 @@ import { initializePartGroups } from "./parts/part-groups.js?v=5900";
 import { initializeDeformerManager } from "./deformers/deformer-manager.js?v=5900";
 import { initializeDeformerUI } from "./deformers/deformer-ui.js?v=5900";
 
-import { initializeHistory } from "./core/history-manager.js?v=9300";
+import { initializeHistory } from "./core/history-manager.js?v=9400";
 import { initializeHistoryControls } from "./core/history-controls.js?v=5900";
 
 import {
@@ -35,12 +35,12 @@ import { initializeMeshEditor } from "./mesh/mesh-editor.js?v=5900";
 import { initializeMeshControls } from "./mesh/mesh-controls.js?v=5900";
 
 import { initializeEditorMenu } from "./ui/editor-menu.js?v=5900";
-import { initializeChatLink } from "./core/chat-link.js?v=9300";
+import { initializeChatLink } from "./core/chat-link.js?v=9400";
 
 import { initializeMobileUsability } from "./ui/mobile-usability.js?v=7600";
 import { initializeTopBar } from "./ui/topbar.js?v=5900";
 
-import { initializeFeaturePack } from "./ui/feature-pack.js?v=9300";
+import { initializeFeaturePack } from "./ui/feature-pack.js?v=9400";
 import { initializeFeaturesAll } from "./ui/features-all.js?v=8800";
 
 import { initializeAiCutout } from "./ai/ai-cutout.js?v=5900";
@@ -50,14 +50,14 @@ import { initializeInpaint } from "./ui/inpaint.js?v=5900";
 
 import { initializeSelectTools } from "./ui/select-tools.js?v=5900";
 import { initializePartWand } from "./ui/part-wand.js?v=5900";
-import { initializePartExport } from "./ui/part-export.js?v=9300";
+import { initializePartExport } from "./ui/part-export.js?v=9400";
 import { initializeScaleTool } from "./ui/scale-tool.js?v=5900";
 
 import { initializeMeshPoints } from "./ui/mesh-points.js?v=5900";
 import { initializePartSelect } from "./ui/part-select.js?v=6300";
 import { initializeSoloLock } from "./ui/solo-lock.js?v=5900";
 
-import { initializeLightExport } from "./ui/light-export.js?v=9300";
+import { initializeLightExport } from "./ui/light-export.js?v=9400";
 import { initializeClippingMask } from "./ui/clipping-mask.js?v=5900";
 import { initializeAutoMesh } from "./ui/auto-mesh.js?v=5900";
 import { initializeProjectBackup } from "./ui/project-backup.js?v=5900";
