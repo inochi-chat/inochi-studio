@@ -8,12 +8,12 @@
 // ・選択の取り消し、プレビュー表示
 // =========================
 
-import { createPart } from "../parts/part-manager.js";
-import { recordHistory } from "../core/history-manager.js";
+import { createPart } from "../parts/part-manager.js?v=10100";
+import { recordHistory } from "../core/history-manager.js?v=10100";
 import {
   wandSelect, growShrink, featherSelection, colorDistance
-} from "./select-tools-core.js";
-import { inpaintData } from "./inpaint.js";
+} from "./select-tools-core.js?v=10100";
+import { inpaintData } from "./inpaint.js?v=10100";
 
 // ---------- 純粋ロジック（テスト可能） ----------
 
