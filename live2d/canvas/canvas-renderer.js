@@ -1,15 +1,15 @@
 import {
   drawBackground,
   drawGrid
-} from "./background-renderer.js";
+} from "./background-renderer.js?v=10100";
 
 import {
   drawParts
-} from "./part-renderer.js?v=9400";
+} from "./part-renderer.js?v=10100";
 
 import {
   drawPaintStrokes
-} from "./paint-renderer.js";
+} from "./paint-renderer.js?v=10100";
 
 import {
   drawMeshes,
@@ -19,7 +19,7 @@ import {
   drawRotationDeformers,
   drawSymmetryGuides,
   drawBrushCursor
-} from "./overlay-renderer.js?v=9400";
+} from "./overlay-renderer.js?v=10100";
 
 // パーツの三角形が削除されている場合、part-rendererの通常画像高速描画へ
 // 戻らないようにする。描画中だけメッシュ情報に一時的な目印を付け、
