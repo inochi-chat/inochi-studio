@@ -2,11 +2,11 @@
 import {
   createBinding,
   applyParameterBindings
-} from "../parameters/parameter-binding.js";
+} from "../parameters/parameter-binding.js?v=10100";
 
 import {
   setParameterValue
-} from "../parameters/parameter-manager.js";
+} from "../parameters/parameter-manager.js?v=10100";
 
 export function initializeSimpleBlinkSetup(state) {
   const container = document.getElementById("parameterList");
