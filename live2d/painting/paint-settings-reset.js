@@ -2,7 +2,7 @@
 import {
   setPaintSettings,
   setSymmetrySettings
-} from "./paint-manager.js";
+} from "./paint-manager.js?v=10100";
 
 export function initializePaintSettingsReset(state) {
   const panel = document.getElementById("paintSettings");
