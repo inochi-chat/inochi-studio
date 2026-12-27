@@ -3,7 +3,7 @@
 // チャット側は読まなくてよい（余分な項目として残るだけ）。
 import {
   normalizeMoveGroups
-} from "../parts/part-move-groups.js?v=9300";
+} from "../parts/part-move-groups.js?v=9400";
 
 function cloneData(value) {
   const stack = [];
