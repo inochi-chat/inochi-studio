@@ -1,7 +1,7 @@
-import { loadImageFile } from "../assets/image-loader.js";
-import { loadPsdFile } from "../assets/psd-loader.js";
-import { registerImage } from "../assets/image-manager.js";
-import { createPart } from "../parts/part-manager.js";
+import { loadImageFile } from "../assets/image-loader.js?v=10100";
+import { loadPsdFile } from "../assets/psd-loader.js?v=10100";
+import { registerImage } from "../assets/image-manager.js?v=10100";
+import { createPart } from "../parts/part-manager.js?v=10100";
 
 // レイヤー名からパーツの種類を判定
 function detectPartCategory(name) {
