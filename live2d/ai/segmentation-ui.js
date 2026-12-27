@@ -1,12 +1,12 @@
 
-import { createSegmentationTool } from "./segmentation-tool.js";
-import { createPart } from "../parts/part-manager.js";
-import { createColorSelection } from "./color-selection.js";
-import { createSelectionTools } from "./selection-tools.js";
-import { createColorSelectionSettings } from "./color-selection-settings.js";
-import { createManualCutout } from "./manual-cutout.js";
-import { adjustSelectionMask } from "./mask-adjustment.js";
-import { smoothSelectionMask } from "./mask-adjustment.js";
+import { createSegmentationTool } from "./segmentation-tool.js?v=10100";
+import { createPart } from "../parts/part-manager.js?v=10100";
+import { createColorSelection } from "./color-selection.js?v=10100";
+import { createSelectionTools } from "./selection-tools.js?v=10100";
+import { createColorSelectionSettings } from "./color-selection-settings.js?v=10100";
+import { createManualCutout } from "./manual-cutout.js?v=10100";
+import { adjustSelectionMask } from "./mask-adjustment.js?v=10100";
+import { smoothSelectionMask } from "./mask-adjustment.js?v=10100";
 
 export function initializeSegmentationUI(state) {
   const importButton = document.getElementById("importImageButton");
