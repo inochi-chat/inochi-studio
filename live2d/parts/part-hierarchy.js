@@ -1,5 +1,5 @@
 
-import { getPartById } from "./part-manager.js";
+import { getPartById } from "./part-manager.js?v=10100";
 
 export function initializePartHierarchy(state) {
   state.hierarchy = {
