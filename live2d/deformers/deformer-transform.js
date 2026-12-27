@@ -1,6 +1,6 @@
 
-import { getDeformerById } from "./deformer-manager.js";
-import { getDeformerAncestors } from "./deformer-hierarchy.js";
+import { getDeformerById } from "./deformer-manager.js?v=10100";
+import { getDeformerAncestors } from "./deformer-hierarchy.js?v=10100";
 
 const DEG_TO_RAD = Math.PI / 180;
 
