@@ -4,10 +4,10 @@
 // 白背景除去・パーツ検出・自動命名・PNG ZIP出力
 // =========================
 
-import { createPart } from "../parts/part-manager.js";
+import { createPart } from "../parts/part-manager.js?v=10100";
 
 import { NAME_OPTIONS, CATEGORY_OF, detectSheetParts, assignNames, classifyParts }
-  from "./sheet-slicer-core.js?v=5200";
+  from "./sheet-slicer-core.js?v=10100";
 
 export { detectSheetParts, assignNames, classifyParts };
 
