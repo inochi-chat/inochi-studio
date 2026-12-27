@@ -9,7 +9,7 @@
 //   initializeChatLink(state);   // initializeProjectControls の後
 // =========================
 
-import { createProjectData } from "./project-serializer.js?v=9300";
+import { createProjectData } from "./project-serializer.js?v=9400";
 import { ensureSliderBindings } from "../ui/slider-anim.js?v=8800";
 import { ensureGuideAlignButton } from "../ui/guide-align.js?v=8700";
 
