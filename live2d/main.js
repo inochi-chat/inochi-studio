@@ -35,14 +35,15 @@ import { initializeMeshEditor } from "./mesh/mesh-editor.js?v=10100";
 import { initializeMeshControls } from "./mesh/mesh-controls.js?v=10100";
 
 import { initializeEditorMenu } from "./ui/editor-menu.js?v=10100";
-import { initializeChatLink } from "./core/chat-link.js?v=10100";
+import { initializeChatLink } from "./core/chat-link.js?v=10200";
 
 import { initializeMobileUsability } from "./ui/mobile-usability.js?v=10100";
 
-import { initializeFeaturePack } from "./ui/feature-pack.js?v=10100";
-import { initializeFeaturesAll } from "./ui/features-all.js?v=10100";
+import { initializeFeaturePack } from "./ui/feature-pack.js?v=10200";
+import { initializeFeaturesAll } from "./ui/features-all.js?v=10200";
 
 import { initializeAiCutout } from "./ai/ai-cutout.js?v=10100";
+import { initializeAnimeFaceLandmark } from "./ai/anime-face-landmark.js?v=10200";
 import { initializeSheetSlicer } from "./ui/sheet-slicer.js?v=10100";
 import { initializeSheetPartsImport } from "./ui/sheet-parts-import.js?v=10100";
 import { initializeInpaint } from "./ui/inpaint.js?v=10100";
@@ -61,7 +62,7 @@ import { initializeClippingMask } from "./ui/clipping-mask.js?v=10100";
 import { initializeAutoMesh } from "./ui/auto-mesh.js?v=10100";
 import { initializeProjectBackup } from "./ui/project-backup.js?v=10100";
 import { initializePartSliders } from "./ui/part-sliders.js?v=10100";
-import { initializeSliderAnim } from "./ui/slider-anim.js?v=10100";
+import { initializeSliderAnim } from "./ui/slider-anim.js?v=10200";
 
 import { initializeSettingsOrganizer } from "./ui/settings-organizer.js?v=10100";
 import { initializeSettingsPanelLayout } from "./ui/settings-panel-layout.js?v=10100";
@@ -219,6 +220,7 @@ function startEditor() {
 
     // AI画像編集
     safe("AI切り抜き", () => initializeAiCutout(state));
+    safe("AI顔検出", () => initializeAnimeFaceLandmark(state));
     safe("シート分割", () => initializeSheetSlicer(state));
     safe("シートパーツ読み込み", () =>
       initializeSheetPartsImport(state)
