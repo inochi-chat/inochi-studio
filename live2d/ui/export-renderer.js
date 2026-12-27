@@ -3,7 +3,7 @@ import {
   transformPoint
 } from "../deformers/deformer-transform.js";
 import { keyedExpressionImage }
-  from "../canvas/part-renderer.js?v=9200";
+  from "../canvas/part-renderer.js?v=9300";
 
 
 function getPartSize(part) {
