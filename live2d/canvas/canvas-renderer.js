@@ -20,7 +20,7 @@ import {
   drawRotationDeformers,
   drawSymmetryGuides,
   drawBrushCursor
-} from "./overlay-renderer.js";
+} from "./overlay-renderer.js?v=8900";
 
 // ========================================
 // メイン描画
