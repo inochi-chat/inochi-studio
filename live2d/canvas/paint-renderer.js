@@ -4,7 +4,7 @@
 import {
   getPartSize,
   getColorAdjustmentFilter
-} from "./render-utils.js";
+} from "./render-utils.js?v=10100";
 
 // ========================================
 // ペイントレイヤー
