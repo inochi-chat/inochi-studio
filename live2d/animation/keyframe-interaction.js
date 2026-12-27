@@ -5,19 +5,19 @@ import {
   moveSelectedKeyframes,
   clearKeyframeSelection,
   getSelectedKeyframes
-} from "./keyframe-editor.js";
+} from "./keyframe-editor.js?v=10100";
 
 import {
   positionToTime
-} from "./timeline-manager.js";
+} from "./timeline-manager.js?v=10100";
 
 import {
   getTrackById
-} from "./animation-track.js";
+} from "./animation-track.js?v=10100";
 
 import {
   recordHistory
-} from "../core/history-manager.js";
+} from "../core/history-manager.js?v=10100";
 
 function refreshSelectionUI(state) {
   state.refreshInterpolationUI?.();
