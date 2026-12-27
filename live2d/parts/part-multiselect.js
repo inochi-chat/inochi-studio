@@ -11,11 +11,11 @@
 // - 🔒固定状態やパーツ自体には一切触らない。
 //   固定中パーツも「選択」だけはできる（動かす操作ではない）。
 
-import { recordHistory } from "../core/history-manager.js";
+import { recordHistory } from "../core/history-manager.js?v=10100";
 import {
   refreshMoveGroupTransformBar,
   refreshPartOperationBar
-} from "./part-move-groups.js?v=9400";
+} from "./part-move-groups.js?v=10100";
 
 export function ensureMultiSelect(state) {
   if (!state) return state;
