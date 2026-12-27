@@ -3,7 +3,7 @@ import {
   setParameterValue,
   resetParameter,
   resetAllParameters
-} from "./parameter-manager.js";
+} from "./parameter-manager.js?v=10100";
 
 import {
   applyParameterBindings,
@@ -11,12 +11,12 @@ import {
   getBindingsByParameter,
   setBindingEnabled,
   removeBinding
-} from "./parameter-binding.js";
+} from "./parameter-binding.js?v=10100";
 
-import { getAllParts } from "../parts/part-manager.js";
-import { getAllDeformers } from "../deformers/deformer-manager.js";
-import { getAllMeshes } from "../mesh/mesh-manager.js";
-import { recordHistory } from "../core/history-manager.js";
+import { getAllParts } from "../parts/part-manager.js?v=10100";
+import { getAllDeformers } from "../deformers/deformer-manager.js?v=10100";
+import { getAllMeshes } from "../mesh/mesh-manager.js?v=10100";
+import { recordHistory } from "../core/history-manager.js?v=10100";
 
 const TARGET_TYPES = [
   { value: "part", label: "パーツ" },
