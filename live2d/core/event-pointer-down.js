@@ -6,31 +6,31 @@ import {
   screenToPaintLocal,
   distance,
   midpoint
-} from "./event-coordinates.js";
+} from "./event-coordinates.js?v=10100";
 
 import {
   findNearestWarpVertex
-} from "./event-deformer.js";
+} from "./event-deformer.js?v=10100";
 
 import {
   getOriginalPartPointFromDeformed
-} from "../deformers/deformed-geometry.js";
+} from "../deformers/deformed-geometry.js?v=10100";
 
 import {
   setPaintSettings
-} from "../painting/paint-manager.js";
+} from "../painting/paint-manager.js?v=10100";
 
 // ?v=8900: 複数選択の土台
 import {
   isMultiSelectMode,
   toggleMultiSelected,
   refreshMultiSelectBar
-} from "../parts/part-multiselect.js?v=9400";
+} from "../parts/part-multiselect.js?v=10100";
 
 // ?v=9000: グループ選択中はメンバーをドラッグでまとめて移動
 import {
   getSelectedMoveGroup
-} from "../parts/part-move-groups.js?v=9400";
+} from "../parts/part-move-groups.js?v=10100";
 
 export function handlePointerDown(
   event,
