@@ -6,13 +6,6 @@
 ===================================== */
 
 body.live2d-editor {
-  display: flex;
-  flex-direction: column;
-  height: 100dvh;
-  min-height: 100dvh;
-  overflow: hidden;
-  background: var(--workspace-bg);
-  color: var(--workspace-text);
   box-sizing: border-box;
 }
 
