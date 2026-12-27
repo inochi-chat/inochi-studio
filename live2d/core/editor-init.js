@@ -7,10 +7,10 @@ import { initializeImageManager } from "../assets/image-manager.js?v=10100";
 import { initializeEditorEvents } from "./event-manager.js?v=10100";
 import { initializeGrid } from "../canvas/canvas-grid.js?v=10100";
 import { initializeImageImportUI } from "./image-import-ui.js?v=10100";
-import { initializeEditorToolbar } from "./editor-toolbar.js?v=10100";
+import { initializeEditorToolbar } from "./editor-toolbar.js?v=10500";
 import { initializeSegmentationUI } from "../ai/segmentation-ui.js?v=10100";
 import { initializeSeeThroughUI } from "../ai/see-through-ui.js?v=10100";
-import { initializeWorkspaceControls } from "./workspace-controls.js?v=10100";
+import { initializeWorkspaceControls } from "./workspace-controls.js?v=10500";
 import { renderCanvas } from "../canvas/canvas-renderer.js?v=10100";
 
 import {
