@@ -2,7 +2,7 @@
 // 新機能パック：表情差分／動きプレビュー／
 // ワンタップ完成／背景生成／声プレビュー
 // main.js に2行足すだけ:
-//   import { initializeFeaturesAll } from "./ui/features-all.js?v=10100";
+//   import { initializeFeaturesAll } from "./ui/features-all.js?v=10200";
 //   initializeFeaturesAll(state);
 // =========================
 
@@ -10,7 +10,7 @@ import { createPart } from "../parts/part-manager.js?v=10100";
 import {
   applyChatRigPreset,
   downloadChatCharacter
-} from "../core/chat-link.js?v=10100";
+} from "../core/chat-link.js?v=10200";
 import { generateMesh } from "../mesh/mesh-generator.js?v=10100";
 import { recordHistory } from "../core/history-manager.js?v=10100";
 import {
@@ -24,7 +24,7 @@ import {
 } from "../parameters/rig-anchors.js?v=10100";
 // 第3段階 案A (?v=8800): 完了モーダルから第2段階抽出プレビューを開く。
 // 実行中には抽出せず、自動適用もしない (プレビューで選んだ分だけ生成)。
-import { openStage2Modal } from "./stage2-extract.js?v=10100";
+import { openStage2Modal } from "./stage2-extract.js?v=10200";
 
 export const EXPRESSIONS = [
   { key: "smile", label: "😊 笑顔" },
