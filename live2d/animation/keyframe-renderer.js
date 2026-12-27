@@ -1,11 +1,11 @@
 
 import {
   getSelectedKeyframes
-} from "./keyframe-editor.js";
+} from "./keyframe-editor.js?v=10100";
 
 import {
   timeToPosition
-} from "./timeline-manager.js";
+} from "./timeline-manager.js?v=10100";
 
 export function drawKeyframeSelection(state, context) {
   if (!context) return;
