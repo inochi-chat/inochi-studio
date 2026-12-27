@@ -377,15 +377,6 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
-/* =====================================
-   TOAST AND RESTORE BANNER
-===================================== */
-
-.mobile-tab-bar,
-.guide-bar {
-  display: none;
-}
-
 .studio-toast {
   position: fixed;
   left: 50%;
