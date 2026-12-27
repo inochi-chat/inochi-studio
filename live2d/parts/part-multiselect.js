@@ -11,8 +11,9 @@
 
 import { recordHistory } from "../core/history-manager.js";
 import {
-  openCreateMoveGroupDialog
-} from "./part-move-groups.js?v=9000";
+  openCreateMoveGroupDialog,
+  refreshMoveGroupTransformBar
+} from "./part-move-groups.js?v=9100";
 
 export function ensureMultiSelect(state) {
   if (!state) return state;
@@ -78,6 +79,7 @@ export function setMultiSelectMode(state, on) {
     toggleMultiSelected(state, state.selectedPartId);
   }
   refreshMultiSelectBar(state);
+  refreshMoveGroupTransformBar(state, { recordHistory });
   return state.multiSelectMode;
 }
 
@@ -136,6 +138,7 @@ export function refreshMultiSelectBar(state) {
             // 作ったら複数選択を抜けて、そのままグループを
             // ドラッグで動かせる状態にする（選択一覧は残る）
             setMultiSelectMode(state, false);
+            refreshMoveGroupTransformBar(state, { recordHistory });
             state.refreshPartList?.();
             state.requestRender?.();
           }
