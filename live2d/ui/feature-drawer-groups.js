@@ -1,4 +1,7 @@
-// ✨便利機能／🌟新機能ドロワーの小見出し整理 (?v=9500)
+// ✨便利機能／🌟新機能ドロワーの小見出し整理 (?v=9600)
+// ?v=9600: 設定整理の見出し行（✨便利／🌟新機能トグル＋☆）を
+// 分類対象から除外。?v=9500 ではこの2ボタンまで拾って「その他」へ
+// 移動してしまい、☆がその他に2個出て、トグルも効かなかった。
 //
 // 既存ボタンの処理・ID・イベントには一切触らず、
 // ボタン要素を目的別の小見出しグループへ移動するだけ。
@@ -134,6 +137,11 @@ function collectCandidates(section, out = []) {
   for (const child of childrenOf(section)) {
     if (hasClass(child, "panel-title")) continue;
     if (hasClass(child, "feature-group-title")) continue;
+    // 設定整理の見出し行（トグル＋☆お気に入り）は分類しない。
+    // セクション先頭に残す（?v=9600）。
+    if (hasClass(child, "settings-organizer-item")) continue;
+    if (hasClass(child, "settings-organizer-toggle")) continue;
+    if (hasClass(child, "settings-organizer-star")) continue;
     const tag = String(child.tagName || "").toUpperCase();
     if (tag === "BUTTON" || tag === "P") out.push(child);
     else collectCandidates(child, out);
