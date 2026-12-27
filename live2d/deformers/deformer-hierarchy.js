@@ -1,6 +1,6 @@
 
-import { getDeformerById } from "./deformer-manager.js";
-import { recordHistory } from "../core/history-manager.js";
+import { getDeformerById } from "./deformer-manager.js?v=10100";
+import { recordHistory } from "../core/history-manager.js?v=10100";
 
 function worldOf(state, deformer) {
   const chain = [];
