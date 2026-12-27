@@ -41,7 +41,6 @@ async function dbSet(value) {
 
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
-
     tx.objectStore(STORE).put(value, KEY);
 
     tx.oncomplete = () => {
@@ -92,7 +91,6 @@ async function dbClear() {
 
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
-
     tx.objectStore(STORE).delete(KEY);
 
     tx.oncomplete = () => {
@@ -138,7 +136,10 @@ export function showToast(message) {
 
 function clickByText(text) {
   const button = [...document.querySelectorAll("button")]
-    .find(el => el.textContent.trim() === text || el.dataset.fullLabel === text);
+    .find(el =>
+      el.textContent.trim() === text ||
+      el.dataset.fullLabel === text
+    );
 
   button?.click();
 
@@ -146,7 +147,27 @@ function clickByText(text) {
 }
 
 // =====================================
-// モバイル操作
+// 新しいサイドパネル操作
+// =====================================
+
+function openPanel(state, category) {
+  if (typeof state.openSidePanel === "function") {
+    state.openSidePanel(category);
+    return true;
+  }
+
+  console.warn("サイドパネルがまだ初期化されていません");
+  return false;
+}
+
+function closePanel(state) {
+  if (typeof state.closeSidePanel === "function") {
+    state.closeSidePanel();
+  }
+}
+
+// =====================================
+// モバイル操作・自動保存
 // =====================================
 
 export function initializeMobileUsability(state) {
@@ -197,47 +218,9 @@ export function initializeMobileUsability(state) {
 
   updateGuide();
 
-  setInterval(updateGuide, 2000);
-
-  // =====================================
-  // モバイルパネル切り替え
-  // =====================================
-
-  let currentTab = "canvas";
-
-  const panelClasses = [
-    "mobile-panel-left",
-    "mobile-panel-right",
-    "mobile-panel-timeline"
-  ];
-
-  function applyTab(name) {
-    document.body.classList.remove(...panelClasses);
-
-    if (name === "tools") {
-      document.body.classList.add("mobile-panel-left");
-    }
-
-    if (name === "settings") {
-      document.body.classList.add("mobile-panel-right");
-    }
-
-    if (name === "timeline") {
-      document.body.classList.add("mobile-panel-timeline");
-      // 折りたたみ状態のまま出てこないよう、開くときは必ず展開する
-      document.querySelector(".timeline-panel")
-        ?.classList.remove("collapsed");
-      document.dispatchEvent(new CustomEvent("inochi:timeline-expanded"));
-    }
-
-    currentTab = name;
-
-    document.dispatchEvent(
-      new CustomEvent("inochi:mobile-tab", {
-        detail: name
-      })
-    );
-  }
+  const guideUpdateTimer = setInterval(() => {
+    if (!document.hidden) updateGuide();
+  }, 2000);
 
   // =====================================
   // キャンバス再描画
@@ -253,55 +236,32 @@ export function initializeMobileUsability(state) {
     renderFrame = requestAnimationFrame(() => {
       renderFrame = null;
 
-      // resizeイベントを投げると自分のresizeリスナーが再び呼ばれて
-      // 無限ループになるため投げない。再描画だけ行う。
       state.requestRender?.();
       state.requestTimelineRender?.();
     });
   }
 
   // =====================================
-  // タブ操作API
-  // =====================================
-
-  function setTab(name) {
-    const allowedTabs = [
-      "canvas",
-      "tools",
-      "settings",
-      "timeline"
-    ];
-
-    if (!allowedTabs.includes(name)) return;
-
-    applyTab(name);
-    refreshCanvas();
-  }
-
-  state.setMobileTab = setTab;
-  state.getMobileTab = () => currentTab;
-
-  applyTab("canvas");
-
-  // =====================================
   // 画面サイズ変更
   // =====================================
 
   let resizeFrame = null;
-  let lastViewportSize = `${window.innerWidth}x${window.innerHeight}`;
+  let lastViewportSize =
+    `${window.innerWidth}x${window.innerHeight}`;
 
   function handleViewportChange() {
     const size = `${window.innerWidth}x${window.innerHeight}`;
+
     if (size === lastViewportSize) return;
+
     lastViewportSize = size;
+
     if (resizeFrame !== null) {
       cancelAnimationFrame(resizeFrame);
     }
 
     resizeFrame = requestAnimationFrame(() => {
       resizeFrame = null;
-
-      applyTab(currentTab);
       refreshCanvas();
     });
   }
@@ -322,43 +282,30 @@ export function initializeMobileUsability(state) {
 
   guide.addEventListener("click", event => {
     const button = event.target.closest("[data-guide]");
-
     if (!button) return;
 
     const action = button.dataset.guide;
 
     if (action === "import") {
-    if (window.matchMedia("(max-width: 820px)").matches) {
-      document.querySelector('#mobileTopBar [data-top="tools"]')?.click();
-    } else {
-      setTab("tools");
-    }
+      openPanel(state, "tools");
+
       document.getElementById("importImageButton")?.click();
 
       showToast("大きなイラストか、パーツ分けPSDを選んでね");
     }
 
     if (action === "preset-es") {
-      if (window.matchMedia("(max-width: 820px)").matches) {
-        document.querySelector('#mobileTopBar [data-top="tools"]')?.click();
-    } else {
-      setTab("tools");
-    }
+      openPanel(state, "features");
       clickByText("エス用プリセット");
     }
 
     if (action === "preset-maru") {
-      if (window.matchMedia("(max-width: 820px)").matches) {
-        document.querySelector('#mobileTopBar [data-top="tools"]')?.click();
-      } else {
-        setTab("tools");
-      }
+      openPanel(state, "features");
       clickByText("花火用プリセット");
     }
 
     if (action === "export") {
-      setTab("canvas");
-
+      closePanel(state);
       document.getElementById("chatExportButton")?.click();
     }
 
@@ -374,16 +321,14 @@ export function initializeMobileUsability(state) {
 
     if (!(target instanceof Element)) return;
 
-    // ツール箱内の操作はパネル切り替えに影響させない
-    if (target.closest("#toolBox")) return;
+    // ドロワー内部の操作では勝手に切り替えない
+    if (target.closest("#sideDrawer")) return;
 
-    // パーツを選択したら設定を表示
+    // パーツを選択したら設定パネルを表示
     if (
-      target.closest(
-        "#partsList .part-item, #partsList li"
-      )
+      target.closest("#partsList .part-item, #partsList li")
     ) {
-      setTab("settings");
+      openPanel(state, "settings");
     }
   });
 
@@ -408,26 +353,36 @@ export function initializeMobileUsability(state) {
         savedAt: Date.now(),
         data
       });
+
       quotaWarned = false;
     } catch (error) {
       console.warn("自動保存に失敗しました:", error);
-      if (error?.name === "QuotaExceededError" && !quotaWarned) {
+
+      if (
+        error?.name === "QuotaExceededError" &&
+        !quotaWarned
+      ) {
         quotaWarned = true;
-        showToast("端末の空き容量が足りず自動保存できません。"
-          + "「保存」でファイルに書き出してね");
+
+        showToast(
+          "端末の空き容量が足りず自動保存できません。"
+          + "「保存」でファイルに書き出してね"
+        );
       }
     } finally {
       saving = false;
     }
   }
 
-  // 編集中の操作を邪魔しないようアイドル時に寄せる。
-  // 非表示中は visibilitychange / pagehide 側で保存するので回さない。
-  setInterval(() => {
+  // アイドル時に保存する
+  const autosaveTimer = setInterval(() => {
     if (document.hidden) return;
+
     if (typeof window.requestIdleCallback === "function") {
-      window.requestIdleCallback(() => autosave(),
-        { timeout: 10000 });
+      window.requestIdleCallback(
+        () => autosave(),
+        { timeout: 10000 }
+      );
     } else {
       autosave();
     }
@@ -447,7 +402,7 @@ export function initializeMobileUsability(state) {
 
   dbGet().then(saved => {
     if (!saved?.data || (state.parts || []).length) return;
-    // バナーは1つだけ (再初期化・縦横回転でも重ねない) (?v=7600)
+
     if (document.querySelector(".restore-banner")) return;
 
     const banner = document.createElement("div");
@@ -456,15 +411,18 @@ export function initializeMobileUsability(state) {
     banner.id = "restoreBanner";
 
     const when = new Date(saved.savedAt).toLocaleString("ja-JP");
-    // 復元できる中身が分かるようパーツ数も出す (1パーツでも表示)
+
     const savedPartCount = Array.isArray(saved.data.parts)
-      ? saved.data.parts.length : 0;
+      ? saved.data.parts.length
+      : 0;
 
     banner.innerHTML = `
       <span>前回の作業が残っています（${when}／パーツ${savedPartCount}個）</span>
       <button type="button" data-restore="yes">続きから作る</button>
       <button type="button" data-restore="no">新しく始める</button>
-      <button type="button" data-restore="close" aria-label="閉じる（自動保存は残ります）" title="閉じる（自動保存は残ります）">✕</button>
+      <button type="button" data-restore="close"
+        aria-label="閉じる（自動保存は残ります）"
+        title="閉じる（自動保存は残ります）">✕</button>
     `;
 
     document.body.appendChild(banner);
@@ -475,11 +433,11 @@ export function initializeMobileUsability(state) {
         document.removeEventListener("keydown", onBannerKey);
       }
     };
+
     document.addEventListener("keydown", onBannerKey);
 
     banner.addEventListener("click", async event => {
       const button = event.target.closest("[data-restore]");
-
       if (!button) return;
 
       const choice = button.dataset.restore;
@@ -487,7 +445,7 @@ export function initializeMobileUsability(state) {
       banner.remove();
       document.removeEventListener("keydown", onBannerKey);
 
-      if (choice === "close") return; // 自動保存は残したまま閉じるだけ
+      if (choice === "close") return;
 
       if (choice === "no") {
         await dbClear().catch(() => {});
@@ -497,6 +455,7 @@ export function initializeMobileUsability(state) {
 
       try {
         await restoreProjectData(state, saved.data);
+
         initializeHistory(state);
 
         state.chatRigPreset = saved.data.chatRigPreset || null;
@@ -513,8 +472,10 @@ export function initializeMobileUsability(state) {
 
         updateGuide();
 
-        showToast("前回の作業を復元しました（パーツ"
-          + `${(state.parts || []).length}個）`);
+        showToast(
+          "前回の作業を復元しました（パーツ"
+          + `${(state.parts || []).length}個）`
+        );
       } catch (error) {
         console.error(error);
 
