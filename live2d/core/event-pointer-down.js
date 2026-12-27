@@ -25,12 +25,12 @@ import {
   isMultiSelectMode,
   toggleMultiSelected,
   refreshMultiSelectBar
-} from "../parts/part-multiselect.js?v=9200";
+} from "../parts/part-multiselect.js?v=9300";
 
 // ?v=9000: グループ選択中はメンバーをドラッグでまとめて移動
 import {
   getSelectedMoveGroup
-} from "../parts/part-move-groups.js?v=9200";
+} from "../parts/part-move-groups.js?v=9300";
 
 export function handlePointerDown(
   event,
