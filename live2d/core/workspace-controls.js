@@ -82,14 +82,14 @@ export function initializeWorkspaceControls() {
 
   const controls = [
     {
-      label: "工具",
-      activeLabel: "工具✓",
+      label: "工具欄",
+      activeLabel: "工具欄✓",
       className: "hide-tools",
       active: false
     },
     {
-      label: "設定",
-      activeLabel: "設定✓",
+      label: "設定欄",
+      activeLabel: "設定欄✓",
       className: "hide-properties",
       active: false
     },
