@@ -21,6 +21,12 @@ import {
 
 import { drawPaintStrokes } from "./paint-renderer.js";
 
+// ?v=9000: グループ表示OFFのメンバーは描かない
+// （個別 part.visible は変えず、ここで AND する）
+import {
+  isPartHiddenByMoveGroup
+} from "../parts/part-move-groups.js?v=9000";
+
 // 範囲ガイド（region:）は編集用表示。表示ON/OFFは画面側の状態
 // （state.showRegionGuides）だけで持ち、保存データには入れない。
 // 未設定＝OFF（復元直後・動き確認で矩形が出ない）。
@@ -131,6 +137,7 @@ export function isPartEffectivelyVisible(state, part) {
           || /^expression:smile[-_ ]?eye/.test(String(part.name || ""))
           || /笑い目/.test(String(part.name || "")))
         && Number(part.opacity) > 0.01)) return false;
+  if (isPartHiddenByMoveGroup(state, part.id)) return false;
   if (!part.groupId) return true;
   const group = (state.partGroups || []).find(g => g.id === part.groupId);
   return !group || group.visible !== false;
