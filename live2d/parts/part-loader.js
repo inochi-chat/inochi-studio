@@ -1,7 +1,7 @@
 
-import { loadImageFile } from "../assets/image-loader.js";
-import { registerImage } from "../assets/image-manager.js";
-import { createPart } from "./part-manager.js";
+import { loadImageFile } from "../assets/image-loader.js?v=10100";
+import { registerImage } from "../assets/image-manager.js?v=10100";
+import { createPart } from "./part-manager.js?v=10100";
 
 export async function loadPartFromFile(state, file) {
   if (!file) {
