@@ -25,7 +25,12 @@ import {
   isMultiSelectMode,
   toggleMultiSelected,
   refreshMultiSelectBar
-} from "../parts/part-multiselect.js?v=8900";
+} from "../parts/part-multiselect.js?v=9000";
+
+// ?v=9000: グループ選択中はメンバーをドラッグでまとめて移動
+import {
+  getSelectedMoveGroup
+} from "../parts/part-move-groups.js?v=9000";
 
 export function handlePointerDown(
   event,
@@ -83,6 +88,7 @@ export function handlePointerDown(
     interaction.pinching = true;
     interaction.dragging = false;
     interaction.draggingPart = false;
+    interaction.draggingMoveGroupId = null;
     interaction.resizingPart = false;
     interaction.rotatingPart = false;
     interaction.pointerId = null;
@@ -724,6 +730,48 @@ export function handlePointerDown(
     state.refreshPartList?.();
     state.onPartSelected?.(hitPart);
     state.refreshPaintUI?.();
+
+    // ?v=9000: グループ選択中、選択/移動ツールでメンバーを
+    // ドラッグすると全員同じだけ動く（拡大縮小・回転はしない）。
+    // 非メンバー・空白は従来どおり個別操作／キャンバス移動。
+    const moveGroup = getSelectedMoveGroup(state);
+    if (
+      moveGroup &&
+      (tool === "select" || tool === "move") &&
+      moveGroup.memberIds.includes(hitPart.id)
+    ) {
+      const say = text => {
+        if (state.editorStatus) {
+          state.editorStatus.textContent = text;
+        }
+      };
+      if (moveGroup.visible === false) {
+        say(`「${moveGroup.name}」は非表示中なので動かせません`);
+        interaction.dragging = false;
+        render();
+        return;
+      }
+      if (hitPart.locked) {
+        say("🔒固定中パーツからはグループを動かせません。"
+          + "固定していないメンバーをドラッグしてください");
+        interaction.dragging = false;
+        render();
+        return;
+      }
+      if (state.soloLock) {
+        state.soloLockToast?.(
+          "🔒選択中だけ編集がONのため、グループ移動はできません");
+        interaction.dragging = false;
+        render();
+        return;
+      }
+      beginHistoryGesture();
+      interaction.dragging = true;
+      interaction.draggingPart = false;
+      interaction.draggingMoveGroupId = moveGroup.id;
+      render();
+      return;
+    }
 
     if (tool === "select") {
       interaction.dragging = false;
