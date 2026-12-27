@@ -263,6 +263,13 @@
     white-space: nowrap;
   }
 
+  /* スマホでは左右パネルがドロワー化され、工具欄・設定欄・集中・
+     大きさ（パネル幅リセット）は押しても見た目が変わらないため出さない。
+     PC幅では従来どおり表示される。 */
+  .editor-menu > .canvas-controls .workspace-control-button {
+    display: none !important;
+  }
+
   #menuDropdown[hidden] {
     display: none !important;
   }
