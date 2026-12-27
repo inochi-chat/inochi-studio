@@ -5,13 +5,13 @@
 // 「チャットで開く」: inochi-chat を新しいタブで開く
 //
 // 使い方: live2d/main.js に2行足すだけ
-//   import { initializeChatLink } from "./core/chat-link.js";
+//   import { initializeChatLink } from "./core/chat-link.js?v=10100";
 //   initializeChatLink(state);   // initializeProjectControls の後
 // =========================
 
-import { createProjectData } from "./project-serializer.js?v=9400";
-import { ensureSliderBindings } from "../ui/slider-anim.js?v=8800";
-import { ensureGuideAlignButton } from "../ui/guide-align.js?v=8700";
+import { createProjectData } from "./project-serializer.js?v=10100";
+import { ensureSliderBindings } from "../ui/slider-anim.js?v=10100";
+import { ensureGuideAlignButton } from "../ui/guide-align.js?v=10100";
 
 const CHAT_URL = "https://inochi-chat.github.io/inochi-chat/";
 
