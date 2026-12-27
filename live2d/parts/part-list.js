@@ -43,7 +43,7 @@ import {
   clearMultiSelection,
   getMultiSelectedIds,
   refreshMultiSelectBar
-} from "./part-multiselect.js?v=9300";
+} from "./part-multiselect.js?v=9400";
 
 // ?v=9000: グループ化＋グループ移動（カテゴリ用 partGroups とは別）
 import {
@@ -54,13 +54,13 @@ import {
   ungroupMoveGroup,
   openCreateMoveGroupDialog,
   refreshMoveGroupTransformBar
-} from "./part-move-groups.js?v=9300";
+} from "./part-move-groups.js?v=9400";
 
 // ?v=9300 UI整理第1段階: 「パーツ操作」枠の結合ボタン用。
 // 結合の本体・プレビューは part-duplicate-merge.js のまま不変。
 import {
   openDuplicateMergeDialog
-} from "./part-duplicate-merge.js?v=9300";
+} from "./part-duplicate-merge.js?v=9400";
 
 // ?v=9000: グループ作成ダイアログを開く共通処理。
 // 作ったら複数選択を抜けて、そのままドラッグで動かせる状態にする。
