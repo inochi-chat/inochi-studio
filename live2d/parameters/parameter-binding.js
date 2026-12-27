@@ -1,8 +1,8 @@
 
-import { getParameterById } from "./parameter-manager.js";
-import { getDeformerById } from "../deformers/deformer-manager.js";
-import { getMeshById } from "../mesh/mesh-manager.js";
-import { getPartById } from "../parts/part-manager.js";
+import { getParameterById } from "./parameter-manager.js?v=10100";
+import { getDeformerById } from "../deformers/deformer-manager.js?v=10100";
+import { getMeshById } from "../mesh/mesh-manager.js?v=10100";
+import { getPartById } from "../parts/part-manager.js?v=10100";
 
 const TARGET_TYPES = ["deformer", "mesh", "part"];
 
