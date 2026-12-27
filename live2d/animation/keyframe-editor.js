@@ -1,17 +1,17 @@
 
 import {
   getTrackById
-} from "./animation-track.js";
+} from "./animation-track.js?v=10100";
 
 import {
   recordHistory
-} from "../core/history-manager.js";
+} from "../core/history-manager.js?v=10100";
 
 import {
   updateKeyframe,
   addKeyframe,
   removeKeyframe
-} from "./keyframe-manager.js";
+} from "./keyframe-manager.js?v=10100";
 
 // 時刻の重複を判定
 function hasTimeCollision(track, time, ignoredIds = []) {
