@@ -185,6 +185,16 @@ export function initializeSidePanels(state) {
     // 保存値が読めなくても初期幅で動かす
   }
 
+  // 表示操作（ズーム等）は複製せず、2段目バーへDOMごと移動する
+  const canvasControls = document.querySelector(".canvas-controls");
+  const canvasControlsHome = canvasControls
+    ? document.createComment("canvas-controls-home")
+    : null;
+
+  if (canvasControls && canvasControlsHome) {
+    canvasControls.before(canvasControlsHome);
+  }
+
   let mounted = false;
   let current = null;
   let syncingTab = false;
@@ -774,7 +784,7 @@ export function initializeSidePanels(state) {
     if (dragPointerId !== event.pointerId) return;
 
     const railWidth =
-      rail.getBoundingClientRect().width || 40;
+      drawer.getBoundingClientRect().left || 0;
 
     const maxWidth = Math.min(
       window.innerWidth * 0.78,
@@ -833,6 +843,10 @@ export function initializeSidePanels(state) {
 
     mounted = true;
 
+    if (menuBar && canvasControls) {
+      menuBar.appendChild(canvasControls);
+    }
+
     collectAndMove();
 
     document.body.classList.add(
@@ -853,6 +867,13 @@ export function initializeSidePanels(state) {
 
     observer?.disconnect();
     observer = null;
+
+    if (
+      canvasControls &&
+      canvasControlsHome?.parentElement
+    ) {
+      canvasControlsHome.before(canvasControls);
+    }
 
     restoreAll();
 
