@@ -19,13 +19,13 @@ import {
 import {
   isMultiSelectMode,
   getMultiSelectedIds
-} from "../parts/part-multiselect.js?v=9200";
+} from "../parts/part-multiselect.js?v=9300";
 
 // ?v=9000: 選択中グループのメンバー枠
 import {
   getSelectedMoveGroup,
   getMoveGroupCenter
-} from "../parts/part-move-groups.js?v=9200";
+} from "../parts/part-move-groups.js?v=9300";
 
 // ========================================
 // メッシュ点の表示
