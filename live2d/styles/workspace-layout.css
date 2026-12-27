@@ -1,21 +1,5 @@
 
 /* =====================================
-   INOCHI STUDIO
-   WORKSPACE LAYOUT 3.1
-   PC WORKSPACE + FEATURE COMPONENTS
-===================================== */
-
-body.live2d-editor {
-  box-sizing: border-box;
-}
-
-body.live2d-editor *,
-body.live2d-editor *::before,
-body.live2d-editor *::after {
-  box-sizing: border-box;
-}
-
-/* =====================================
    HEADER AND MENU
 ===================================== */
 
