@@ -1,9 +1,9 @@
 import {
   getWorldTransform,
   transformPoint
-} from "../deformers/deformer-transform.js";
+} from "../deformers/deformer-transform.js?v=10100";
 import { keyedExpressionImage }
-  from "../canvas/part-renderer.js?v=9400";
+  from "../canvas/part-renderer.js?v=10100";
 
 
 function getPartSize(part) {
