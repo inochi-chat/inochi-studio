@@ -1,5 +1,5 @@
 
-import { renderCanvas } from "../canvas/canvas-renderer.js?v=9000";
+import { renderCanvas } from "../canvas/canvas-renderer.js?v=9100";
 import { selectPart } from "../parts/part-manager.js";
 
 import {
@@ -31,8 +31,8 @@ import {
   initializeRotationInteraction
 } from "./rotation-interaction.js";
 
-import { handlePointerDown } from "./event-pointer-down.js?v=9000";
-import { handlePointerMove } from "./event-pointer-move.js?v=9000";
+import { handlePointerDown } from "./event-pointer-down.js?v=9100";
+import { handlePointerMove } from "./event-pointer-move.js?v=9100";
 import { handlePointerEnd } from "./event-pointer-end.js";
 import { createToolManager } from "./event-tool-manager.js";
 
