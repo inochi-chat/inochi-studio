@@ -25,7 +25,9 @@ import { drawPaintStrokes } from "./paint-renderer.js";
 // （個別 part.visible は変えず、ここで AND する）
 import {
   isPartHiddenByMoveGroup
-} from "../parts/part-move-groups.js?v=9100";
+} from "../parts/part-move-groups.js?v=9200";
+// ?v=9200: 複製して結合の合成用に対象だけ描く入口を追加
+// （描画本体 drawPartLayer は無変更）
 
 // 範囲ガイド（region:）は編集用表示。表示ON/OFFは画面側の状態
 // （state.showRegionGuides）だけで持ち、保存データには入れない。
@@ -171,6 +173,28 @@ export function drawParts(state, context) {
         state.colorAdjustmentCache.delete(partId);
       }
     }
+  }
+}
+
+// ?v=9200: 複製して結合用。対象IDのパーツだけを配列順
+// （重なり順）に描く。クリッピング先は対象外でも
+// state.parts から解決される（drawPartLayer 側の仕組み）。
+// 呼び出し側は状態の浅いコピー（zoom/pan 調整済み）を渡す。
+export function drawPartsSubset(state, context, partIds) {
+  const scale = state.zoom || 1;
+  const wanted = partIds instanceof Set
+    ? partIds
+    : new Set(partIds || []);
+
+  for (const part of state.parts || []) {
+    if (!wanted.has(part.id)) continue;
+    if (!isPartEffectivelyVisible(state, part) || !part.image) continue;
+
+    const { width, height } = getPartSize(part);
+    if (!width || !height) continue;
+
+    drawPartLayer(state, context, part, width, height, scale, []);
+    drawPaintStrokes(state, context, part.id);
   }
 }
 
