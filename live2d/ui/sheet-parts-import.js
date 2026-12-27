@@ -1,5 +1,5 @@
 
-import { createPart } from "../parts/part-manager.js";
+import { createPart } from "../parts/part-manager.js?v=10100";
 
 // =====================================
 // パーツZIP読み込み 3.0
