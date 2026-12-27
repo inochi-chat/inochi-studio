@@ -1,11 +1,13 @@
 // ?v=9000: グループ化＋グループ移動（結合はしない）
 // ?v=9100: グループ拡大縮小（等倍率）・回転を末尾に追加
 // ?v=9200: グループ選択バーに「🖼 複製して結合」を追加
+// ?v=9400: UI整理第2段階。画面下の2バーを「パーツ操作バー」
+// 1本に統合（末尾。処理本体・保存形式・Undo仕様は無変更）
 // （合成・プレビューは part-duplicate-merge.js。元は消さない）
 
 import {
   openDuplicateMergeDialog
-} from "./part-duplicate-merge.js?v=9300";
+} from "./part-duplicate-merge.js?v=9400";
 //
 // 既存のカテゴリ用グループ (state.partGroups / part.groupId) や
 // 親子 (part.parentId) とは別物。こちらは「まとめて移動」専用で、
@@ -949,223 +951,461 @@ export function transformMoveGroup(state, groupId, k, thetaDeg) {
   return ok ? { ok: true } : { error: "変換を適用できませんでした。" };
 }
 
-// --- 画面下の大きさ・回転スライダーバー ---
-// グループ選択中だけ出る。複数選択モード中は出さない
-// （複数選択バーと重なるため）。
-// 指を離したら確定して履歴1件、スライダーは中央に戻す。
+// --- 画面下のパーツ操作バー（?v=9400 UI整理第2段階） ---
+// 以前の「複数選択バー」と「グループ選択（大きさ・回転）バー」を
+// 1本に統合した。表示は状態で切り替えるだけで、処理本体
+// （グループ化・複製して結合・移動・拡縮回転・解除・表示切替）は
+// 既存のものをそのまま呼ぶ。保存形式・Undo仕様は変えない。
+//
+// 優先順位（従来仕様のまま）: 複数選択モード中は複数選択用の
+// 内容を出し、グループ選択は解除せず残す。モードを抜けると
+// グループ用の内容に戻る。どちらも無ければバー自体を消す。
 // recordHistory は呼び出し側から渡す（循環import回避）。
 let transformBarRecordHistory = null;
 let transformBarSession = null;
 
-export function refreshMoveGroupTransformBar(state, options = {}) {
+// 複数選択中のID（消えたパーツは取り除く）。
+// part-multiselect.js の getMultiSelectedIds と同じ扱いだが、
+// 循環importを避けるためここでは state を直接読む。
+function operationBarMultiIds(state) {
+  if (!Array.isArray(state.multiSelectedPartIds)) {
+    state.multiSelectedPartIds = [];
+  }
+  const alive = new Set((state.parts || []).map(part => part.id));
+  state.multiSelectedPartIds =
+    state.multiSelectedPartIds.filter(id => alive.has(id));
+  return state.multiSelectedPartIds;
+}
+
+function operationBarButton(text, color, border) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = text;
+  button.style.cssText =
+    "min-height:44px;padding:0 12px;font-size:14px;"
+    + "font-weight:700;border-radius:999px;white-space:nowrap;"
+    + `border:1px solid ${border};background:#fff;color:${color};`
+    + `-webkit-text-fill-color:${color};`
+    + "touch-action:manipulation";
+  return button;
+}
+
+function buildPartOperationBar(state) {
+  const bar = document.createElement("div");
+  bar.id = "partOperationBar";
+  bar.setAttribute("role", "group");
+  bar.setAttribute("aria-label", "パーツ操作バー");
+  bar.style.cssText =
+    "position:fixed;left:50%;transform:translateX(-50%);"
+    + "bottom:calc(12px + env(safe-area-inset-bottom, 0px));"
+    + "z-index:9990;display:flex;flex-direction:column;gap:2px;"
+    + "width:min(440px,calc(100vw - 16px));"
+    + "padding:8px 12px;box-sizing:border-box;color:#333;"
+    + "border-radius:16px;box-shadow:0 6px 24px rgba(0,0,0,.3)";
+
+  const needHistory = () => {
+    if (transformBarRecordHistory) return true;
+    alert("履歴の準備ができていないため操作できません。"
+      + "画面を再読み込みしてください。");
+    return false;
+  };
+  const refreshAll = () => {
+    refreshPartOperationBar(state, {
+      recordHistory: transformBarRecordHistory
+    });
+    state.refreshPartList?.();
+    state.requestRender?.();
+  };
+
+  // ===== 複数選択中 =====
+  const multiSection = document.createElement("div");
+  multiSection.id = "partOperationMulti";
+  multiSection.style.cssText =
+    "display:flex;align-items:center;gap:8px;flex-wrap:wrap;"
+    + "justify-content:center";
+
+  const multiLabel = document.createElement("span");
+  multiLabel.id = "partOperationMultiLabel";
+  multiLabel.style.cssText =
+    "font-size:14px;font-weight:700;white-space:nowrap;"
+    + "padding:0 4px";
+
+  const groupButton = operationBarButton(
+    "🧩 グループ化", "#a33d77", "#e7a8d2");
+  groupButton.id = "moveGroupCreateButton";
+  groupButton.addEventListener("click", () => {
+    try {
+      if (!needHistory()) return;
+      openCreateMoveGroupDialog(state, {
+        memberIds: [...operationBarMultiIds(state)],
+        recordHistory: transformBarRecordHistory,
+        onDone: () => {
+          // 作ったら複数選択を抜けて、そのままグループを
+          // ドラッグで動かせる状態にする（選択一覧は残る）
+          state.multiSelectMode = false;
+          refreshAll();
+        }
+      });
+    } catch (error) {
+      console.error("グループ化を開けませんでした:", error);
+      alert(`グループ化を開けませんでした（${error?.message || error}）`);
+    }
+  });
+
+  const multiMergeButton = operationBarButton(
+    "🖼 複製して結合", "#a33d77", "#e7a8d2");
+  multiMergeButton.id = "duplicateMergeButton";
+  multiMergeButton.addEventListener("click", () => {
+    try {
+      if (!needHistory()) return;
+      openDuplicateMergeDialog(state, {
+        ids: [...operationBarMultiIds(state)],
+        recordHistory: transformBarRecordHistory,
+        onDone: () => {
+          state.multiSelectMode = false;
+          refreshAll();
+        }
+      });
+    } catch (error) {
+      console.error("複製して結合を開けませんでした:", error);
+      alert(`複製して結合を開けませんでした（${error?.message || error}）`);
+    }
+  });
+
+  const multiClearButton = operationBarButton(
+    "選択解除", "#a33d77", "#e7a8d2");
+  multiClearButton.addEventListener("click", () => {
+    state.multiSelectedPartIds = [];
+    refreshAll();
+  });
+
+  const endButton = operationBarButton(
+    "終了", "#fff", "#ff5fd2");
+  endButton.style.background = "#ff5fd2";
+  endButton.addEventListener("click", () => {
+    // モードを抜けても選択一覧は残す（従来仕様）
+    state.multiSelectMode = false;
+    refreshAll();
+  });
+
+  multiSection.append(multiLabel, groupButton, multiMergeButton,
+    multiClearButton, endButton);
+  bar.appendChild(multiSection);
+
+  // ===== グループ選択中 =====
+  const groupSection = document.createElement("div");
+  groupSection.id = "partOperationGroup";
+  groupSection.style.cssText =
+    "display:flex;flex-direction:column;gap:2px";
+
+  const title = document.createElement("div");
+  title.id = "moveGroupTransformTitle";
+  title.style.cssText =
+    "font-size:14px;font-weight:700;color:#006b78;"
+    + "white-space:nowrap;overflow:hidden;"
+    + "text-overflow:ellipsis";
+  groupSection.appendChild(title);
+
+  const guidance = document.createElement("div");
+  guidance.id = "partOperationGroupGuidance";
+  guidance.style.cssText = "font-size:12px;color:#006b78";
+  groupSection.appendChild(guidance);
+
+  const reason = document.createElement("div");
+  reason.id = "moveGroupTransformReason";
+  reason.style.cssText =
+    "font-size:12px;color:#a33d77;overflow-wrap:anywhere";
+  groupSection.appendChild(reason);
+
+  const makeSliderRow = (id, labelText, min, max, centerValue) => {
+    const row = document.createElement("label");
+    row.style.cssText =
+      "display:flex;align-items:center;gap:8px;"
+      + "min-height:44px;font-size:14px;font-weight:700";
+    const label = document.createElement("span");
+    label.textContent = labelText;
+    label.style.cssText = "flex:0 0 auto";
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.id = id;
+    slider.min = String(min);
+    slider.max = String(max);
+    slider.step = "1";
+    slider.value = String(centerValue);
+    slider.setAttribute("aria-label", labelText);
+    slider.style.cssText =
+      "flex:1;min-width:0;height:44px;touch-action:pan-y";
+    const value = document.createElement("span");
+    value.id = `${id}Value`;
+    value.style.cssText =
+      "flex:0 0 52px;text-align:right;"
+      + "font-variant-numeric:tabular-nums";
+    row.append(label, slider, value);
+    groupSection.appendChild(row);
+    return slider;
+  };
+
+  const sizeSlider = makeSliderRow(
+    "moveGroupSizeSlider", "大きさ", 50, 200, 100);
+  const rotateSlider = makeSliderRow(
+    "moveGroupRotateSlider", "回転", -180, 180, 0);
+
+  const showValues = () => {
+    const sizeValue = bar.querySelector(
+      "#moveGroupSizeSliderValue");
+    const rotateValue = bar.querySelector(
+      "#moveGroupRotateSliderValue");
+    if (sizeValue) {
+      sizeValue.textContent = `${sizeSlider.value}%`;
+    }
+    if (rotateValue) {
+      rotateValue.textContent = `${rotateSlider.value}°`;
+    }
+  };
+
+  const sayReason = text => {
+    const reasonEl = bar.querySelector(
+      "#moveGroupTransformReason");
+    if (reasonEl) reasonEl.textContent = text || "";
+    if (text && state.editorStatus) {
+      state.editorStatus.textContent = text;
+    }
+  };
+
+  const startSession = () => {
+    if (transformBarSession) return true;
+    const selected = getSelectedMoveGroup(state);
+    if (!selected) return false;
+    const session = beginMoveGroupTransform(state, selected.id);
+    if (session.error) {
+      sayReason(session.error);
+      return false;
+    }
+    sayReason("");
+    // 操作前の状態を履歴に1件（確定時に操作後も1件）
+    transformBarRecordHistory?.(state);
+    transformBarSession = session;
+    return true;
+  };
+
+  const applyFromSliders = () => {
+    showValues();
+    if (!startSession()) return;
+    const k = Number(sizeSlider.value) / 100;
+    const theta = Number(rotateSlider.value);
+    if (!applyMoveGroupTransform(
+        state, transformBarSession, k, theta)) {
+      sayReason(moveGroupTransformBlockReason(
+        state, transformBarSession.groupId)
+        || "変換を適用できませんでした。");
+      return;
+    }
+    state.requestRender?.();
+  };
+
+  const finishSession = (revert) => {
+    if (!transformBarSession) {
+      sizeSlider.value = "100";
+      rotateSlider.value = "0";
+      showValues();
+      return;
+    }
+    if (revert) {
+      applyMoveGroupTransform(state, transformBarSession, 1, 0);
+    }
+    const changed = !revert
+      && (Number(sizeSlider.value) !== 100
+        || Number(rotateSlider.value) !== 0);
+    // 確定: 操作後の状態を履歴に1件
+    // （無変更なら同一スナップショットとして自動で除去される）
+    transformBarRecordHistory?.(state);
+    transformBarSession = null;
+    sizeSlider.value = "100";
+    rotateSlider.value = "0";
+    showValues();
+    if (changed) state.refreshPartList?.();
+    state.requestRender?.();
+  };
+
+  for (const slider of [sizeSlider, rotateSlider]) {
+    slider.addEventListener("pointerdown", () => {
+      startSession();
+    });
+    slider.addEventListener("input", applyFromSliders);
+    slider.addEventListener("change", () => finishSession(false));
+    slider.addEventListener("pointercancel",
+      () => finishSession(true));
+  }
+
+  // グループの見た目を1枚に複製（元パーツは消さない）
+  const mergeButton = document.createElement("button");
+  mergeButton.type = "button";
+  mergeButton.id = "moveGroupDuplicateMergeButton";
+  mergeButton.textContent = "🖼 複製して結合";
+  mergeButton.title =
+    "グループの見た目を1枚に複製します（元は消えません）";
+  mergeButton.style.cssText =
+    "min-height:48px;margin-top:4px;font-size:15px;"
+    + "font-weight:800;border-radius:12px;"
+    + "border:1px solid #00b8c9;background:#fff;color:#006b78;"
+    + "-webkit-text-fill-color:#006b78;touch-action:manipulation";
+  mergeButton.addEventListener("click", () => {
+    try {
+      const selected = getSelectedMoveGroup(state);
+      if (!selected) {
+        alert("グループが選択されていません。");
+        return;
+      }
+      if (!needHistory()) return;
+      openDuplicateMergeDialog(state, {
+        ids: [...selected.memberIds],
+        group: selected,
+        recordHistory: transformBarRecordHistory,
+        onDone: () => refreshAll()
+      });
+    } catch (error) {
+      console.error("複製して結合を開けませんでした:", error);
+      alert(`複製して結合を開けませんでした（${error?.message || error}）`);
+    }
+  });
+  groupSection.appendChild(mergeButton);
+
+  const groupActions = document.createElement("div");
+  groupActions.style.cssText =
+    "display:flex;gap:8px;flex-wrap:wrap;justify-content:center;"
+    + "margin-top:6px";
+
+  const visibilityButton = operationBarButton(
+    "👁 表示", "#006b78", "#7fd4de");
+  visibilityButton.id = "partOperationGroupVisibility";
+  visibilityButton.title =
+    "グループ全体の表示を切り替えます"
+    + "（パーツ個別の表示設定は変わりません）";
+  visibilityButton.addEventListener("click", () => {
+    try {
+      const selected = getSelectedMoveGroup(state);
+      if (!selected) {
+        alert("グループが選択されていません。");
+        return;
+      }
+      if (!needHistory()) return;
+      transformBarRecordHistory(state);
+      setMoveGroupVisible(
+        state, selected.id, selected.visible === false);
+      transformBarRecordHistory(state);
+      refreshAll();
+    } catch (error) {
+      console.error("表示切替に失敗しました:", error);
+      alert(`表示切替に失敗しました（${error?.message || error}）`);
+    }
+  });
+
+  const ungroupButton = operationBarButton(
+    "グループ解除", "#a33d77", "#e7a8d2");
+  ungroupButton.title =
+    "グループ登録だけ消します（位置・大きさ・角度はそのまま）";
+  ungroupButton.addEventListener("click", () => {
+    try {
+      const selected = getSelectedMoveGroup(state);
+      if (!selected) {
+        alert("グループが選択されていません。");
+        return;
+      }
+      if (!window.confirm(
+        `「${selected.name}」のグループを解除しますか？\n`
+        + "パーツの位置・大きさ・角度は変わりません。"
+      )) {
+        return;
+      }
+      if (!needHistory()) return;
+      transformBarRecordHistory(state);
+      ungroupMoveGroup(state, selected.id);
+      transformBarRecordHistory(state);
+      refreshAll();
+    } catch (error) {
+      console.error("グループ解除に失敗しました:", error);
+      alert(`グループ解除に失敗しました（${error?.message || error}）`);
+    }
+  });
+
+  const deselectButton = operationBarButton(
+    "選択解除", "#006b78", "#7fd4de");
+  deselectButton.title = "グループ選択を解除します（履歴には入りません）";
+  deselectButton.addEventListener("click", () => {
+    selectMoveGroup(state, null);
+    refreshAll();
+  });
+
+  groupActions.append(visibilityButton, ungroupButton,
+    deselectButton);
+  groupSection.appendChild(groupActions);
+  bar.appendChild(groupSection);
+
+  document.body.appendChild(bar);
+  showValues();
+  return bar;
+}
+
+export function refreshPartOperationBar(state, options = {}) {
   if (typeof document === "undefined") return;
   if (options.recordHistory) {
     transformBarRecordHistory = options.recordHistory;
   }
 
-  const group = getSelectedMoveGroup(state);
-  let bar = document.getElementById("moveGroupTransformBar");
+  // 旧バーの残骸があれば消す（版をまたいだ表示の二重化防止）
+  document.getElementById("multiSelectBar")?.remove();
+  document.getElementById("moveGroupTransformBar")?.remove();
 
-  if (!group || state.multiSelectMode) {
+  const multiMode = state.multiSelectMode === true;
+  const group = multiMode ? null : getSelectedMoveGroup(state);
+  let bar = document.getElementById("partOperationBar");
+
+  if (!multiMode && !group) {
     bar?.remove();
     transformBarSession = null;
     return;
   }
 
-  if (!bar) {
-    bar = document.createElement("div");
-    bar.id = "moveGroupTransformBar";
-    bar.setAttribute("role", "group");
-    bar.setAttribute("aria-label", "グループの大きさと回転");
-    bar.style.cssText =
-      "position:fixed;left:50%;transform:translateX(-50%);"
-      + "bottom:calc(12px + env(safe-area-inset-bottom, 0px));"
-      + "z-index:9989;display:flex;flex-direction:column;gap:2px;"
-      + "width:min(440px,calc(100vw - 16px));"
-      + "padding:8px 12px;box-sizing:border-box;"
-      + "background:#f2fdff;color:#333;"
-      + "border:2px solid #00b8c9;border-radius:16px;"
-      + "box-shadow:0 6px 24px rgba(0,0,0,.3)";
+  if (!bar) bar = buildPartOperationBar(state);
 
-    const title = document.createElement("div");
-    title.id = "moveGroupTransformTitle";
-    title.style.cssText =
-      "font-size:14px;font-weight:700;color:#006b78;"
-      + "white-space:nowrap;overflow:hidden;"
-      + "text-overflow:ellipsis";
-    bar.appendChild(title);
+  const multiSection = bar.querySelector("#partOperationMulti");
+  const groupSection = bar.querySelector("#partOperationGroup");
+  if (multiSection) {
+    multiSection.style.display = multiMode ? "flex" : "none";
+  }
+  if (groupSection) {
+    groupSection.style.display = multiMode ? "none" : "flex";
+  }
+  bar.style.background = multiMode ? "#fff7fb" : "#f2fdff";
+  bar.style.border = multiMode
+    ? "2px solid #ff5fd2" : "2px solid #00b8c9";
 
-    const reason = document.createElement("div");
-    reason.id = "moveGroupTransformReason";
-    reason.style.cssText =
-      "font-size:12px;color:#a33d77;overflow-wrap:anywhere";
-    bar.appendChild(reason);
-
-    const makeSliderRow = (id, labelText, min, max, centerValue) => {
-      const row = document.createElement("label");
-      row.style.cssText =
-        "display:flex;align-items:center;gap:8px;"
-        + "min-height:44px;font-size:14px;font-weight:700";
-      const label = document.createElement("span");
-      label.textContent = labelText;
-      label.style.cssText = "flex:0 0 auto";
-      const slider = document.createElement("input");
-      slider.type = "range";
-      slider.id = id;
-      slider.min = String(min);
-      slider.max = String(max);
-      slider.step = "1";
-      slider.value = String(centerValue);
-      slider.setAttribute("aria-label", labelText);
-      slider.style.cssText =
-        "flex:1;min-width:0;height:44px;touch-action:pan-y";
-      const value = document.createElement("span");
-      value.id = `${id}Value`;
-      value.style.cssText =
-        "flex:0 0 52px;text-align:right;"
-        + "font-variant-numeric:tabular-nums";
-      row.append(label, slider, value);
-      bar.appendChild(row);
-      return slider;
-    };
-
-    const sizeSlider = makeSliderRow(
-      "moveGroupSizeSlider", "大きさ", 50, 200, 100);
-    const rotateSlider = makeSliderRow(
-      "moveGroupRotateSlider", "回転", -180, 180, 0);
-
-    const showValues = () => {
-      const sizeValue = bar.querySelector(
-        "#moveGroupSizeSliderValue");
-      const rotateValue = bar.querySelector(
-        "#moveGroupRotateSliderValue");
-      if (sizeValue) {
-        sizeValue.textContent = `${sizeSlider.value}%`;
-      }
-      if (rotateValue) {
-        rotateValue.textContent = `${rotateSlider.value}°`;
-      }
-    };
-
-    const sayReason = text => {
-      const reasonEl = bar.querySelector(
-        "#moveGroupTransformReason");
-      if (reasonEl) reasonEl.textContent = text || "";
-      if (text && state.editorStatus) {
-        state.editorStatus.textContent = text;
-      }
-    };
-
-    const startSession = () => {
-      if (transformBarSession) return true;
-      const selected = getSelectedMoveGroup(state);
-      if (!selected) return false;
-      const session = beginMoveGroupTransform(state, selected.id);
-      if (session.error) {
-        sayReason(session.error);
-        return false;
-      }
-      sayReason("");
-      // 操作前の状態を履歴に1件（確定時に操作後も1件）
-      transformBarRecordHistory?.(state);
-      transformBarSession = session;
-      return true;
-    };
-
-    const applyFromSliders = () => {
-      showValues();
-      if (!startSession()) return;
-      const k = Number(sizeSlider.value) / 100;
-      const theta = Number(rotateSlider.value);
-      if (!applyMoveGroupTransform(
-          state, transformBarSession, k, theta)) {
-        sayReason(moveGroupTransformBlockReason(
-          state, transformBarSession.groupId)
-          || "変換を適用できませんでした。");
-        return;
-      }
-      state.requestRender?.();
-    };
-
-    const finishSession = (revert) => {
-      if (!transformBarSession) {
-        sizeSlider.value = "100";
-        rotateSlider.value = "0";
-        showValues();
-        return;
-      }
-      if (revert) {
-        applyMoveGroupTransform(state, transformBarSession, 1, 0);
-      }
-      const changed = !revert
-        && (Number(sizeSlider.value) !== 100
-          || Number(rotateSlider.value) !== 0);
-      // 確定: 操作後の状態を履歴に1件
-      // （無変更なら同一スナップショットとして自動で除去される）
-      transformBarRecordHistory?.(state);
-      transformBarSession = null;
-      sizeSlider.value = "100";
-      rotateSlider.value = "0";
-      showValues();
-      if (changed) state.refreshPartList?.();
-      state.requestRender?.();
-    };
-
-    for (const slider of [sizeSlider, rotateSlider]) {
-      slider.addEventListener("pointerdown", () => {
-        startSession();
-      });
-      slider.addEventListener("input", applyFromSliders);
-      slider.addEventListener("change", () => finishSession(false));
-      slider.addEventListener("pointercancel",
-        () => finishSession(true));
+  if (multiMode) {
+    // グループ用スライダーの操作途中ならセッションを畳む
+    // （従来も複数選択モード中はグループバーを消していた）
+    transformBarSession = null;
+    const count = operationBarMultiIds(state).length;
+    const label = bar.querySelector("#partOperationMultiLabel");
+    if (label) {
+      label.textContent = `☑ 複数選択中：${count}個`;
     }
-
-    // ?v=9200: グループの見た目を1枚に複製（元パーツは消さない）
-    const mergeButton = document.createElement("button");
-    mergeButton.type = "button";
-    mergeButton.id = "moveGroupDuplicateMergeButton";
-    mergeButton.textContent = "🖼 複製して結合";
-    mergeButton.title =
-      "グループの見た目を1枚に複製します（元は消えません）";
-    mergeButton.style.cssText =
-      "min-height:48px;margin-top:4px;font-size:15px;"
-      + "font-weight:800;border-radius:12px;"
-      + "border:1px solid #00b8c9;background:#fff;color:#006b78;"
-      + "-webkit-text-fill-color:#006b78;touch-action:manipulation";
-    mergeButton.addEventListener("click", () => {
-      try {
-        const selected = getSelectedMoveGroup(state);
-        if (!selected) {
-          alert("グループが選択されていません。");
-          return;
-        }
-        if (!transformBarRecordHistory) {
-          alert("履歴の準備ができていないため結合できません。"
-            + "画面を再読み込みしてください。");
-          return;
-        }
-        openDuplicateMergeDialog(state, {
-          ids: [...selected.memberIds],
-          group: selected,
-          recordHistory: transformBarRecordHistory,
-          onDone: () => {
-            refreshMoveGroupTransformBar(state, {
-              recordHistory: transformBarRecordHistory
-            });
-            state.refreshPartList?.();
-            state.requestRender?.();
-          }
-        });
-      } catch (error) {
-        console.error("複製して結合を開けませんでした:", error);
-        alert(`複製して結合を開けませんでした（${error?.message || error}）`);
-      }
-    });
-    bar.appendChild(mergeButton);
-
-    document.body.appendChild(bar);
-    showValues();
+    const groupButton = bar.querySelector("#moveGroupCreateButton");
+    if (groupButton) {
+      groupButton.disabled = count < 2;
+      groupButton.style.opacity = count < 2 ? "0.5" : "1";
+      groupButton.title = count < 2
+        ? "2個以上選ぶとグループ化できます"
+        : "選んだパーツをまとめて移動できるグループにします";
+    }
+    const mergeButton = bar.querySelector("#duplicateMergeButton");
+    if (mergeButton) {
+      mergeButton.disabled = count < 2;
+      mergeButton.style.opacity = count < 2 ? "0.5" : "1";
+      mergeButton.title = count < 2
+        ? "2個以上選ぶと複製して結合できます"
+        : "選んだパーツの見た目を1枚に複製します（元は消えません）";
+    }
+    return;
   }
 
   const title = bar.querySelector("#moveGroupTransformTitle");
@@ -1173,6 +1413,20 @@ export function refreshMoveGroupTransformBar(state, options = {}) {
     title.textContent =
       `🧩 ${group.name}（${group.memberIds.length}個）`
       + " 大きさ・回転";
+  }
+  const guidance = bar.querySelector(
+    "#partOperationGroupGuidance");
+  if (guidance) {
+    guidance.textContent = group.visible === false
+      ? "非表示中です。「👁 表示」に戻すとドラッグで動かせます。"
+      : "キャンバスでメンバーをドラッグすると全員一緒に"
+        + "動きます（🔒固定中メンバーは動きません）。";
+  }
+  const visibilityButton = bar.querySelector(
+    "#partOperationGroupVisibility");
+  if (visibilityButton) {
+    visibilityButton.textContent =
+      group.visible === false ? "👁 表示" : "🚫 非表示";
   }
   const reasonText = moveGroupTransformBlockReason(state, group.id);
   const reasonEl = bar.querySelector("#moveGroupTransformReason");
@@ -1186,4 +1440,10 @@ export function refreshMoveGroupTransformBar(state, options = {}) {
       slider.style.opacity = reasonText ? "0.5" : "1";
     }
   }
+}
+
+// 従来の入口名はそのまま残す（呼び出し側は無変更）。
+// どちらも同じ「パーツ操作バー」を状態に合わせて更新する。
+export function refreshMoveGroupTransformBar(state, options = {}) {
+  refreshPartOperationBar(state, options);
 }
