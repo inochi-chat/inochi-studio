@@ -2,7 +2,7 @@
 import {
   undo,
   redo
-} from "./history-manager.js";
+} from "./history-manager.js?v=10100";
 
 // ========================================
 // 編集履歴ボタン・キーボードショートカット
