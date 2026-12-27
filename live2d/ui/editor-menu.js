@@ -186,7 +186,13 @@ export function initializeEditorMenu() {
       );
     });
 
-    items.forEach(item => {
+    // スマホでは左右パネルがドロワー化され、表示切替（control）は
+    // 押しても見た目が変わらないため、メニューにも出さない。
+    const visibleItems = window.matchMedia("(max-width: 820px)").matches
+      ? items.filter(item => !item.control)
+      : items;
+
+    visibleItems.forEach(item => {
       const itemButton = document.createElement("button");
 
       itemButton.type = "button";
