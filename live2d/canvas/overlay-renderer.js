@@ -19,7 +19,12 @@ import {
 import {
   isMultiSelectMode,
   getMultiSelectedIds
-} from "../parts/part-multiselect.js?v=8900";
+} from "../parts/part-multiselect.js?v=9000";
+
+// ?v=9000: 選択中グループのメンバー枠
+import {
+  getSelectedMoveGroup
+} from "../parts/part-move-groups.js?v=9000";
 
 // ========================================
 // メッシュ点の表示
@@ -155,6 +160,58 @@ export function drawSelection(state, context) {
       context.textAlign = "center";
       context.textBaseline = "middle";
       context.fillText("✓", badgeX, badgeY + 1);
+      context.restore();
+    }
+  }
+
+  // ?v=9000: 選択中グループはメンバー全部に水色枠＋名前。
+  // 非表示グループは破線で示す（ドラッグでは動かせない）。
+  const moveGroup = getSelectedMoveGroup(state);
+  if (moveGroup) {
+    let minX = Infinity, minY = Infinity;
+    for (const id of moveGroup.memberIds) {
+      const member = state.parts.find(item => item.id === id);
+      if (!member || !member.image) continue;
+      const size = getPartSize(member);
+      const corners = [
+        partPointToScreen(state, member, 0, 0),
+        partPointToScreen(state, member, size.width, 0),
+        partPointToScreen(state, member, size.width, size.height),
+        partPointToScreen(state, member, 0, size.height)
+      ];
+      for (const corner of corners) {
+        minX = Math.min(minX, corner.x);
+        minY = Math.min(minY, corner.y);
+      }
+      context.save();
+      context.strokeStyle = "#00b8c9";
+      context.lineWidth = 3;
+      context.setLineDash(
+        moveGroup.visible === false ? [8, 6] : []);
+      context.beginPath();
+      context.moveTo(corners[0].x, corners[0].y);
+      for (let i = 1; i < corners.length; i++) {
+        context.lineTo(corners[i].x, corners[i].y);
+      }
+      context.closePath();
+      context.stroke();
+      context.restore();
+    }
+    if (Number.isFinite(minX)) {
+      const label =
+        `🧩 ${moveGroup.name}（${moveGroup.memberIds.length}個）`
+        + (moveGroup.visible === false ? " 非表示" : "");
+      context.save();
+      context.font = "bold 12px sans-serif";
+      const w = context.measureText(label).width + 12;
+      const lx = Math.max(2, minX);
+      const ly = Math.max(2, minY - 22);
+      context.fillStyle = "rgba(0, 140, 160, 0.9)";
+      context.beginPath();
+      context.roundRect(lx, ly, w, 18, 9);
+      context.fill();
+      context.fillStyle = "#ffffff";
+      context.fillText(label, lx + 6, ly + 13);
       context.restore();
     }
   }
