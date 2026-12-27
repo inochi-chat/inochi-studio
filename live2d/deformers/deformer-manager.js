@@ -1,7 +1,7 @@
 
-import { recordHistory } from "../core/history-manager.js";
-import { createWarpDeformer } from "./warp-deformer.js?v=9900";
-import { createRotationDeformer } from "./rotation-deformer.js";
+import { recordHistory } from "../core/history-manager.js?v=10100";
+import { createWarpDeformer } from "./warp-deformer.js?v=10100";
+import { createRotationDeformer } from "./rotation-deformer.js?v=10100";
 
 function getNextId(deformers) {
   let maxId = 0;
