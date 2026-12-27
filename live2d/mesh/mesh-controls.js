@@ -7,11 +7,11 @@ import {
   addMeshTriangle,
   deleteSelectedTriangle,
   selectTriangle
-} from "./mesh-editor.js";
+} from "./mesh-editor.js?v=10100";
 
 import {
   regenerateMesh
-} from "./mesh-generator.js";
+} from "./mesh-generator.js?v=10100";
 
 export function initializeMeshControls(state) {
   const meshButton = document.querySelector(
