@@ -5,32 +5,32 @@ import {
   screenToPaintLocal,
   distance,
   midpoint
-} from "./event-coordinates.js";
+} from "./event-coordinates.js?v=10100";
 
 import {
   moveWarpVertexFromScreen
-} from "./event-deformer.js";
+} from "./event-deformer.js?v=10100";
 
 import {
   getOriginalPartPointFromDeformed
-} from "../deformers/deformed-geometry.js";
+} from "../deformers/deformed-geometry.js?v=10100";
 
 import {
   moveSelectedVertex
-} from "../mesh/mesh-editor.js";
+} from "../mesh/mesh-editor.js?v=10100";
 
 import {
   appendPaintPoint
-} from "../painting/paint-manager.js";
+} from "../painting/paint-manager.js?v=10100";
 
 import {
   appendMaskPoint
-} from "../painting/mask-manager.js";
+} from "../painting/mask-manager.js?v=10100";
 
 // ?v=9000: グループ移動（メンバー全員に同じ差分。🔒は動かない）
 import {
   moveMoveGroupBy
-} from "../parts/part-move-groups.js?v=9400";
+} from "../parts/part-move-groups.js?v=10100";
 
 export function handlePointerMove(
   event,
