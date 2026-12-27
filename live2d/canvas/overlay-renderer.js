@@ -4,28 +4,28 @@ import {
   partPointToScreen,
   getWarpDeformer,
   shouldShowMeshPoints
-} from "./render-utils.js";
+} from "./render-utils.js?v=10100";
 
 import {
   getWorldTransform,
   transformPoint
-} from "../deformers/deformer-transform.js";
+} from "../deformers/deformer-transform.js?v=10100";
 
 import {
   getDeformedMeshVertices
-} from "../deformers/deformed-geometry.js";
+} from "../deformers/deformed-geometry.js?v=10100";
 
 // ?v=8900: 複数選択の土台
 import {
   isMultiSelectMode,
   getMultiSelectedIds
-} from "../parts/part-multiselect.js?v=9400";
+} from "../parts/part-multiselect.js?v=10100";
 
 // ?v=9000: 選択中グループのメンバー枠
 import {
   getSelectedMoveGroup,
   getMoveGroupCenter
-} from "../parts/part-move-groups.js?v=9400";
+} from "../parts/part-move-groups.js?v=10100";
 
 // ========================================
 // メッシュ点の表示
