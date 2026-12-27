@@ -18,6 +18,7 @@ import {
 import { normalizeExportPose } from "../core/project-serializer.js?v=10100";
 import { ensureGuideAlignButton } from "./guide-align.js?v=10200";
 import { openStage2Modal } from "./stage2-extract.js?v=10200";
+import { openMouthSplitModal } from "./mouth-split.js?v=10400";
 
 // ---------- 共通 ----------
 function toast(message) {
@@ -681,6 +682,7 @@ export function initializeFeaturePack(state) {
       <button type="button" data-feature="cutout">✂️ 背景を切り抜く</button>
       <button type="button" data-feature="regions">🧩 パーツ分け補助</button>
       <button type="button" data-feature="stage2">👁 目・口を画像から生成</button>
+      <button type="button" data-feature="mouth-split" style="min-height:44px">👄 口を上唇・下唇・中に分ける</button>
       <button type="button" data-feature="auto">⚙️ 自動セットアップ</button>
       <button type="button" data-feature="enhance">🪄 画像を綺麗に</button>
       <button type="button" data-feature="duplicate">⧉ 複製</button>
@@ -717,6 +719,11 @@ export function initializeFeaturePack(state) {
       case "stage2":
         toast("目・口を解析中…");
         try { openStage2Modal(state, toast); }
+        catch (e) { toast("解析でエラー: " + (e?.message || e)); }
+        break;
+      case "mouth-split":
+        toast("口を解析中…");
+        try { openMouthSplitModal(state, toast); }
         catch (e) { toast("解析でエラー: " + (e?.message || e)); }
         break;
       case "auto": autoSetup(state); break;
