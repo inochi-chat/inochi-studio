@@ -27,6 +27,11 @@ import {
   appendMaskPoint
 } from "../painting/mask-manager.js";
 
+// ?v=9000: グループ移動（メンバー全員に同じ差分。🔒は動かない）
+import {
+  moveMoveGroupBy
+} from "../parts/part-move-groups.js?v=9000";
+
 export function handlePointerMove(
   event,
   {
@@ -233,6 +238,18 @@ export function handlePointerMove(
       }
     }
 
+    render();
+    return;
+  }
+
+  // グループ移動 (?v=9000)
+  if (interaction.draggingMoveGroupId) {
+    moveMoveGroupBy(
+      state,
+      interaction.draggingMoveGroupId,
+      deltaX / zoom,
+      deltaY / zoom
+    );
     render();
     return;
   }
