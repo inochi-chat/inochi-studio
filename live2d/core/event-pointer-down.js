@@ -20,6 +20,13 @@ import {
   setPaintSettings
 } from "../painting/paint-manager.js";
 
+// ?v=8900: 複数選択の土台
+import {
+  isMultiSelectMode,
+  toggleMultiSelected,
+  refreshMultiSelectBar
+} from "../parts/part-multiselect.js?v=8900";
+
 export function handlePointerDown(
   event,
   {
@@ -123,6 +130,43 @@ export function handlePointerDown(
   interaction.pointerId = event.pointerId;
   interaction.lastX = event.clientX;
   interaction.lastY = event.clientY;
+
+  // ?v=8900: 複数選択モードでは、選択系ツールのタップで
+  // パーツを複数選択に入れる/外す（移動・回転・拡縮はしない）。
+  // ブラシ・マスク等の描画系ツールは今までどおり邪魔しない。
+  // 重なったパーツは同じ場所の再タップで候補が切り替わる
+  // 既存の仕組み (pickPartAt) をそのまま使う。
+  // 空白タップは下の通常処理に任せてキャンバス移動できる
+  // （選択は消えない）。
+  if (
+    isMultiSelectMode(state) &&
+    ["select", "move", "rotate", "scale"].includes(tool)
+  ) {
+    const hitPart = pickPartAt(point, zoom, tool);
+
+    if (hitPart) {
+      event.preventDefault();
+
+      const added = toggleMultiSelected(state, hitPart.id);
+      if (added) {
+        selectPart(state, hitPart.id);
+        state.onPartSelected?.(hitPart);
+        state.refreshPaintUI?.();
+      }
+
+      refreshMultiSelectBar(state);
+      state.refreshPartList?.();
+
+      interaction.pointerId = null;
+      interaction.dragging = false;
+      interaction.draggingPart = false;
+      interaction.resizingPart = false;
+      interaction.rotatingPart = false;
+
+      render();
+      return;
+    }
+  }
 
   // スポイト
   if (tool === "eyedropper") {
