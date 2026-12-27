@@ -17,7 +17,7 @@ import {
 } from "../core/chat-link.js?v=8000";
 import { normalizeExportPose } from "../core/project-serializer.js?v=6100";
 import { ensureGuideAlignButton } from "./guide-align.js?v=8700";
-import { openStage2Modal } from "./stage2-extract.js?v=8700";
+import { openStage2Modal } from "./stage2-extract.js?v=8800";
 
 // ---------- 共通 ----------
 function toast(message) {
