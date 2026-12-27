@@ -2,7 +2,7 @@
 import {
   setMaskSettings,
   clearPartMask
-} from "./mask-manager.js";
+} from "./mask-manager.js?v=10100";
 
 const SIZE_PRESETS = [4, 8, 12, 20, 32, 48, 72];
 
