@@ -19,12 +19,13 @@ import {
 import {
   isMultiSelectMode,
   getMultiSelectedIds
-} from "../parts/part-multiselect.js?v=9000";
+} from "../parts/part-multiselect.js?v=9100";
 
 // ?v=9000: 選択中グループのメンバー枠
 import {
-  getSelectedMoveGroup
-} from "../parts/part-move-groups.js?v=9000";
+  getSelectedMoveGroup,
+  getMoveGroupCenter
+} from "../parts/part-move-groups.js?v=9100";
 
 // ========================================
 // メッシュ点の表示
@@ -194,6 +195,24 @@ export function drawSelection(state, context) {
         context.lineTo(corners[i].x, corners[i].y);
       }
       context.closePath();
+      context.stroke();
+      context.restore();
+    }
+    // ?v=9100: 大きさ・回転の基準になるグループ中心マーカー
+    const groupCenter = getMoveGroupCenter(state, moveGroup.id);
+    if (groupCenter) {
+      const zoom = state.zoom || 1;
+      const cx = groupCenter.x * zoom + (state.panX || 0);
+      const cy = groupCenter.y * zoom + (state.panY || 0);
+      context.save();
+      context.strokeStyle = "#00b8c9";
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(cx, cy, 9, 0, Math.PI * 2);
+      context.moveTo(cx - 14, cy);
+      context.lineTo(cx + 14, cy);
+      context.moveTo(cx, cy - 14);
+      context.lineTo(cx, cy + 14);
       context.stroke();
       context.restore();
     }
