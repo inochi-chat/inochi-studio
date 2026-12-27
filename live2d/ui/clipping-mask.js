@@ -10,7 +10,7 @@
 //   safe("クリッピング", () => initializeClippingMask(state));
 // =========================
 
-import { recordHistory } from "../core/history-manager.js";
+import { recordHistory } from "../core/history-manager.js?v=10100";
 
 function toast(message) {
   let el = document.getElementById("clippingMaskToast");
