@@ -1,8 +1,8 @@
 
-import { getSelectedAnimation } from "./animation-manager.js";
-import { calculateTrackValue } from "./animation-interpolation.js";
-import { setParameterValue } from "../parameters/parameter-manager.js";
-import { applyParameterBindings } from "../parameters/parameter-binding.js";
+import { getSelectedAnimation } from "./animation-manager.js?v=10100";
+import { calculateTrackValue } from "./animation-interpolation.js?v=10100";
+import { setParameterValue } from "../parameters/parameter-manager.js?v=10100";
+import { applyParameterBindings } from "../parameters/parameter-binding.js?v=10100";
 
 const PART_PROPERTIES = [
   "x",
