@@ -42,7 +42,7 @@ import {
   toggleMultiSelected,
   clearMultiSelection,
   refreshMultiSelectBar
-} from "./part-multiselect.js?v=9000";
+} from "./part-multiselect.js?v=9100";
 
 // ?v=9000: グループ化＋グループ移動（カテゴリ用 partGroups とは別）
 import {
@@ -51,8 +51,9 @@ import {
   selectMoveGroup,
   setMoveGroupVisible,
   ungroupMoveGroup,
-  openCreateMoveGroupDialog
-} from "./part-move-groups.js?v=9000";
+  openCreateMoveGroupDialog,
+  refreshMoveGroupTransformBar
+} from "./part-move-groups.js?v=9100";
 
 // ?v=9000: グループ作成ダイアログを開く共通処理。
 // 作ったら複数選択を抜けて、そのままドラッグで動かせる状態にする。
@@ -80,7 +81,10 @@ function openMoveGroupCreate(state) {
 // カテゴリ一覧とは別枠。解除してもパーツの位置等は変わらない。
 function renderMoveGroupSection(state, container) {
   const groups = getMoveGroups(state);
-  if (!groups.length && !isMultiSelectMode(state)) return;
+  if (!groups.length && !isMultiSelectMode(state)) {
+    refreshMoveGroupTransformBar(state, { recordHistory });
+    return;
+  }
 
   const selected = getSelectedMoveGroup(state);
   const section = document.createElement("section");
@@ -204,6 +208,7 @@ function renderMoveGroupSection(state, container) {
         + "ドラッグで動かせます。"
       : `「${selected.name}」選択中：キャンバスでメンバーを`
         + "ドラッグすると全員一緒に動きます。"
+        + "画面下のスライダーで大きさ・回転も変えられます。"
         + "🔒固定中メンバーは動きません。";
     hint.style.cssText = "padding:8px;font-size:13px;"
       + "color:#006b78;background:#d9f6fa";
@@ -211,6 +216,8 @@ function renderMoveGroupSection(state, container) {
   }
 
   container.appendChild(section);
+  // ?v=9100: 選択中グループの大きさ・回転バーを同期する
+  refreshMoveGroupTransformBar(state, { recordHistory });
 }
 
 // 🔍 部位を認識 (?v=8000): 推定結果をプレビューで見せ、
