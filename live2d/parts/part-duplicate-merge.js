@@ -19,7 +19,7 @@
 import {
   getPartSize,
   partPointToScreen
-} from "../canvas/render-utils.js";
+} from "../canvas/render-utils.js?v=10100";
 
 const MAX_LONG_EDGE = 2048;      // これを超えたら解像度だけ落とす
 const HARD_LONG_EDGE = 20000;    // これを超えたら理由を出して止める
@@ -502,7 +502,7 @@ export function openDuplicateMergeDialog(state, options = {}) {
     let rendered;
     try {
       const renderer = await import(
-        "../canvas/part-renderer.js?v=9400");
+        "../canvas/part-renderer.js?v=10100");
       rendered = await renderDuplicateMerge(
         state, plan, renderer.drawPartsSubset);
     } catch (error) {
