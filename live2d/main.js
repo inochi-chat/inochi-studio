@@ -65,7 +65,7 @@ import { initializeSliderAnim } from "./ui/slider-anim.js?v=8800";
 
 import { initializeSettingsOrganizer } from "./ui/settings-organizer.js?v=5900";
 import { initializeSettingsPanelLayout } from "./ui/settings-panel-layout.js?v=5900";
-import { initializeSidePanels } from "./ui/side-panels.js?v=5900";
+import { initializeSidePanels } from "./ui/side-panels.js?v=9800";
 import { initializeShortLabels } from "./ui/short-labels.js?v=6000";
 import { initializeUsabilityPolish } from "./ui/usability-polish.js?v=5900";
 import { initializeFeatureDrawerGroups } from "./ui/feature-drawer-groups.js?v=9600";
