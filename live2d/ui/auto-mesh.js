@@ -14,8 +14,8 @@
 import {
   generateMesh,
   regenerateMesh
-} from "../mesh/mesh-generator.js";
-import { recordHistory } from "../core/history-manager.js";
+} from "../mesh/mesh-generator.js?v=10100";
+import { recordHistory } from "../core/history-manager.js?v=10100";
 
 function toast(message) {
   let el = document.getElementById("autoMeshToast");
