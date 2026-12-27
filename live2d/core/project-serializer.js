@@ -1,3 +1,10 @@
+// ?v=9000: グループ（まとめて移動）の保存・復元。
+// 旧データに moveGroups が無ければ空として読む。
+// チャット側は読まなくてよい（余分な項目として残るだけ）。
+import {
+  normalizeMoveGroups
+} from "../parts/part-move-groups.js?v=9000";
+
 function cloneData(value) {
   const stack = [];
 
@@ -416,6 +423,8 @@ export function createProjectData(state) {
     bindings: cloneData(state.bindings || []),
     animations: cloneData(state.animations || []),
     partGroups: cloneData(state.partGroups || []),
+    moveGroups: normalizeMoveGroups(
+      state.moveGroups || [], validPartIds),
 
     physics: collectPhysics(state.parts),
 
@@ -811,6 +820,10 @@ export async function restoreProjectData(state, data) {
   state.bindings = (state.bindings || []).filter(b =>
     b.targetType === "deformer" ? validDeformerIds.has(b.targetId)
     : b.targetType === "part" ? validPartIds.has(b.targetId) : true);
+  // ?v=9000: グループ復元（消えたパーツへの参照は掃除、旧データは空）
+  state.moveGroups = normalizeMoveGroups(
+    collection("moveGroups"), validPartIds);
+  state.selectedMoveGroupId = null;
 
   restorePhysics(state, data);
 
