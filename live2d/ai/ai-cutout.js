@@ -4,11 +4,11 @@
 // transformers.js で端末内実行。画像はサーバーへ送らない。
 // モデルはこの画面を開いて実行したときだけ読み込む。
 // main.js に2行足すだけ:
-//   import { initializeAiCutout } from "./ai/ai-cutout.js?v=1230";
+//   import { initializeAiCutout } from "./ai/ai-cutout.js?v=10100";
 //   initializeAiCutout(state);
 // =========================
 
-import { createPart } from "../parts/part-manager.js";
+import { createPart } from "../parts/part-manager.js?v=10100";
 
 const MODELS = {
   modnet: {
