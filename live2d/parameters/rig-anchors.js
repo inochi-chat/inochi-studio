@@ -1,5 +1,5 @@
 // リグのアンカー／ピボット修復 (?v=5600、口表情クランプ ?v=7600、
-// 口連動修復の冪等化＋ロック尊重 ?v=10400)
+// 口連動修復の冪等化＋ロック尊重 ?v=10400、口を潰して閉じる修正3)
 // 口パクで口が移動する・まばたきが真っ直ぐ・首かしげで体が傾く、の再発防止。
 //  - 口: 拡縮の中心 (anchor) を上唇に固定 → 開いても場所が動かない
 //  - 目: 拡縮の中心を下まぶた側に固定 → 上まぶたが降りて閉じる
@@ -43,8 +43,28 @@ export function mouthRole(part) {
   if (/inner|口内|開き口|mouth[-_ ]?open|open[-_ ]?mouth/.test(text)) return "inner";
   return "mouth";
 }
-// 部位ごとの口開閉 scaleY 範囲 (閉じ=基準1.0、潰さない)
+// 部位ごとの口開閉 scaleY 範囲 (口修正3: 閉じ側は潰す)。
+// 素材の口自体が開いている場合、閉じ=1.0 では元の開いた形より
+// 閉じられないため、閉じ側を1未満にして縦に潰して閉じ線に近づける。
+// 拡縮中心は口全体で共有する上唇ライン (applyRigAnchors) なので、
+// 潰しても上唇の位置は動かず、下側が上唇へ寄って閉じる。
+//  - mouth : 全体を0.2まで潰す (開いた素材でも閉じ線になる)
+//  - upper : 上唇はほぼ不動。わずかに潰して下唇と合わせる
+//  - lower : 下唇を0.35まで潰し、上唇ラインへ寄せて隙間を閉じる
+//  - corner: 口角は中程度に潰す (横の形は scaleX 側で維持)
+//  - inner : 口内はほぼ消す (閉じたら中は見えない)
+// 開き側の値は従来どおり維持する。
 export const MOUTH_OPEN_SCALE = {
+  upper: [0.85, 1.12], lower: [0.35, 1.3], corner: [0.6, 1.1],
+  inner: [0.05, 1], mouth: [0.2, 1.9]
+};
+// 直前の自動既定 (閉じ=1.0)。これと一致する既存連動だけ、
+// 開き側を変えずに閉じ側を新しい潰し値へ移行する。
+// ただし倍率 mag がほぼ1のものだけ: mag が大きい連動は、
+// 過去の指数拡大で育った連動と、元から大きく配置したパーツの
+// 連動を区別できないため、自動では書き換えない (拡大済みを
+// 自動で戻す処理は安全性検証まで入れない、という条件を維持)。
+const PREV_MOUTH_OPEN_SCALE = {
   upper: [1, 1.12], lower: [1, 1.3], corner: [1, 1.1],
   inner: [0.1, 1], mouth: [1, 1.9]
 };
@@ -249,6 +269,30 @@ export function repairRigBindings(state) {
           binding.outputMin = nextMin;
           binding.outputMax = nextMax;
           changed++;
+        }
+      } else {
+        // 口修正3: 直前の自動既定 (閉じ=1.0) の既存連動は、
+        // 開き側 (outputMax) を変えず閉じ側 (outputMin) だけ
+        // 潰し値へ移行する。条件は全部そろった場合のみ:
+        //  - 閉じ側が outputMin 側にある通常の向き
+        //  - 直前既定と一致 (手調整した違う範囲は残す)
+        //  - 倍率 mag がほぼ1 (拡大済み連動は区別できないため
+        //    書き換えない。元から大きく配置したパーツも対象外)
+        // 移行後は直前既定と一致しなくなるので、何度実行しても
+        // 同じ結果になる (冪等)。
+        const [prevLo, prevHi] = PREV_MOUTH_OPEN_SCALE[role0];
+        const magP = hi / prevHi;
+        const isPrevAuto = Math.abs(binding.outputMin) <= Math.abs(binding.outputMax)
+          && Math.abs(lo - prevLo * magP) < 0.03 * magP
+          && Math.abs(hi - prevHi * magP) < 0.03 * magP
+          && magP >= 0.85 && magP <= 1.15;
+        if (isPrevAuto) {
+          const [roleLo] = MOUTH_OPEN_SCALE[role0];
+          const nextMin = base * roleLo * magP;
+          if (binding.outputMin !== nextMin) {
+            binding.outputMin = nextMin;
+            changed++;
+          }
         }
       }
     }
