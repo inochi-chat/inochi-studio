@@ -24,7 +24,7 @@ import { initializeProjectControls } from "./core/project-controls.js?v=10100";
 import { initializeParameterControls } from "./parameters/parameter-controls.js?v=10100";
 import { renderParameterUI } from "./parameters/parameter-ui.js?v=10100";
 
-import { initializeAutoBlink } from "./animation/auto-blink.js?v=10100";
+import { initializeAutoBlink } from "./animation/auto-blink.js?v=10400";
 import { initializeSimpleBlinkSetup } from "./animation/simple-blink-setup.js?v=10100";
 import { initializeAnimationControls } from "./animation/animation-controls.js?v=10100";
 import { initializeKeyframeEditor } from "./animation/keyframe-editor.js?v=10100";
@@ -35,12 +35,12 @@ import { initializeMeshEditor } from "./mesh/mesh-editor.js?v=10100";
 import { initializeMeshControls } from "./mesh/mesh-controls.js?v=10100";
 
 import { initializeEditorMenu } from "./ui/editor-menu.js?v=10100";
-import { initializeChatLink } from "./core/chat-link.js?v=10200";
+import { initializeChatLink } from "./core/chat-link.js?v=10400";
 
 import { initializeMobileUsability } from "./ui/mobile-usability.js?v=10100";
 
-import { initializeFeaturePack } from "./ui/feature-pack.js?v=10200";
-import { initializeFeaturesAll } from "./ui/features-all.js?v=10200";
+import { initializeFeaturePack } from "./ui/feature-pack.js?v=10400";
+import { initializeFeaturesAll } from "./ui/features-all.js?v=10400";
 
 import { initializeAiCutout } from "./ai/ai-cutout.js?v=10100";
 import { initializeAnimeFaceLandmark } from "./ai/anime-face-landmark.js?v=10300";
@@ -62,7 +62,7 @@ import { initializeClippingMask } from "./ui/clipping-mask.js?v=10100";
 import { initializeAutoMesh } from "./ui/auto-mesh.js?v=10100";
 import { initializeProjectBackup } from "./ui/project-backup.js?v=10100";
 import { initializePartSliders } from "./ui/part-sliders.js?v=10100";
-import { initializeSliderAnim } from "./ui/slider-anim.js?v=10200";
+import { initializeSliderAnim } from "./ui/slider-anim.js?v=10400";
 
 import { initializeSettingsOrganizer } from "./ui/settings-organizer.js?v=10100";
 import { initializeSettingsPanelLayout } from "./ui/settings-panel-layout.js?v=10100";
