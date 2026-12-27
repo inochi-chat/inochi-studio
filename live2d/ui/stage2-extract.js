@@ -10,9 +10,9 @@
 // 連結成分で肌・髪のノイズを落とし、内部の穴を埋める。
 // プレビューで候補ごとに選択・位置/大きさ調整でき、キャンセルで無変更。
 // 既存パーツは削除・上書きせず、不足分だけ生成。重複生成防止。Undo可能。
-import { createPart } from "../parts/part-manager.js";
-import { recordHistory } from "../core/history-manager.js";
-import { partVisualCenter, partVisualSize } from "./guide-align.js?v=8700";
+import { createPart } from "../parts/part-manager.js?v=10100";
+import { recordHistory } from "../core/history-manager.js?v=10100";
+import { partVisualCenter, partVisualSize } from "./guide-align.js?v=10100";
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 // 純粋関数: 画素分類。kind='eye'|'mouth'。戻り値クラス名 or null
