@@ -1,11 +1,11 @@
 
 import {
   createSegmentationSession
-} from "./segmentation-engine.js";
+} from "./segmentation-engine.js?v=10100";
 
 import {
   createCutoutCanvas
-} from "./mask-processor.js";
+} from "./mask-processor.js?v=10100";
 
 export async function createSegmentationTool(image) {
   if (!image) {
