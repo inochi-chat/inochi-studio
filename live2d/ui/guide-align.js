@@ -8,7 +8,7 @@
 // 既存パーツの削除・上書きはしない。移動は履歴に記録してUndo可能。
 // =========================
 
-import { recordHistory } from "../core/history-manager.js";
+import { recordHistory } from "../core/history-manager.js?v=10100";
 
 function components(mask, w, h) {
   const seen = new Uint8Array(w * h);
