@@ -2,20 +2,20 @@
 import {
   initializeParameterManager,
   createParameter
-} from "./parameter-manager.js";
+} from "./parameter-manager.js?v=10100";
 
 import {
   initializeParameterBinding
-} from "./parameter-binding.js";
+} from "./parameter-binding.js?v=10100";
 
 import {
   initializeParameterUI,
   renderParameterUI
-} from "./parameter-ui.js";
+} from "./parameter-ui.js?v=10100";
 
 import {
   recordHistory
-} from "../core/history-manager.js";
+} from "../core/history-manager.js?v=10100";
 
 export function initializeParameterControls(state) {
   initializeParameterManager(state);
