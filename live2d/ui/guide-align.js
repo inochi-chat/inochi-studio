@@ -1,5 +1,5 @@
 // =========================
-// ガイド自動位置合わせ (?v=7800、?v=8000で🔒固定中を尊重、?v=8300でマーカー手動ドラッグ、?v=8400で全幅ドラッグ+表情サイズ正規化、?v=10200でAI顔検出用の逆変換+目・口だけ適用の保証)
+// ガイド自動位置合わせ (?v=7800、?v=8000で🔒固定中を尊重、?v=8300でマーカー手動ドラッグ、?v=8400で全幅ドラッグ+表情サイズ正規化、?v=10200でAI顔検出用の逆変換+目・口だけ適用の保証、口修正2で推定口の自動適用禁止+自動実行時の既存口保護+自動縮小クランプ停止)
 // 元画像 (1枚絵) の画素を解析して、範囲ガイド (region:*) と
 // 表情差分 (expression:*) を実際の顔パーツ位置へ寄せる。
 // 肌色の塊 → 顔の範囲、その中の暗い/鮮やかな成分の左右ペア → 目、
@@ -464,9 +464,12 @@ export function expressionTargetSuffix(name) {
 }
 
 export function guideAlignResultMessage(result) {
-  const lockedNote = result.skippedLocked
+  const lockedNote = (result.skippedLocked
     ? `\n🔒固定中の${result.skippedLocked}件は動かしていません。`
-    : "";
+    : "")
+    + (result.skippedManual
+      ? `\n手動配置を守るため、既存の口${result.skippedManual}件は自動では動かしていません。`
+      : "");
   if (result.reason === "aligned" || result.reason === "created") {
     return (result.created
       ? "ガイドを作って、顔の位置に合わせました。\n"
@@ -852,6 +855,15 @@ export function alignGuidesToFace(state, opts = {}) {
   // 「適用」だけを止め、確認自体はできるようにする。
   // 自動実行 (話す/笑うON時) は従来どおり厳しく止める。
   const detectedImplausible = !validateFaceDetection(found);
+  // 口修正2: 口が検出できず推定位置 (mouthEstimated) の場合、
+  // 自信度が閾値を超えていても自動実行では一切適用しない。
+  // 推定位置へ手動で合わせた口を戻してしまうため。
+  // 🎯手動プレビュー (previewConfirm) とプレビュー確認後の適用
+  // (userConfirmed / manualTargets) は従来どおり使える。
+  if (opts.auto && found.mouthEstimated) {
+    return { moved: 0, created: 0, confidence: found.confidence,
+      reason: "mouth-estimated" };
+  }
   if (opts.auto
       && (found.confidence < 0.78 || detectedImplausible)) {
     return { moved: 0, created: 0, confidence: found.confidence,
@@ -985,10 +997,19 @@ export function alignGuidesToFace(state, opts = {}) {
   // ?v=8000: 🔒固定中のガイド/表情は自動で動かさない。
   // 件数を数えてプレビューと結果に表示する。
   let skippedLocked = 0;
+  // 口修正2: 自動実行では既存の口ガイド・口差分を保護する。
+  // 口ガイドには手動調整済みかどうかを示す記録が無く、
+  // 手で合わせた位置と初期位置を区別できないため、自動実行では
+  // 既存の口を一切動かさない (合わせ直しは🎯/AIの手動確認経由)。
+  // 口ガイドが無い場合の新規作成は従来どおり行う。
+  let skippedManual = 0;
   for (const [name, t] of Object.entries(targets)) {
     const guide = guides.find(g => partName(g) === name);
     if (!guide) { missing.push({ name, t }); continue; }
     if (guide.locked) { skippedLocked++; continue; }
+    if (opts.auto && name === "region:mouth") {
+      skippedManual++; continue;
+    }
     const gc = partVisualCenter(guide);
     const dx = t.cx - gc.x;
     const dy = t.cy - gc.y;
@@ -1001,6 +1022,13 @@ export function alignGuidesToFace(state, opts = {}) {
     const suffix = expressionTargetSuffix(partName(part));
     if (!suffix) continue;
     if (part.locked) { skippedLocked++; continue; }
+    // 口修正2: 自動実行では既存の口差分も保護する。
+    // autoMouthPos との不一致 (手動移動) の有無によらず動かさない。
+    // これにより autoMouthPos の追随更新で手動判定が
+    // 無効化される経路も自動実行では起きない。
+    if (opts.auto && suffix === "mouth") {
+      skippedManual++; continue;
+    }
     const t = targets[`region:${suffix}`];
     if (!t) continue;
     const size = partVisualSize(part);
@@ -1009,9 +1037,15 @@ export function alignGuidesToFace(state, opts = {}) {
     // 半透明の顔が重なって見える。除外せず、中心を保ったまま
     // ガイドの約1.25倍 (横) / 1.8倍 (縦) に収まるまで縮める。
     // 既に収まっている表情は大きさを変えない。
+    // 口修正2: 自動実行では縮小クランプを行わない。ガイドが
+    // 小さく書き換わるたび差分だけ段階的に縮み、戻す処理が
+    // 無いため。クランプはユーザーがプレビューで確認する
+    // 手動経路でのみ従来どおり行う (巨大な半透明オーバーレイ防止)。
     let clampScale = 1;
-    if (size.w > t.w * 1.25) clampScale = Math.min(clampScale, t.w * 1.25 / size.w);
-    if (size.h > t.h * 1.8) clampScale = Math.min(clampScale, t.h * 1.8 / size.h);
+    if (!opts.auto) {
+      if (size.w > t.w * 1.25) clampScale = Math.min(clampScale, t.w * 1.25 / size.w);
+      if (size.h > t.h * 1.8) clampScale = Math.min(clampScale, t.h * 1.8 / size.h);
+    }
     const pc = partVisualCenter(part);
     const dx = t.cx - pc.x;
     const dy = t.cy - pc.y;
@@ -1071,7 +1105,9 @@ export function alignGuidesToFace(state, opts = {}) {
       + ` (ガイド${plan.length}件・表情${exprPlan.length}件`
       + (missing.length ? `・新規ガイド${missing.length}件` : "") + ")")
     + (skippedLocked
-      ? ` / 🔒固定中${skippedLocked}件は動かしません` : "");
+      ? ` / 🔒固定中${skippedLocked}件は動かしません` : "")
+    + (skippedManual
+      ? ` / 既存の口${skippedManual}件は自動では動かしません` : "");
   if (opts.previewConfirm && !opts.auto) {
     // 検出できたら必ずプレビュー。現在位置が遠いだけでは止めず、
     // 検出点が不自然な場合だけ「適用」を無効にする。
@@ -1117,7 +1153,7 @@ export function alignGuidesToFace(state, opts = {}) {
       });
     if (shown) {
       return { moved: 0, created: 0, confidence: found.confidence,
-        excludedExpressions, skippedLocked, maxDelta, applyBlocked,
+        excludedExpressions, skippedLocked, skippedManual, maxDelta, applyBlocked,
         reason: "preview" };
     }
     return { moved: 0, created: 0, confidence: found.confidence,
@@ -1134,7 +1170,7 @@ export function alignGuidesToFace(state, opts = {}) {
     state.showRegionGuides = false;
     state.requestRender?.();
     return { moved: 0, created: 0, confidence: found.confidence,
-      excludedExpressions, skippedLocked, reason: "already-aligned" };
+      excludedExpressions, skippedLocked, skippedManual, reason: "already-aligned" };
   }
   if (opts.auto) {
     const offsets = allDeltas;
@@ -1207,6 +1243,6 @@ export function alignGuidesToFace(state, opts = {}) {
   state.refreshPartList?.();
   state.requestRender?.();
   return { moved, created, expressionsMoved, excludedExpressions,
-    skippedLocked, confidence: found.confidence,
+    skippedLocked, skippedManual, confidence: found.confidence,
     reason: created ? "created" : "aligned" };
 }
