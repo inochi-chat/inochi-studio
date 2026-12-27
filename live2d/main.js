@@ -34,7 +34,7 @@ import { initializeMeshManager } from "./mesh/mesh-manager.js?v=10100";
 import { initializeMeshEditor } from "./mesh/mesh-editor.js?v=10100";
 import { initializeMeshControls } from "./mesh/mesh-controls.js?v=10100";
 
-import { initializeEditorMenu } from "./ui/editor-menu.js?v=10100";
+import { initializeEditorMenu } from "./ui/editor-menu.js?v=10101";
 import { initializeChatLink } from "./core/chat-link.js?v=10400";
 
 import { initializeMobileUsability } from "./ui/mobile-usability.js?v=10100";
