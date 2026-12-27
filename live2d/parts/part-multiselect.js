@@ -1,12 +1,18 @@
 // ?v=8900: グループ化 第1段階「複数選択の土台」
 //
 // - 複数選択モードのON/OFFと、選択中パーツIDの一覧だけを持つ。
-// - グループ化・結合・変形はまだしない（次段階）。
+// - ?v=9000: バーに「🧩 グループ化」を追加（作成は
+//   part-move-groups.js。結合・拡大縮小・回転はしない）。
 // - 選択状態は保存データにもUndo履歴にも入れない
 //   (project-serializer / history-manager は項目を明示して
 //    保存するので、この2項目は自然に対象外になる)。
 // - 🔒固定状態やパーツ自体には一切触らない。
 //   固定中パーツも「選択」だけはできる（動かす操作ではない）。
+
+import { recordHistory } from "../core/history-manager.js";
+import {
+  openCreateMoveGroupDialog
+} from "./part-move-groups.js?v=9000";
 
 export function ensureMultiSelect(state) {
   if (!state) return state;
@@ -97,6 +103,7 @@ export function refreshMultiSelectBar(state) {
       "position:fixed;left:50%;transform:translateX(-50%);"
       + "bottom:calc(12px + env(safe-area-inset-bottom, 0px));"
       + "z-index:9990;display:flex;align-items:center;gap:8px;"
+      + "flex-wrap:wrap;justify-content:center;"
       + "max-width:calc(100vw - 16px);padding:6px 8px;"
       + "background:#fff7fb;color:#333;border:2px solid #ff5fd2;"
       + "border-radius:999px;box-shadow:0 6px 24px rgba(0,0,0,.3)";
@@ -120,6 +127,29 @@ export function refreshMultiSelectBar(state) {
       return button;
     };
 
+    const groupButton = makeButton("🧩 グループ化", () => {
+      try {
+        openCreateMoveGroupDialog(state, {
+          memberIds: getMultiSelectedIds(state),
+          recordHistory,
+          onDone: () => {
+            // 作ったら複数選択を抜けて、そのままグループを
+            // ドラッグで動かせる状態にする（選択一覧は残る）
+            setMultiSelectMode(state, false);
+            state.refreshPartList?.();
+            state.requestRender?.();
+          }
+        });
+      } catch (error) {
+        console.error("グループ化を開けませんでした:", error);
+        if (state.editorStatus) {
+          state.editorStatus.textContent =
+            `グループ化を開けませんでした（${error?.message || error}）`;
+        }
+      }
+    });
+    groupButton.id = "moveGroupCreateButton";
+
     const clearButton = makeButton("選択解除", () => {
       clearMultiSelection(state);
       refreshMultiSelectBar(state);
@@ -136,13 +166,21 @@ export function refreshMultiSelectBar(state) {
     endButton.style.color = "#fff";
     endButton.style.webkitTextFillColor = "#fff";
 
-    bar.append(label, clearButton, endButton);
+    bar.append(label, groupButton, clearButton, endButton);
     document.body.appendChild(bar);
   }
 
+  const count = multiSelectCount(state);
   const label = bar.querySelector("#multiSelectBarLabel");
   if (label) {
-    label.textContent =
-      `☑ 複数選択中：${multiSelectCount(state)}個`;
+    label.textContent = `☑ 複数選択中：${count}個`;
+  }
+  const groupButton = bar.querySelector("#moveGroupCreateButton");
+  if (groupButton) {
+    groupButton.disabled = count < 2;
+    groupButton.style.opacity = count < 2 ? "0.5" : "1";
+    groupButton.title = count < 2
+      ? "2個以上選ぶとグループ化できます"
+      : "選んだパーツをまとめて移動できるグループにします";
   }
 }
