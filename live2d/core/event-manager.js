@@ -1,49 +1,49 @@
-import { renderCanvas } from "../canvas/canvas-renderer.js?v=10000";
-import { selectPart } from "../parts/part-manager.js";
+import { renderCanvas } from "../canvas/canvas-renderer.js?v=10100";
+import { selectPart } from "../parts/part-manager.js?v=10100";
 
 import {
   findVertexAt,
   selectVertex,
   selectTriangle
-} from "../mesh/mesh-editor.js";
+} from "../mesh/mesh-editor.js?v=10100";
 
 import {
   beginPaintStroke,
   endPaintStroke,
   fillPartArea
-} from "../painting/paint-manager.js";
+} from "../painting/paint-manager.js?v=10100";
 
 import {
   beginMaskStroke,
   endMaskStroke
-} from "../painting/mask-manager.js";
+} from "../painting/mask-manager.js?v=10100";
 
-import { recordHistory } from "./history-manager.js";
+import { recordHistory } from "./history-manager.js?v=10100";
 import {
   getCanvasPoint,
   screenToPartLocal
-} from "./event-coordinates.js";
+} from "./event-coordinates.js?v=10100";
 
 import {
   getWorldTransform,
   inverseTransformPoint
-} from "../deformers/deformer-transform.js";
-import { moveWarpVertex } from "../deformers/warp-deformer.js?v=9900";
+} from "../deformers/deformer-transform.js?v=10100";
+import { moveWarpVertex } from "../deformers/warp-deformer.js?v=10100";
 
 import {
   createPartPicker,
   movePartHierarchy,
   isPointInTriangle
-} from "./event-part-utils.js?v=6300";
+} from "./event-part-utils.js?v=10100";
 
 import {
   initializeRotationInteraction
-} from "./rotation-interaction.js";
+} from "./rotation-interaction.js?v=10100";
 
-import { handlePointerDown } from "./event-pointer-down.js?v=10000";
-import { handlePointerMove } from "./event-pointer-move.js?v=10000";
-import { handlePointerEnd } from "./event-pointer-end.js";
-import { createToolManager } from "./event-tool-manager.js";
+import { handlePointerDown } from "./event-pointer-down.js?v=10100";
+import { handlePointerMove } from "./event-pointer-move.js?v=10100";
+import { handlePointerEnd } from "./event-pointer-end.js?v=10100";
+import { createToolManager } from "./event-tool-manager.js?v=10100";
 
 export function initializeEditorEvents(state) {
   const canvas = state.canvas;
