@@ -4,7 +4,7 @@
 // ?v=9000: グループ作成・解除・移動・表示切替をUndo対象にする
 import {
   normalizeMoveGroups
-} from "../parts/part-move-groups.js?v=9400";
+} from "../parts/part-move-groups.js?v=10100";
 
 const MAX_HISTORY = 50;
 
