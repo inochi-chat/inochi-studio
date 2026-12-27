@@ -30,7 +30,7 @@ import {
 // ?v=9000: グループ移動（メンバー全員に同じ差分。🔒は動かない）
 import {
   moveMoveGroupBy
-} from "../parts/part-move-groups.js?v=9000";
+} from "../parts/part-move-groups.js?v=9100";
 
 export function handlePointerMove(
   event,
