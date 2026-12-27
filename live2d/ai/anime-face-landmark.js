@@ -1,5 +1,8 @@
 // =========================
-// AI顔検出 (?v=10200、AI強化 第1段階)
+// AI顔検出 (?v=10300、AI強化 第1段階)
+// ?v=10300: ガイド未作成+画素解析失敗で候補0になり推論自体が
+// 走らなかった問題の修正。既存候補が0のときだけ、複数スケール・
+// 複数位置の探索候補 (最大6) を推論する。閾値・幾何チェックは不変。
 // アニメ顔専用 HRNetV2 28点ランドマーク (MIT) を端末内で実行し、
 // 目・口の中心を既存のガイド合わせプレビューへ渡す。
 // - モデルとランタイムはボタン押下時のみ取得 (遅延読み込み)。
@@ -210,7 +213,35 @@ function pixelCandidates(base, natW, natH) {
   return out;
 }
 
-function buildCandidates(state, base, natW, natH) {
+// 探索候補 (?v=10300): ガイドも画素解析も使えない画像用。
+// 顔幅の実測 (事前検証): エスHQ 0.27W・中心y 0.20H、
+// 花火立ち絵 0.32W・0.20H、花火HQ 0.39W・0.39H。
+// 全身 (顔小) から顔アップ (顔大) まで、大きさは約1.6倍刻み、
+// 位置は上部中央を中心に左右・下寄りを足す。合否は既存の
+// 信頼度閾値+幾何チェックのみで決める (緩めない)。
+// [中心x/W, 中心y/H, 顔幅/W]
+const FALLBACK_BOXES = [
+  [0.50, 0.22, 0.34], // 全身〜上半身・上部中央 (エス/立ち絵型)
+  [0.50, 0.38, 0.42], // 背景付き1枚絵・下寄り (花火HQ型)
+  [0.50, 0.34, 0.64], // 顔アップ
+  [0.50, 0.15, 0.20], // 全身で顔が小さい
+  [0.40, 0.20, 0.32], // やや左寄り (花火立ち絵で実測合格)
+  [0.60, 0.20, 0.32]  // やや右寄り
+];
+
+export function fallbackCandidates(natW, natH) {
+  const out = [];
+  for (const [cxr, cyr, wr] of FALLBACK_BOXES) {
+    const w = natW * wr;
+    const face = { x: natW * cxr - w / 2, y: natH * cyr - w / 2, w, h: w };
+    if (!(face.w > 16) || !(face.h > 16)) continue;
+    if (out.some(k => rectIoU(k.face, face) > 0.85)) continue;
+    out.push({ kind: "fallback", label: "自動探索", face });
+  }
+  return out.slice(0, 6); // 推論は最大6回
+}
+
+export function buildCandidates(state, base, natW, natH) {
   const all = [];
   const g = guideCandidate(state, base, natW, natH);
   if (g) all.push(g);
@@ -222,7 +253,10 @@ function buildCandidates(state, base, natW, natH) {
     if (kept.some(k => rectIoU(k.face, c.face) > 0.85)) continue;
     kept.push(c);
   }
-  return kept.slice(0, 3);
+  if (kept.length) return kept.slice(0, 3);
+  // 既存候補0のときだけ探索候補へ (?v=10300)。
+  // 候補がある場合は従来どおりで、余計な推論はしない。
+  return fallbackCandidates(natW, natH);
 }
 
 // ---------- モデル取得 (Cache API + SHA-256照合) ----------
