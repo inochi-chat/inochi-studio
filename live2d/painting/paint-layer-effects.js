@@ -1,5 +1,5 @@
 
-import { recordHistory } from "../core/history-manager.js";
+import { recordHistory } from "../core/history-manager.js?v=10100";
 
 function getActiveLayer(state) {
   return state.paintLayers?.find(
