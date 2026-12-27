@@ -485,11 +485,6 @@
   background: #1d1e2b;
 }
 
-#paintSettings .panel-title {
-  color: #dcd3ff;
-  font-weight: bold;
-}
-
 #paintSettings .paint-control {
   display: flex;
   flex-direction: column;
