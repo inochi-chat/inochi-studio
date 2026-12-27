@@ -4,19 +4,19 @@
 import {
   createTrack,
   createPartTrack
-} from "./animation-track.js";
+} from "./animation-track.js?v=10100";
 
 import {
   addKeyframe
-} from "./keyframe-manager.js";
+} from "./keyframe-manager.js?v=10100";
 
 import {
   getSelectedAnimation
-} from "./animation-manager.js";
+} from "./animation-manager.js?v=10100";
 
 import {
   recordHistory
-} from "../core/history-manager.js";
+} from "../core/history-manager.js?v=10100";
 
 // 現在時刻を取得
 function getCurrentTime(state) {
