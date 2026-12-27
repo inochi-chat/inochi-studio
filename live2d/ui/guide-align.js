@@ -1,5 +1,5 @@
 // =========================
-// ガイド自動位置合わせ (?v=7800、?v=8000で🔒固定中を尊重、?v=8300でマーカー手動ドラッグ、?v=8400で全幅ドラッグ+表情サイズ正規化)
+// ガイド自動位置合わせ (?v=7800、?v=8000で🔒固定中を尊重、?v=8300でマーカー手動ドラッグ、?v=8400で全幅ドラッグ+表情サイズ正規化、?v=10200でAI顔検出用の逆変換+目・口だけ適用の保証)
 // 元画像 (1枚絵) の画素を解析して、範囲ガイド (region:*) と
 // 表情差分 (expression:*) を実際の顔パーツ位置へ寄せる。
 // 肌色の塊 → 顔の範囲、その中の暗い/鮮やかな成分の左右ペア → 目、
@@ -360,6 +360,29 @@ export function partLocalToVisual(part, lx, ly) {
   return {
     x: (part.x || 0) + pvx + qx * cos - qy * sin,
     y: (part.y || 0) + pvy + qx * sin + qy * cos
+  };
+}
+// partLocalToVisual の逆変換 (?v=10200、AI顔検出の候補G用)。
+// 見た目座標 → パーツ内座標。回転・拡縮・anchor/pivot を逆算する。
+// 既存の partLocalToVisual は変更しない。
+export function partVisualToLocal(part, vx, vy) {
+  const w = part.width || 0, h = part.height || 0;
+  const ax = w * (Number.isFinite(part.anchorX) ? part.anchorX : 0.5);
+  const ay = h * (Number.isFinite(part.anchorY) ? part.anchorY : 0.5);
+  const pvx = w * (Number.isFinite(part.pivotX) ? part.pivotX
+    : (Number.isFinite(part.anchorX) ? part.anchorX : 0.5));
+  const pvy = h * (Number.isFinite(part.pivotY) ? part.pivotY
+    : (Number.isFinite(part.anchorY) ? part.anchorY : 0.5));
+  const sx = (part.scaleX ?? 1) || 1, sy = (part.scaleY ?? 1) || 1;
+  const rad = (part.rotation || 0) * Math.PI / 180;
+  const cos = Math.cos(rad), sin = Math.sin(rad);
+  const dx = vx - (part.x || 0) - pvx;
+  const dy = vy - (part.y || 0) - pvy;
+  const qx = dx * cos + dy * sin;
+  const qy = -dx * sin + dy * cos;
+  return {
+    x: ax + (qx - (ax - pvx)) / sx,
+    y: ay + (qy - (ay - pvy)) / sy
   };
 }
 export function partVisualCenter(part) {
@@ -904,8 +927,13 @@ export function alignGuidesToFace(state, opts = {}) {
     };
   });
 
-  if (opts.identityTargets) {
-    // 検出なし手動適用: 髪・耳は動かさず、目・口だけ合わせる
+  if (opts.identityTargets
+      || (opts.manualTargets && opts.guideMarkersOnly)) {
+    // ?v=10200 (案A): manualTargets＋guideMarkersOnly のときは
+    // 画素解析の成否によらず目・口だけを対象にする。髪・耳は
+    // 計画に入らないので、移動も新規作成も起きない。
+    // 🎯検出成功時の適用 (guideMarkersOnly なし) と
+    // slider-anim 自動合わせ (manualTargets なし) は従来どおり。
     delete targets["region:hair"];
     delete targets["region:ear0"];
     delete targets["region:ear1"];
@@ -934,6 +962,13 @@ export function alignGuidesToFace(state, opts = {}) {
             targets[name].w = gs.w;
             targets[name].h = gs.h;
           }
+        } else if (Number.isFinite(pos.w) && Number.isFinite(pos.h)
+            && pos.w > 4 && pos.h > 4) {
+          // ?v=10200 (A2): ガイド未作成時は manualTargets の
+          // w/h (AIランドマークの広がり) を新規ガイドの大きさに
+          // 使う。w/h を渡さない既存呼び出しは従来どおり。
+          targets[name].w = pos.w;
+          targets[name].h = pos.h;
         }
       }
     }
