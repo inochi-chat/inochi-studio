@@ -7,7 +7,7 @@ import {
 
 import {
   moveWarpVertex
-} from "../deformers/warp-deformer.js";
+} from "../deformers/warp-deformer.js?v=9900";
 
 import {
   screenToWorld
