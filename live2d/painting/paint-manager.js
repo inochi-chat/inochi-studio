@@ -1,5 +1,5 @@
 
-import { recordHistory } from "../core/history-manager.js";
+import { recordHistory } from "../core/history-manager.js?v=10100";
 
 const DEFAULT_SETTINGS = {
   color: "#ff6699",
