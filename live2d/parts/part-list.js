@@ -42,7 +42,176 @@ import {
   toggleMultiSelected,
   clearMultiSelection,
   refreshMultiSelectBar
-} from "./part-multiselect.js?v=8900";
+} from "./part-multiselect.js?v=9000";
+
+// ?v=9000: グループ化＋グループ移動（カテゴリ用 partGroups とは別）
+import {
+  getMoveGroups,
+  getSelectedMoveGroup,
+  selectMoveGroup,
+  setMoveGroupVisible,
+  ungroupMoveGroup,
+  openCreateMoveGroupDialog
+} from "./part-move-groups.js?v=9000";
+
+// ?v=9000: グループ作成ダイアログを開く共通処理。
+// 作ったら複数選択を抜けて、そのままドラッグで動かせる状態にする。
+function openMoveGroupCreate(state) {
+  try {
+    openCreateMoveGroupDialog(state, {
+      memberIds: state.multiSelectedPartIds || [],
+      recordHistory,
+      onDone: () => {
+        setMultiSelectMode(state, false);
+        renderPartList(state);
+        state.requestRender?.();
+      }
+    });
+  } catch (error) {
+    console.error("グループ化を開けませんでした:", error);
+    if (state.editorStatus) {
+      state.editorStatus.textContent =
+        `グループ化を開けませんでした（${error?.message || error}）`;
+    }
+  }
+}
+
+// ?v=9000: グループ一覧（名前・個数・表示切替・選択・解除）。
+// カテゴリ一覧とは別枠。解除してもパーツの位置等は変わらない。
+function renderMoveGroupSection(state, container) {
+  const groups = getMoveGroups(state);
+  if (!groups.length && !isMultiSelectMode(state)) return;
+
+  const selected = getSelectedMoveGroup(state);
+  const section = document.createElement("section");
+  section.id = "moveGroupSection";
+  section.style.cssText = "margin:8px 0;border:2px solid #00b8c9;"
+    + "border-radius:8px;overflow:hidden;background:#f2fdff";
+
+  const header = document.createElement("div");
+  header.textContent = "🧩 グループ（まとめて移動）";
+  header.style.cssText = "padding:8px;font-weight:700;"
+    + "background:#d9f6fa;color:#006b78;font-size:14px";
+  section.appendChild(header);
+
+  if (!groups.length) {
+    const hint = document.createElement("div");
+    hint.textContent =
+      "2個以上選んで「🧩 グループ化」を押すと作れます。";
+    hint.style.cssText =
+      "padding:8px;font-size:13px;color:#555";
+    section.appendChild(hint);
+  }
+
+  for (const group of groups) {
+    const isSelected = selected?.id === group.id;
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:6px;align-items:stretch;"
+      + "padding:6px;border-top:1px solid #bfeef3;"
+      + (isSelected ? "background:#d9f6fa" : "background:#fff");
+
+    const selectButton = document.createElement("button");
+    selectButton.type = "button";
+    selectButton.textContent =
+      `${isSelected ? "▶ " : ""}${group.name}`
+      + `（${group.memberIds.length}個）`;
+    selectButton.title = isSelected
+      ? "もう一度押すとグループ選択を解除します"
+      : "このグループを選択します（履歴には入りません）";
+    selectButton.setAttribute(
+      "aria-pressed", String(isSelected));
+    Object.assign(selectButton.style, {
+      flex: "1", minWidth: "0", minHeight: "44px",
+      padding: "8px", boxSizing: "border-box",
+      background: isSelected ? "#00b8c9" : "#fff",
+      color: isSelected ? "#fff" : "#006b78",
+      border: "1px solid #7fd4de", borderRadius: "8px",
+      fontSize: "14px", fontWeight: "700",
+      textAlign: "left", overflowWrap: "anywhere",
+      touchAction: "manipulation"
+    });
+    selectButton.style.webkitTextFillColor =
+      isSelected ? "#fff" : "#006b78";
+    selectButton.addEventListener("click", () => {
+      // 選択だけ。履歴は増やさない。
+      selectMoveGroup(state, isSelected ? null : group.id);
+      if (!isSelected && group.memberIds.length) {
+        state.selectedPartId = group.memberIds[0];
+      }
+      renderPartList(state);
+      state.requestRender?.();
+    });
+
+    const visibilityButton = document.createElement("button");
+    visibilityButton.type = "button";
+    visibilityButton.textContent =
+      group.visible === false ? "🚫 非表示" : "👁 表示";
+    visibilityButton.title =
+      "グループ全体の表示を切り替えます"
+      + "（パーツ個別の表示設定は変わりません）";
+    Object.assign(visibilityButton.style, {
+      flex: "0 0 auto", minHeight: "44px", padding: "8px 10px",
+      boxSizing: "border-box", background: "#fff",
+      color: "#006b78", border: "1px solid #7fd4de",
+      borderRadius: "8px", fontSize: "13px", fontWeight: "700",
+      touchAction: "manipulation"
+    });
+    visibilityButton.style.webkitTextFillColor = "#006b78";
+    visibilityButton.addEventListener("click", () => {
+      recordHistory(state);
+      setMoveGroupVisible(
+        state, group.id, group.visible === false);
+      recordHistory(state);
+      renderPartList(state);
+      state.requestRender?.();
+    });
+
+    const ungroupButton = document.createElement("button");
+    ungroupButton.type = "button";
+    ungroupButton.textContent = "解除";
+    ungroupButton.title =
+      "グループ登録だけ消します（位置・大きさ・角度はそのまま）";
+    Object.assign(ungroupButton.style, {
+      flex: "0 0 auto", minHeight: "44px", padding: "8px 10px",
+      boxSizing: "border-box", background: "#fff",
+      color: "#a33d77", border: "1px solid #e7a8d2",
+      borderRadius: "8px", fontSize: "13px", fontWeight: "700",
+      touchAction: "manipulation"
+    });
+    ungroupButton.style.webkitTextFillColor = "#a33d77";
+    ungroupButton.addEventListener("click", () => {
+      if (!window.confirm(
+        `「${group.name}」のグループを解除しますか？\n`
+        + "パーツの位置・大きさ・角度は変わりません。"
+      )) {
+        return;
+      }
+      recordHistory(state);
+      ungroupMoveGroup(state, group.id);
+      recordHistory(state);
+      renderPartList(state);
+      state.requestRender?.();
+    });
+
+    row.append(selectButton, visibilityButton, ungroupButton);
+    section.appendChild(row);
+  }
+
+  if (selected) {
+    const hint = document.createElement("div");
+    hint.textContent = selected.visible === false
+      ? `「${selected.name}」は非表示中です。表示に戻すと`
+        + "ドラッグで動かせます。"
+      : `「${selected.name}」選択中：キャンバスでメンバーを`
+        + "ドラッグすると全員一緒に動きます。"
+        + "🔒固定中メンバーは動きません。";
+    hint.style.cssText = "padding:8px;font-size:13px;"
+      + "color:#006b78;background:#d9f6fa";
+    section.appendChild(hint);
+  }
+
+  container.appendChild(section);
+}
 
 // 🔍 部位を認識 (?v=8000): 推定結果をプレビューで見せ、
 // 「適用」を押したときだけカテゴリを変える。
@@ -246,7 +415,8 @@ export function renderPartList(state) {
 
     const multiRow = document.createElement("div");
     multiRow.style.cssText =
-      "display:flex;gap:6px;margin:4px 0;align-items:stretch";
+      "display:flex;gap:6px;margin:4px 0;align-items:stretch;"
+      + "flex-wrap:wrap";
 
     const multiToggle = document.createElement("button");
     multiToggle.id = "multiSelectToggleButton";
@@ -278,6 +448,31 @@ export function renderPartList(state) {
     multiRow.appendChild(multiToggle);
 
     if (multiMode) {
+      const groupCreate = document.createElement("button");
+      groupCreate.id = "moveGroupCreateListButton";
+      groupCreate.type = "button";
+      groupCreate.textContent = "🧩 グループ化";
+      groupCreate.disabled = multiCount < 2;
+      groupCreate.title = multiCount < 2
+        ? "2個以上選ぶとグループ化できます"
+        : "選んだパーツをまとめて移動できるグループにします";
+      Object.assign(groupCreate.style, {
+        flex: "0 0 auto", minHeight: "44px", padding: "8px 14px",
+        boxSizing: "border-box",
+        background: multiCount < 2 ? "#eee" : "#00b8c9",
+        color: multiCount < 2 ? "#999" : "#fff",
+        border: "1px solid #7fd4de", borderRadius: "8px",
+        fontSize: "14px", fontWeight: "700",
+        opacity: multiCount < 2 ? "0.6" : "1",
+        touchAction: "manipulation"
+      });
+      groupCreate.style.webkitTextFillColor =
+        multiCount < 2 ? "#999" : "#fff";
+      groupCreate.addEventListener("click", () => {
+        openMoveGroupCreate(state);
+      });
+      multiRow.appendChild(groupCreate);
+
       const multiClear = document.createElement("button");
       multiClear.id = "multiSelectClearButton";
       multiClear.type = "button";
@@ -305,6 +500,9 @@ export function renderPartList(state) {
     container.appendChild(multiRow);
     refreshMultiSelectBar(state);
   }
+
+  // 🧩 グループ一覧 (?v=9000)
+  renderMoveGroupSection(state, container);
 
   // 名前・カテゴリ検索
   const searchInput = document.createElement("input");
