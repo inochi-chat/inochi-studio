@@ -1,5 +1,5 @@
 
-import { setPaintSettings } from "./paint-manager.js";
+import { setPaintSettings } from "./paint-manager.js?v=10100";
 
 const STORAGE_KEY = "inochi-studio-brush-presets";
 const MAX_PRESETS = 10;
