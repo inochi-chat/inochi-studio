@@ -1,6 +1,11 @@
 
 // live2d/core/history-manager.js
 
+// ?v=9000: グループ作成・解除・移動・表示切替をUndo対象にする
+import {
+  normalizeMoveGroups
+} from "../parts/part-move-groups.js?v=9000";
+
 const MAX_HISTORY = 50;
 
 // データを複製
@@ -60,6 +65,8 @@ function createSnapshot(state) {
     bindings: cloneValue(state.bindings || []),
     animations: cloneValue(state.animations || []),
     partGroups: cloneValue(state.partGroups || []),
+    moveGroups: cloneValue(state.moveGroups || []),
+    selectedMoveGroupId: state.selectedMoveGroupId ?? null,
 
     // レイヤーの全設定を保存
     paintLayers: cloneValue(state.paintLayers || []),
@@ -304,6 +311,15 @@ function restoreSnapshot(state, snapshot) {
   if (Array.isArray(snapshot.partGroups) && snapshot.partGroups.length) {
     state.partGroups = cloneValue(snapshot.partGroups);
   }
+  // ?v=9000: グループ復元（旧スナップショットに無ければ空）
+  state.moveGroups = normalizeMoveGroups(
+    cloneValue(snapshot.moveGroups || []),
+    new Set((state.parts || []).map(part => part.id)));
+  state.selectedMoveGroupId =
+    state.moveGroups.some(
+      group => group.id === snapshot.selectedMoveGroupId)
+      ? snapshot.selectedMoveGroupId
+      : null;
 
   // ペイントレイヤーを復元
   state.paintLayers = normalizePaintLayers(
