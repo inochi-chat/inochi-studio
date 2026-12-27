@@ -6,7 +6,7 @@ import {
 
 import {
   drawParts
-} from "./part-renderer.js?v=9100";
+} from "./part-renderer.js?v=9200";
 
 import {
   drawPaintStrokes
@@ -20,7 +20,7 @@ import {
   drawRotationDeformers,
   drawSymmetryGuides,
   drawBrushCursor
-} from "./overlay-renderer.js?v=9100";
+} from "./overlay-renderer.js?v=9200";
 
 // ========================================
 // メイン描画
