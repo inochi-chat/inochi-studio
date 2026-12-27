@@ -1,6 +1,6 @@
 
 import { recordHistory } from "../core/history-manager.js";
-import { createWarpDeformer } from "./warp-deformer.js";
+import { createWarpDeformer } from "./warp-deformer.js?v=9900";
 import { createRotationDeformer } from "./rotation-deformer.js";
 
 function getNextId(deformers) {
