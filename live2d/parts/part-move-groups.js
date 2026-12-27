@@ -1,5 +1,11 @@
 // ?v=9000: グループ化＋グループ移動（結合はしない）
 // ?v=9100: グループ拡大縮小（等倍率）・回転を末尾に追加
+// ?v=9200: グループ選択バーに「🖼 複製して結合」を追加
+// （合成・プレビューは part-duplicate-merge.js。元は消さない）
+
+import {
+  openDuplicateMergeDialog
+} from "./part-duplicate-merge.js?v=9200";
 //
 // 既存のカテゴリ用グループ (state.partGroups / part.groupId) や
 // 親子 (part.parentId) とは別物。こちらは「まとめて移動」専用で、
@@ -1114,6 +1120,49 @@ export function refreshMoveGroupTransformBar(state, options = {}) {
       slider.addEventListener("pointercancel",
         () => finishSession(true));
     }
+
+    // ?v=9200: グループの見た目を1枚に複製（元パーツは消さない）
+    const mergeButton = document.createElement("button");
+    mergeButton.type = "button";
+    mergeButton.id = "moveGroupDuplicateMergeButton";
+    mergeButton.textContent = "🖼 複製して結合";
+    mergeButton.title =
+      "グループの見た目を1枚に複製します（元は消えません）";
+    mergeButton.style.cssText =
+      "min-height:48px;margin-top:4px;font-size:15px;"
+      + "font-weight:800;border-radius:12px;"
+      + "border:1px solid #00b8c9;background:#fff;color:#006b78;"
+      + "-webkit-text-fill-color:#006b78;touch-action:manipulation";
+    mergeButton.addEventListener("click", () => {
+      try {
+        const selected = getSelectedMoveGroup(state);
+        if (!selected) {
+          alert("グループが選択されていません。");
+          return;
+        }
+        if (!transformBarRecordHistory) {
+          alert("履歴の準備ができていないため結合できません。"
+            + "画面を再読み込みしてください。");
+          return;
+        }
+        openDuplicateMergeDialog(state, {
+          ids: [...selected.memberIds],
+          group: selected,
+          recordHistory: transformBarRecordHistory,
+          onDone: () => {
+            refreshMoveGroupTransformBar(state, {
+              recordHistory: transformBarRecordHistory
+            });
+            state.refreshPartList?.();
+            state.requestRender?.();
+          }
+        });
+      } catch (error) {
+        console.error("複製して結合を開けませんでした:", error);
+        alert(`複製して結合を開けませんでした（${error?.message || error}）`);
+      }
+    });
+    bar.appendChild(mergeButton);
 
     document.body.appendChild(bar);
     showValues();
