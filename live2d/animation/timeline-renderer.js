@@ -1,12 +1,12 @@
 
 import {
   timeToPosition
-} from "./timeline-manager.js";
+} from "./timeline-manager.js?v=10100";
 
 import {
   drawKeyframeSelection,
   drawSelectionRectangle
-} from "./keyframe-renderer.js";
+} from "./keyframe-renderer.js?v=10100";
 
 export function renderTimeline(state, canvas) {
   if (!canvas) return;
