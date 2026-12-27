@@ -43,7 +43,7 @@ import { initializeFeaturePack } from "./ui/feature-pack.js?v=10200";
 import { initializeFeaturesAll } from "./ui/features-all.js?v=10200";
 
 import { initializeAiCutout } from "./ai/ai-cutout.js?v=10100";
-import { initializeAnimeFaceLandmark } from "./ai/anime-face-landmark.js?v=10200";
+import { initializeAnimeFaceLandmark } from "./ai/anime-face-landmark.js?v=10300";
 import { initializeSheetSlicer } from "./ui/sheet-slicer.js?v=10100";
 import { initializeSheetPartsImport } from "./ui/sheet-parts-import.js?v=10100";
 import { initializeInpaint } from "./ui/inpaint.js?v=10100";
