@@ -1,14 +1,13 @@
-
 import { createEditorState } from "./core/editor-state.js?v=8900";
-import { initializeEditor } from "./core/editor-init.js?v=9400";
-import { renderCanvas } from "./canvas/canvas-renderer.js?v=9400";
+import { initializeEditor } from "./core/editor-init.js?v=9700";
+import { renderCanvas } from "./canvas/canvas-renderer.js?v=9700";
 
 import { initializePhysicsManager } from "./physics/physics-manager.js?v=5900";
 import { initializePhysicsUI } from "./physics/physics-ui.js?v=5900";
 import { initializePartGroups } from "./parts/part-groups.js?v=5900";
 
 import { initializeDeformerManager } from "./deformers/deformer-manager.js?v=5900";
-import { initializeDeformerUI } from "./deformers/deformer-ui.js?v=5900";
+import { initializeDeformerUI } from "./deformers/deformer-ui.js?v=9700";
 
 import { initializeHistory } from "./core/history-manager.js?v=9400";
 import { initializeHistoryControls } from "./core/history-controls.js?v=5900";
@@ -97,7 +96,6 @@ window.addEventListener("unhandledrejection", event => {
 });
 
 const state = createEditorState();
-
 window.inochiLive2D = state;
 
 let editorStarted = false;
@@ -149,7 +147,6 @@ function startEditor() {
       if (!empty) return;
 
       const hasParts = (state.parts || []).length > 0;
-
       empty.style.display = hasParts ? "none" : "";
       empty.style.pointerEvents = hasParts ? "none" : "";
     };
@@ -158,12 +155,10 @@ function startEditor() {
 
     // 描画処理
     let renderQueued = false;
-
     state.requestRender = () => {
       if (renderQueued) return;
 
       renderQueued = true;
-
       requestAnimationFrame(() => {
         renderQueued = false;
         syncCanvasEmpty();
@@ -245,7 +240,6 @@ function startEditor() {
     safe("便利ドロワー整理", () => initializeFeatureDrawerGroups());
 
     console.log("Inochi Studio 起動処理完了");
-
   } catch (error) {
     editorStarted = false;
     console.error("Inochi Studio 起動エラー:", error);
