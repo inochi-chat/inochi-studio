@@ -2,7 +2,7 @@
 import {
   candidatesAt,
   cycleCandidate
-} from "../ui/part-select.js?v=6300";
+} from "../ui/part-select.js?v=10100";
 
 // ========================================
 // パーツ選択処理
