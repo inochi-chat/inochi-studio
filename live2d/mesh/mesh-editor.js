@@ -2,7 +2,7 @@
 import {
   selectMesh,
   getSelectedMesh
-} from "./mesh-manager.js";
+} from "./mesh-manager.js?v=10100";
 
 import {
   moveVertex,
@@ -10,16 +10,16 @@ import {
   resetVertex,
   resetAllVertices,
   findNearestVertex
-} from "./vertex-manager.js";
+} from "./vertex-manager.js?v=10100";
 
 import {
   addTriangle,
   removeTriangle,
   getTriangleCount
-} from "./triangle-manager.js";
+} from "./triangle-manager.js?v=10100";
 
-import { generateMesh } from "./mesh-generator.js";
-import { recordHistory } from "../core/history-manager.js";
+import { generateMesh } from "./mesh-generator.js?v=10100";
+import { recordHistory } from "../core/history-manager.js?v=10100";
 
 export function initializeMeshEditor(state) {
   state.meshEditor = {
