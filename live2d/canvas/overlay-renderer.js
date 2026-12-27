@@ -15,6 +15,12 @@ import {
   getDeformedMeshVertices
 } from "../deformers/deformed-geometry.js";
 
+// ?v=8900: 複数選択の土台
+import {
+  isMultiSelectMode,
+  getMultiSelectedIds
+} from "../parts/part-multiselect.js?v=8900";
+
 // ========================================
 // メッシュ点の表示
 // ========================================
@@ -110,6 +116,48 @@ export function drawMeshes(state, context) {
 export function drawSelection(state, context) {
   // マスクツール中は選択枠を表示しない
   if (state.activeTool === "mask") return;
+
+  // ?v=8900: 複数選択モードでは、入っているパーツ全部に
+  // ピンクの実線枠＋✓を描く（単一選択の紫の破線は下で従来どおり）
+  if (isMultiSelectMode(state)) {
+    for (const id of getMultiSelectedIds(state)) {
+      const multiPart = state.parts.find(item => item.id === id);
+      if (!multiPart || !multiPart.image) continue;
+
+      const size = getPartSize(multiPart);
+      const corners = [
+        partPointToScreen(state, multiPart, 0, 0),
+        partPointToScreen(state, multiPart, size.width, 0),
+        partPointToScreen(state, multiPart, size.width, size.height),
+        partPointToScreen(state, multiPart, 0, size.height)
+      ];
+
+      context.save();
+      context.strokeStyle = "#ff5fd2";
+      context.lineWidth = 3;
+      context.setLineDash([]);
+      context.beginPath();
+      context.moveTo(corners[0].x, corners[0].y);
+      for (let i = 1; i < corners.length; i++) {
+        context.lineTo(corners[i].x, corners[i].y);
+      }
+      context.closePath();
+      context.stroke();
+
+      const badgeX = Math.max(11, corners[0].x);
+      const badgeY = Math.max(11, corners[0].y);
+      context.fillStyle = "#ff5fd2";
+      context.beginPath();
+      context.arc(badgeX, badgeY, 11, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = "#ffffff";
+      context.font = "bold 13px sans-serif";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText("✓", badgeX, badgeY + 1);
+      context.restore();
+    }
+  }
 
   const part = state.parts.find(
     item => item.id === state.selectedPartId
