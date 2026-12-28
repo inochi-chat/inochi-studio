@@ -40,7 +40,7 @@ import { initializeChatLink } from "./core/chat-link.js?v=10400";
 import { initializeMobileUsability } from "./ui/mobile-usability.js?v=10100";
 
 import { initializeFeaturePack } from "./ui/feature-pack.js?v=10400";
-import { initializeFeaturesAll } from "./ui/features-all.js?v=10700";
+import { initializeFeaturesAll } from "./ui/features-all.js?v=10800";
 
 import { initializeAiCutout } from "./ai/ai-cutout.js?v=10100";
 import { initializeAnimeFaceLandmark } from "./ai/anime-face-landmark.js?v=10300";
@@ -69,7 +69,7 @@ import { initializeSettingsPanelLayout } from "./ui/settings-panel-layout.js?v=1
 import { initializeSidePanels } from "./ui/side-panels.js?v=10500";
 import { initializeShortLabels } from "./ui/short-labels.js?v=10100";
 import { initializeUsabilityPolish } from "./ui/usability-polish.js?v=10100";
-import { initializeFeatureDrawerGroups } from "./ui/feature-drawer-groups.js?v=10100";
+import { initializeFeatureDrawerGroups } from "./ui/feature-drawer-groups.js?v=10800";
 import { installAppDialog, showAppMessage } from "./ui/app-dialog.js?v=10100";
 
 installAppDialog();
