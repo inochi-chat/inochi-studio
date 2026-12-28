@@ -16,7 +16,7 @@ import {
   downloadChatCharacter
 } from "../core/chat-link.js?v=11000";
 import { normalizeExportPose } from "../core/project-serializer.js?v=10100";
-import { ensureGuideAlignButton } from "./guide-align.js?v=10200";
+import { ensureGuideAlignButton, ensureManualGuideButton } from "./guide-align.js?v=11100";
 import { openStage2Modal } from "./stage2-extract.js?v=10200";
 import { openMouthSplitModal } from "./mouth-split.js?v=11000";
 
@@ -670,6 +670,9 @@ export function initializeFeaturePack(state) {
     ensureGuideAlignButton(state,
       existingPack.querySelector(".feature-grid") || existingPack,
       { id: "guideAlignFeatureButton", prepend: true });
+    ensureManualGuideButton(state,
+      existingPack.querySelector(".feature-grid") || existingPack,
+      { id: "manualGuideFeatureButton" });
     return;
   }
 
@@ -708,6 +711,10 @@ export function initializeFeaturePack(state) {
   ensureGuideAlignButton(state,
     section.querySelector(".feature-grid") || section,
     { id: "guideAlignFeatureButton", prepend: true });
+  // ✋顔ガイドを自分で作る (?v=11100): 🎯の隣に常時表示
+  ensureManualGuideButton(state,
+    section.querySelector(".feature-grid") || section,
+    { id: "manualGuideFeatureButton" });
 
   section.addEventListener("click", event => {
     const button = event.target.closest("[data-feature]");
