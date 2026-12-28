@@ -10,7 +10,7 @@ import { fillHoles } from "./stage2-extract.js?v=10200";
 import { wandSelect, growShrink } from "./select-tools-core.js?v=10100";
 import { combineSelection, edgeSnapSelection }
   from "./part-wand.js?v=10100";
-import { MOUTH_OPEN_SCALE } from "../parameters/rig-anchors.js?v=10400";
+import { MOUTH_OPEN_SCALE } from "../parameters/rig-anchors.js?v=11000";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const MOUTH_SPLIT_DEFS = [
