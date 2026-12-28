@@ -39,7 +39,7 @@ import { initializeChatLink } from "./core/chat-link.js?v=11000";
 
 import { initializeMobileUsability } from "./ui/mobile-usability.js?v=10100";
 
-import { initializeFeaturePack } from "./ui/feature-pack.js?v=11000";
+import { initializeFeaturePack } from "./ui/feature-pack.js?v=11100";
 import { initializeFeaturesAll } from "./ui/features-all.js?v=11000";
 
 import { initializeAiCutout } from "./ai/ai-cutout.js?v=10100";
