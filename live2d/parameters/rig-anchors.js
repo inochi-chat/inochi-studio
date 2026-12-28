@@ -166,6 +166,8 @@ function unsetOrCenter(v) {
 }
 
 // アンカー／ピボットを設定する。手で付けた値 (中心以外) は上書きしない。
+// ?v=11000: 手動アンカー (part.anchorManual) は中心・0.12 等の
+// 自動値と一致していても絶対に上書きしない。
 export function applyRigAnchors(state) {
   const pivot = estimateNeckPivot(state);
   const mouthAnchor = mouthGroupAnchor(state);
@@ -175,7 +177,9 @@ export function applyRigAnchors(state) {
     if (part.locked) continue;
     if (!(Number(part.width) > 0 && Number(part.height) > 0)) continue;
     if (String(part.name || "").startsWith("region:")) continue;
-    if (isMouthPart(part)
+    if (part.anchorManual === true) {
+      // 手動アンカーは自動修復で触らない (ピボットだけ従来どおり)
+    } else if (isMouthPart(part)
         && !String(part.name || "").startsWith("expression:")) {
       // 口全体で共通の上唇ラインを拡縮中心にする (部位ごとに
       // 中心が違うと口パクで上下がバラける)。旧自動値 0.12 と
