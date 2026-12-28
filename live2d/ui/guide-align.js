@@ -1007,6 +1007,8 @@ export function alignGuidesToFace(state, opts = {}) {
     const guide = guides.find(g => partName(g) === name);
     if (!guide) { missing.push({ name, t }); continue; }
     if (guide.locked) { skippedLocked++; continue; }
+    // ?v=11100: 手で作ったガイドは自動位置合わせでも動かさない
+    if (guide.guideManual) { skippedManual++; continue; }
     if (opts.auto && name === "region:mouth") {
       skippedManual++; continue;
     }
@@ -1245,4 +1247,377 @@ export function alignGuidesToFace(state, opts = {}) {
   return { moved, created, expressionsMoved, excludedExpressions,
     skippedLocked, skippedManual, confidence: found.confidence,
     reason: created ? "created" : "aligned" };
+}
+
+
+// =========================
+// 顔ガイドの手動作成 (?v=11100)
+// 種類を選んで四角をドラッグ/拡縮し、「適用」で初めて
+// region:* ガイドを作る (既存ガイドは明示適用時だけ位置・
+// 大きさを合わせ、削除・複製はしない)。キャンセルでは
+// 状態も履歴も一切変わらない。🔒固定中のガイドは編集不可。
+// 手動ガイドには guideManual の印を付け、🎯/自動位置合わせ
+// でも動かさない (alignGuidesToFace 側で除外)。
+// 眉 (region:brow0/1) と顔全体 (region:face) は新しい名前だが
+// region: なので保存・書き出し・表示ON/OFFは既存ガイドと
+// 同じ扱いで、チャット再生は未知の region を読み飛ばす。
+// =========================
+export const MANUAL_GUIDE_TYPES = [
+  { key: "eye0", label: "左目", cx: 0.38, cy: 0.36, w: 0.17, h: 0.075 },
+  { key: "eye1", label: "右目", cx: 0.62, cy: 0.36, w: 0.17, h: 0.075 },
+  { key: "brow0", label: "左眉", cx: 0.38, cy: 0.285, w: 0.16, h: 0.04 },
+  { key: "brow1", label: "右眉", cx: 0.62, cy: 0.285, w: 0.16, h: 0.04 },
+  { key: "mouth", label: "口", cx: 0.5, cy: 0.52, w: 0.15, h: 0.055 },
+  { key: "face", label: "顔全体", cx: 0.5, cy: 0.42, w: 0.46, h: 0.46 }
+];
+
+export function findManualGuide(state, key) {
+  return (state.parts || []).find(
+    p => partName(p) === `region:${key}`) || null;
+}
+
+// 初期の四角 (見た目座標)。既存ガイドがあればその位置・大きさ、
+// 無ければ元画像 (無ければ画面) に対する割合で顔らしい場所へ。
+export function manualGuideInitialRect(state, key, viewBox) {
+  const type = MANUAL_GUIDE_TYPES.find(t => t.key === key)
+    || MANUAL_GUIDE_TYPES[0];
+  const existing = findManualGuide(state, type.key);
+  if (existing) {
+    const c = partVisualCenter(existing);
+    const s = partVisualSize(existing);
+    if (s.w > 4 && s.h > 4) {
+      return { x: c.x - s.w / 2, y: c.y - s.h / 2, w: s.w, h: s.h };
+    }
+  }
+  let box = viewBox;
+  const base = baseImagePart(state);
+  if (base && base.width && base.height) {
+    const tl = partLocalToVisual(base, 0, 0);
+    const br = partLocalToVisual(base, base.width, base.height);
+    box = {
+      x: Math.min(tl.x, br.x), y: Math.min(tl.y, br.y),
+      w: Math.abs(br.x - tl.x), h: Math.abs(br.y - tl.y)
+    };
+  }
+  if (!box || !(box.w > 0) || !(box.h > 0)) {
+    box = { x: 0, y: 0, w: 400, h: 400 };
+  }
+  const w = Math.max(24, box.w * type.w);
+  const h = Math.max(16, box.h * type.h);
+  return {
+    x: box.x + box.w * type.cx - w / 2,
+    y: box.y + box.h * type.cy - h / 2,
+    w, h
+  };
+}
+
+function manualGuideImage(state, rect) {
+  const base = baseImagePart(state);
+  if (base?.image) {
+    const cropped = cropGuideImage(base, rect);
+    if (cropped) return cropped;
+  }
+  if (typeof document === "undefined") return null;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(rect.w));
+    canvas.height = Math.max(1, Math.round(rect.h));
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "rgba(255,95,210,.35)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas;
+  } catch {
+    return null;
+  }
+}
+
+// 適用本体。履歴は呼び出し側で前後1回ずつ記録する。
+// 戻り値 {ok, created, guide} / {ok:false, reason}
+export function applyManualGuide(state, key, rect) {
+  const type = MANUAL_GUIDE_TYPES.find(t => t.key === key);
+  if (!type || !rect
+      || ![rect.x, rect.y, rect.w, rect.h].every(Number.isFinite)
+      || rect.w < 8 || rect.h < 8) {
+    return { ok: false, reason: "invalid" };
+  }
+  if (!Array.isArray(state.parts)) state.parts = [];
+  const existing = findManualGuide(state, key);
+  if (existing?.locked) return { ok: false, reason: "locked" };
+  if (existing) {
+    // 明示適用のときだけ位置・大きさを合わせる。中心を保って
+    // width/height を変え、scale/anchor/rotation は触らない。
+    existing.width = rect.w
+      / Math.max(0.01, Math.abs(existing.scaleX ?? 1));
+    existing.height = rect.h
+      / Math.max(0.01, Math.abs(existing.scaleY ?? 1));
+    const c = partVisualCenter(existing);
+    existing.x += (rect.x + rect.w / 2) - c.x;
+    existing.y += (rect.y + rect.h / 2) - c.y;
+    const img = manualGuideImage(state, rect);
+    if (img) existing.image = img;
+    existing.guideManual = true;
+    existing.visible = true;
+    return { ok: true, created: false, guide: existing };
+  }
+  const nextId = Math.max(0, ...state.parts.map(
+    p => Number(String(p.id).match(/part_(\d+)/)?.[1] || 0))) + 1;
+  const guide = {
+    id: `part_${nextId}`,
+    name: `region:${key}`,
+    image: manualGuideImage(state, rect),
+    x: rect.x, y: rect.y,
+    width: rect.w, height: rect.h,
+    rotation: 0, scaleX: 1, scaleY: 1,
+    visible: true, locked: false, opacity: 0.55,
+    parentId: null, meshId: null, deformerIds: [],
+    category: "ガイド",
+    autoGenerated: "manual-guide",
+    guideManual: true,
+    createdAt: Date.now()
+  };
+  state.parts.push(guide);
+  return { ok: true, created: true, guide };
+}
+
+// 手動ガイド編集オーバーレイ。プレビューは画面上の四角だけで、
+// 適用するまで state は変わらない。
+export function showManualGuideEditor(state, opts = {}) {
+  if (typeof document === "undefined") return false;
+  document.getElementById("manualGuideEditor")?.remove();
+  const canvas = state.canvas || document.getElementById("live2dCanvas");
+  const view = canvas?.getBoundingClientRect?.()
+    || { left: 0, top: 0, width: innerWidth, height: innerHeight };
+  const zoom = state.zoom || 1, panX = state.panX || 0, panY = state.panY || 0;
+  const sx = x => view.left + x * zoom + panX;
+  const sy = y => view.top + y * zoom + panY;
+  const visibleBox = {
+    x: (0 - view.left - panX) / zoom,
+    y: (0 - view.top - panY) / zoom,
+    w: innerWidth / zoom, h: innerHeight / zoom
+  };
+  let currentKey = MANUAL_GUIDE_TYPES.some(t => t.key === opts.key)
+    ? opts.key : "eye0";
+  let rect = manualGuideInitialRect(state, currentKey, visibleBox);
+
+  const root = document.createElement("div");
+  root.id = "manualGuideEditor";
+  root.style.cssText = "position:fixed;inset:0;z-index:2147483000;"
+    + "pointer-events:none;font-family:sans-serif";
+
+  const chips = document.createElement("div");
+  chips.style.cssText = "position:absolute;left:50%;"
+    + "top:calc(108px + env(safe-area-inset-top));"
+    + "transform:translateX(-50%);pointer-events:auto;display:flex;"
+    + "gap:6px;flex-wrap:wrap;justify-content:center;max-width:96vw";
+  const chipByKey = {};
+  for (const t of MANUAL_GUIDE_TYPES) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.dataset.guideKey = t.key;
+    chip.style.cssText = "min-height:44px;padding:8px 14px;"
+      + "border-radius:999px;border:1px solid #e7a8d2;background:#fff;"
+      + "color:#333;font-size:14px;font-weight:700";
+    chip.addEventListener("click", () => {
+      currentKey = t.key;
+      rect = manualGuideInitialRect(state, currentKey, visibleBox);
+      refresh();
+    });
+    chipByKey[t.key] = chip;
+    chips.appendChild(chip);
+  }
+
+  const box = document.createElement("div");
+  box.setAttribute("role", "button");
+  box.setAttribute("aria-label", "ガイドの四角 (ドラッグで移動)");
+  box.style.cssText = "position:absolute;border:3px solid rgba(255,95,210,.95);"
+    + "background:rgba(255,95,210,.14);border-radius:8px;"
+    + "pointer-events:auto;touch-action:none;cursor:grab;"
+    + "user-select:none;-webkit-user-select:none;box-sizing:border-box";
+  const label = document.createElement("div");
+  label.style.cssText = "position:absolute;left:50%;top:-34px;"
+    + "transform:translateX(-50%);background:rgba(255,95,210,.95);"
+    + "color:#fff;font-size:13px;font-weight:700;padding:5px 12px;"
+    + "border-radius:999px;white-space:nowrap;pointer-events:none";
+  const handle = document.createElement("div");
+  handle.setAttribute("role", "button");
+  handle.setAttribute("aria-label", "ガイドの大きさ (ドラッグで拡縮)");
+  handle.style.cssText = "position:absolute;right:-22px;bottom:-22px;"
+    + "width:44px;height:44px;border-radius:50%;background:#fff;"
+    + "border:3px solid rgba(255,95,210,.95);color:#ff5fd2;"
+    + "display:flex;align-items:center;justify-content:center;"
+    + "font-size:18px;font-weight:700;touch-action:none;cursor:nwse-resize";
+  handle.textContent = "↘";
+  box.append(label, handle);
+
+  const bar = document.createElement("div");
+  bar.style.cssText = "position:absolute;left:50%;"
+    + "bottom:calc(12px + env(safe-area-inset-bottom));"
+    + "transform:translateX(-50%);pointer-events:auto;"
+    + "background:rgba(255,255,255,.97);border-radius:16px;"
+    + "padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.25);"
+    + "display:flex;gap:8px;align-items:center;max-width:94vw;"
+    + "flex-wrap:wrap;justify-content:center";
+  const note = document.createElement("span");
+  note.style.cssText = "font-size:13px;color:#333;width:100%;text-align:center";
+  const mkSlider = (text) => {
+    const wrap = document.createElement("label");
+    wrap.style.cssText = "display:flex;align-items:center;gap:6px;"
+      + "font-size:13px;color:#333;min-height:44px";
+    const input = document.createElement("input");
+    input.type = "range";
+    input.min = "16"; input.max = "800"; input.step = "1";
+    input.style.cssText = "width:110px;min-height:44px";
+    wrap.append(text, input);
+    return { wrap, input };
+  };
+  const widthSlider = mkSlider("横");
+  const heightSlider = mkSlider("縦");
+  const cancel = document.createElement("button");
+  cancel.type = "button"; cancel.textContent = "キャンセル";
+  const apply = document.createElement("button");
+  apply.type = "button"; apply.textContent = "適用";
+  for (const b of [cancel, apply]) {
+    b.style.cssText = "font-size:15px;padding:10px 18px;min-height:44px;"
+      + "border-radius:999px;border:1px solid #e7a8d2;background:#fff;color:#333";
+  }
+  apply.style.background = "#ff5fd2"; apply.style.color = "#fff";
+  bar.append(note, widthSlider.wrap, heightSlider.wrap, cancel, apply);
+
+  const clampRect = () => {
+    rect.w = Math.min(2000, Math.max(16, rect.w));
+    rect.h = Math.min(2000, Math.max(16, rect.h));
+    const cx = Math.min(visibleBox.x + visibleBox.w - 8,
+      Math.max(visibleBox.x + 8, rect.x + rect.w / 2));
+    const cy = Math.min(visibleBox.y + visibleBox.h - 8,
+      Math.max(visibleBox.y + 8, rect.y + rect.h / 2));
+    rect.x = cx - rect.w / 2;
+    rect.y = cy - rect.h / 2;
+  };
+  const refresh = () => {
+    clampRect();
+    const type = MANUAL_GUIDE_TYPES.find(t => t.key === currentKey);
+    const existing = findManualGuide(state, currentKey);
+    const locked = !!existing?.locked;
+    for (const t of MANUAL_GUIDE_TYPES) {
+      const g = findManualGuide(state, t.key);
+      chipByKey[t.key].textContent = t.label
+        + (g ? (g.locked ? " 🔒" : " ✓") : "");
+      const active = t.key === currentKey;
+      chipByKey[t.key].style.background = active ? "#ff5fd2" : "#fff";
+      chipByKey[t.key].style.color = active ? "#fff" : "#333";
+    }
+    box.style.left = `${sx(rect.x)}px`;
+    box.style.top = `${sy(rect.y)}px`;
+    box.style.width = `${Math.max(24, rect.w * zoom)}px`;
+    box.style.height = `${Math.max(24, rect.h * zoom)}px`;
+    box.style.borderColor = locked ? "#999" : "rgba(255,95,210,.95)";
+    label.textContent = type.label
+      + (locked ? " 🔒固定中" : existing ? " (既存を調整)" : " (新規)");
+    widthSlider.input.value = String(Math.round(rect.w));
+    heightSlider.input.value = String(Math.round(rect.h));
+    widthSlider.input.disabled = locked;
+    heightSlider.input.disabled = locked;
+    apply.disabled = locked;
+    apply.style.opacity = locked ? "0.5" : "1";
+    note.textContent = locked
+      ? "🔒固定中のガイドは動かせません。パーツ一覧で固定を外してね"
+      : "四角をドラッグで移動、↘で大きさ変更。適用するまで変わりません";
+  };
+  const drag = (el, onMove) => {
+    el.addEventListener("pointerdown", ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      el.setPointerCapture?.(ev.pointerId);
+      const startX = ev.clientX, startY = ev.clientY;
+      const orig = { ...rect };
+      const move = e2 => {
+        onMove(orig, (e2.clientX - startX) / zoom,
+          (e2.clientY - startY) / zoom);
+        refresh();
+      };
+      const up = () => {
+        el.removeEventListener("pointermove", move);
+        el.removeEventListener("pointerup", up);
+        el.removeEventListener("pointercancel", up);
+      };
+      el.addEventListener("pointermove", move);
+      el.addEventListener("pointerup", up);
+      el.addEventListener("pointercancel", up);
+    });
+  };
+  drag(box, (orig, dx, dy) => { rect.x = orig.x + dx; rect.y = orig.y + dy; });
+  drag(handle, (orig, dx, dy) => {
+    rect.w = orig.w + dx; rect.h = orig.h + dy;
+  });
+  widthSlider.input.addEventListener("input", () => {
+    const cx = rect.x + rect.w / 2;
+    rect.w = Number(widthSlider.input.value) || rect.w;
+    rect.x = cx - rect.w / 2;
+    refresh();
+  });
+  heightSlider.input.addEventListener("input", () => {
+    const cy = rect.y + rect.h / 2;
+    rect.h = Number(heightSlider.input.value) || rect.h;
+    rect.y = cy - rect.h / 2;
+    refresh();
+  });
+  cancel.addEventListener("click", () => root.remove());
+  apply.addEventListener("click", () => {
+    const existing = findManualGuide(state, currentKey);
+    if (existing?.locked) { refresh(); return; }
+    recordHistory(state);
+    const result = applyManualGuide(state, currentKey, { ...rect });
+    if (!result.ok) {
+      note.textContent = result.reason === "locked"
+        ? "🔒固定中のガイドは動かせません"
+        : "ガイドを作れませんでした";
+      return;
+    }
+    recordHistory(state);
+    state.showRegionGuides = true;
+    state.selectedPartId = result.guide.id;
+    state.refreshPartList?.();
+    state.requestRender?.();
+    root.remove();
+    opts.onApplied?.(result);
+  });
+  root.append(chips, box, bar);
+  document.body.appendChild(root);
+  refresh();
+  return true;
+}
+
+// ✋手動ガイドボタンを host へ冪等に置く。
+export function ensureManualGuideButton(state, host, opts = {}) {
+  if (!host || typeof document === "undefined") return null;
+  const id = opts.id || "manualGuideButton";
+  const existing = document.getElementById?.(id)
+    || host.querySelector?.(`#${id}`);
+  if (existing) {
+    existing.hidden = false;
+    if (existing.style) existing.style.display = "";
+    return existing;
+  }
+  const button = document.createElement("button");
+  button.id = id;
+  button.type = "button";
+  if (opts.className) button.className = opts.className;
+  button.textContent = "✋ 顔ガイドを自分で作る";
+  button.style.minHeight = "44px";
+  button.addEventListener("click", () => {
+    showManualGuideEditor(state, {
+      onApplied: result => {
+        const type = MANUAL_GUIDE_TYPES.find(
+          t => `region:${t.key}` === result.guide.name);
+        opts.onResult?.(result);
+        if (opts.alert !== false && typeof alert === "function") {
+          alert(`${type?.label || ""}ガイドを`
+            + (result.created ? "作りました" : "合わせました")
+            + "。Undoで戻せます。");
+        }
+      }
+    });
+  });
+  host.appendChild(button);
+  return button;
 }
