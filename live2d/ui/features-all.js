@@ -1,8 +1,11 @@
 // =========================
-// 新機能パック：表情差分／動きプレビュー／
+// 追加機能ボタン：表情差分／動きプレビュー／
 // ワンタップ完成／背景生成／声プレビュー
+// ?v=10800: 🌟新機能パネルは廃止。ボタンは✨便利機能
+// (#featurePack) のグリッドへ直接入り、小見出し整理で
+// 仕上げ／顔・表情／その他へ分類される。
 // main.js に2行足すだけ:
-//   import { initializeFeaturesAll } from "./ui/features-all.js?v=10700";
+//   import { initializeFeaturesAll } from "./ui/features-all.js?v=10800";
 //   initializeFeaturesAll(state);
 // =========================
 
@@ -1746,22 +1749,40 @@ async function oneTapComplete(state) {
 }
 
 export function initializeFeaturesAll(state) {
-  if (document.getElementById("featuresAllPanel")) return;
-  const panel = document.createElement("section");
-  panel.id = "featuresAllPanel";
-  panel.className = "panel-section features-all-panel";
-  panel.innerHTML = `
-    <div class="panel-title">🌟 新機能</div>
+  // 二重初期化防止（ボタンが既にあれば何もしない）
+  if (document.querySelector("[data-fa]")) return;
+
+  const buttonsHtml = `
     <button type="button" data-fa="expressions">👁👄 目・口を自動で作る</button>
     <button type="button" data-fa="autoblink">👁 自動まばたき：OFF</button>
     <button type="button" data-fa="preview">▶️ 動き・声プレビュー</button>
     <button type="button" data-fa="background">🖼 背景を作る</button>
     <button type="button" data-fa="onetap">🚀 ワンタップ完成</button>
   `;
-  const leftPanel = document.querySelector(".left-panel");
-  if (leftPanel) leftPanel.appendChild(panel);
-  else document.body.appendChild(panel);
-  const blinkButton = panel.querySelector('[data-fa="autoblink"]');
+
+  // ✨便利機能グリッドへ入れる（🌟新機能パネルは作らない）。
+  // 小見出し整理 (feature-drawer-groups) が
+  // 仕上げ／顔・表情／その他へ振り分ける。
+  const featurePack = document.getElementById("featurePack");
+  const grid = featurePack?.querySelector(".feature-grid");
+  let host = featurePack;
+  if (grid) {
+    grid.insertAdjacentHTML("beforeend", buttonsHtml);
+  } else {
+    // 便利機能パネルが無い画面向けの逃げ道（見出しは付けない）
+    const panel = document.createElement("section");
+    panel.id = "featuresAllPanel";
+    panel.className = "panel-section features-all-panel";
+    panel.innerHTML =
+      `<div class="feature-grid">${buttonsHtml}</div>`;
+    const leftPanel = document.querySelector(".left-panel");
+    if (leftPanel) leftPanel.appendChild(panel);
+    else document.body.appendChild(panel);
+    host = panel;
+  }
+
+  const blinkButton =
+    host.querySelector('[data-fa="autoblink"]');
   const syncBlink = () => {
     if (blinkButton) {
       blinkButton.textContent = state.autoBlink?.isEnabled()
@@ -1770,8 +1791,9 @@ export function initializeFeaturesAll(state) {
   };
   document.addEventListener("inochi:auto-blink", syncBlink);
   syncBlink();
-  panel.addEventListener("click", event => {
-    const action = event.target.dataset?.fa;
+  host.addEventListener("click", event => {
+    const action =
+      event.target.closest?.("[data-fa]")?.dataset?.fa;
     if (action === "expressions") generateExpressions(state);
     if (action === "autoblink") {
       if (state.autoBlink) state.autoBlink.toggle();
