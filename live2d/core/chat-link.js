@@ -10,7 +10,7 @@
 // =========================
 
 import { createProjectData } from "./project-serializer.js?v=10100";
-import { ensureSliderBindings } from "../ui/slider-anim.js?v=10900";
+import { ensureSliderBindings } from "../ui/slider-anim.js?v=11000";
 import { ensureGuideAlignButton } from "../ui/guide-align.js?v=10200";
 
 const CHAT_URL = "https://inochi-chat.github.io/inochi-chat/";
