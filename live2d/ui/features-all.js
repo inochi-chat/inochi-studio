@@ -2,7 +2,7 @@
 // 新機能パック：表情差分／動きプレビュー／
 // ワンタップ完成／背景生成／声プレビュー
 // main.js に2行足すだけ:
-//   import { initializeFeaturesAll } from "./ui/features-all.js?v=10400";
+//   import { initializeFeaturesAll } from "./ui/features-all.js?v=10700";
 //   initializeFeaturesAll(state);
 // =========================
 
@@ -368,12 +368,42 @@ export async function generateExpressions(state, options = {}) {
   SKIN = sampleSkin(state, regions);
   FACE_STYLE = analyzeFaceStyle(state, regions);
   if (FACE_STYLE.skin) SKIN = rgbStr(FACE_STYLE.skin);
-  // 前回自動生成した分だけ消す（手作りの表情パーツは残す）
+  // 消すのは「自動生成の印があり、かつ🔒でない」差分だけ。
+  // 🔒付きと手作り（印なしで名前だけ一致）は消さず、同じ種類も
+  // 作り直さない（重複を作らない）。
+  const isProtectedDiff = part =>
+    (part.autoExpression
+      || AUTO_EXPRESSION_RE.test(String(part.name || "")))
+    && (part.locked || !part.autoExpression);
+  const protectedDiffs = (state.parts || []).filter(isProtectedDiff);
+  const protectedNames = protectedDiffs.map(
+    part => String(part.name || ""));
+  const hasProtectedKind = name => {
+    const kind = name.match(AUTO_EXPRESSION_RE)?.[1];
+    if (!kind) return protectedNames.includes(name);
+    const eyeSuffix = name.match(/-eye(\d+)$/)?.[1];
+    return protectedNames.some(protectedName => {
+      if (protectedName === name) return true;
+      if (protectedName.match(AUTO_EXPRESSION_RE)?.[1] !== kind) {
+        return false;
+      }
+      // 目の差分は左右（eye0/eye1）まで一致したときだけ残す。
+      // smile のように目と口で種類名が同じものは混ぜない。
+      const protectedEye = protectedName.match(/-eye(\d+)$/)?.[1];
+      if (eyeSuffix === undefined) return protectedEye === undefined;
+      if (protectedEye !== undefined) {
+        return protectedEye === eyeSuffix;
+      }
+      // 左右指定なしの手作り目差分（…-eye）は両側分として扱う
+      return /-eye$/.test(protectedName);
+    });
+  };
   state.parts = state.parts.filter(part =>
-    !(part.autoExpression
-      || AUTO_EXPRESSION_RE.test(String(part.name || ""))));
+    !(part.autoExpression && !part.locked));
   const made = [];
+  let kept = 0;
   const add = async (name, rect, draw, label) => {
+    if (hasProtectedKind(name)) { kept++; return; }
     // 元パーツより少し大きく、高解像度で描いて配置は元の大きさに合わせる
     const dispW = Math.max(24, rect.w * 1.35);
     const dispH = Math.max(16, rect.h * 2.0);
@@ -415,10 +445,12 @@ export async function generateExpressions(state, options = {}) {
     (c, w, h) => openMouth(c, w, h, 0.7, FACE_STYLE.mouth), "口・驚き口");
   state.refreshPartList?.();
   state.requestRender?.();
+  options.onResult?.({ made: made.length, kept });
   if (options.preview !== false) {
     toast(`目・口の表情差分を${made.length}個作りました`
+      + (kept ? `（🔒・手作りの${kept}個はそのまま残しました）` : "")
       + (regions.fromParts ? "（目・口パーツの位置に合わせました）" : ""));
-    openExpressionPreview(state, made, FACE_STYLE);
+    if (made.length) openExpressionPreview(state, made, FACE_STYLE);
   }
   return made.length;
 }
@@ -1262,6 +1294,7 @@ export function addAutoBindings(state) {
   let added = 0;
   // 出力は今の値からのずれ／倍率で作る (絶対値だと位置が跳ぶ)
   const add = (part, parameterId, property, dMin, dMax, ratio = false) => {
+    if (part.locked) return; // 🔒固定中には連動を足さない
     const exists = state.bindings.some(b =>
       b.targetId === part.id && b.parameterId === parameterId
       && b.property === property);
@@ -1286,6 +1319,7 @@ export function addAutoBindings(state) {
     added++;
   };
   for (const part of state.parts || []) {
+    if (part.locked) continue; // 🔒固定中は自動セットアップ対象外
     const name = String(part.name || "");
     if (name.startsWith("region:") || name.startsWith("expression:")) {
       continue;
@@ -1570,9 +1604,16 @@ export async function runOneTapPipeline(state, onStep) {
       + (fixed ? `・壊れた値${fixed}件修正` : "");
   });
   await step("👁👄 目・口の表情差分", async () => {
-    const count = await generateExpressions(state, { preview: false });
-    if (!count) return { skip: "作れませんでした" };
-    return `${count}個作りました`;
+    let result = { made: 0, kept: 0 };
+    const count = await generateExpressions(state, {
+      preview: false,
+      onResult: r => { result = r; }
+    });
+    if (!count && !result.kept) return { skip: "作れませんでした" };
+    return `${count}個作りました`
+      + (result.kept
+        ? `（🔒・手作りの${result.kept}個はそのまま残しました）`
+        : "");
   });
   await step("⚙️ 自動セットアップ", () => {
     const added = addAutoBindings(state);
