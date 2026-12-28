@@ -13,7 +13,7 @@ import { createPart } from "../parts/part-manager.js?v=10100";
 import {
   applyChatRigPreset,
   downloadChatCharacter
-} from "../core/chat-link.js?v=10400";
+} from "../core/chat-link.js?v=11000";
 import { generateMesh } from "../mesh/mesh-generator.js?v=10100";
 import { recordHistory } from "../core/history-manager.js?v=10100";
 import {
@@ -24,7 +24,7 @@ import {
 import {
   repairRig, isHeadPart, estimateNeckPivot,
   mouthRole, MOUTH_OPEN_SCALE
-} from "../parameters/rig-anchors.js?v=10400";
+} from "../parameters/rig-anchors.js?v=11000";
 // 第3段階 案A (?v=8800): 完了モーダルから第2段階抽出プレビューを開く。
 // 実行中には抽出せず、自動適用もしない (プレビューで選んだ分だけ生成)。
 import { openStage2Modal } from "./stage2-extract.js?v=10200";
