@@ -26,7 +26,7 @@ import {
   repairRig, isHeadPart, isBodyPart,
   mouthRole, mouthGroupAnchor, MOUTH_OPEN_SCALE, isMouthPart,
   clampMouthExpressionBindings
-} from "../parameters/rig-anchors.js?v=10400";
+} from "../parameters/rig-anchors.js?v=11000";
 
 export const SLIDER_PARAMS = [
   { id: "ParamBreath", name: "呼吸", min: 0, max: 1, def: 0 },
