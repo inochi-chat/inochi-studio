@@ -25,7 +25,7 @@ import {
   partVisualCenter,
   partVisualSize,
   guideAlignResultMessage
-} from "../ui/guide-align.js?v=10200";
+} from "../ui/guide-align.js?v=11100";
 
 // モデル: RoBorg/anime-face-hrnetv2-onnx (hysts HRNetV2 のONNX変換、MIT)
 // リビジョン固定 + SHA-256照合。main のままでは取得しない。
