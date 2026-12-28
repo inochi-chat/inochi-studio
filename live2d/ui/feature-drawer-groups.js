@@ -1,12 +1,15 @@
-// ✨便利機能／🌟新機能ドロワーの小見出し整理 (?v=9600)
-// ?v=9600: 設定整理の見出し行（✨便利／🌟新機能トグル＋☆）を
+// ✨便利機能ドロワーの小見出し整理 (?v=9600)
+// ?v=10800: 🌟新機能パネル廃止に合わせ、data-fa ボタンも
+// ✨便利機能 (#featurePack) 側へ分類する。
+// ?v=9600: 設定整理の見出し行（✨便利トグル＋☆）を
 // 分類対象から除外。?v=9500 ではこの2ボタンまで拾って「その他」へ
 // 移動してしまい、☆がその他に2個出て、トグルも効かなかった。
 //
 // 既存ボタンの処理・ID・イベントには一切触らず、
 // ボタン要素を目的別の小見出しグループへ移動するだけ。
-// - data-feature の委譲は #featurePack、data-fa の委譲は
-//   #featuresAllPanel にあるため、そのボタンは元のセクション内に留める。
+// - data-feature / data-fa の委譲はどちらも #featurePack に
+//   あるため、そのボタンは #featurePack 内に留める
+//   （#featuresAllPanel は便利パネルが無い場合の逃げ道のみ）。
 // - 直接リスナーを持つ追加ボタン（シート切り出し等）は
 //   移動してもそのまま動くので、分類先のグループへ寄せる。
 // - 後から追加されるボタン（リトライで入るもの）も
@@ -87,9 +90,9 @@ export function classifyFeatureButton(el) {
   return "other";
 }
 
-// data-fa ボタンだけは委譲先の #featuresAllPanel 内に留める
-function homeSectionId(el) {
-  return el?.dataset?.fa ? "featuresAllPanel" : "featurePack";
+// 委譲先は #featurePack（data-fa も同じ。?v=10800）
+function homeSectionId() {
+  return "featurePack";
 }
 
 function childrenOf(el) {
