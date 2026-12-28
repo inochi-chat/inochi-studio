@@ -14,11 +14,11 @@ import { recordHistory } from "../core/history-manager.js?v=10100";
 import {
   applyChatRigPreset,
   downloadChatCharacter
-} from "../core/chat-link.js?v=10400";
+} from "../core/chat-link.js?v=11000";
 import { normalizeExportPose } from "../core/project-serializer.js?v=10100";
 import { ensureGuideAlignButton } from "./guide-align.js?v=10200";
 import { openStage2Modal } from "./stage2-extract.js?v=10200";
-import { openMouthSplitModal } from "./mouth-split.js?v=10400";
+import { openMouthSplitModal } from "./mouth-split.js?v=11000";
 
 // ---------- 共通 ----------
 function toast(message) {
