@@ -56,6 +56,7 @@ export function initializeSegmentationUI(state) {
   const createdParts = [];
 
   const modal = document.createElement("div");
+  modal.id = "aiCutModal";
 
   modal.style.cssText = `
     position:fixed;
@@ -110,9 +111,22 @@ export function initializeSegmentationUI(state) {
         </button>
       </div>
 
+      <style>
+        #aiCutModal button { min-height:44px; }
+      </style>
+
+      <p id="aiSourceInfo" style="font-size:13px;font-weight:bold;color:#ffd7e8;margin:0 0 6px;">
+        元のパーツ: （未選択）
+      </p>
+
       <p id="aiCutStatus" style="font-size:13px;">
         含めたい部分をタップしてね
       </p>
+
+      <label id="aiHideSourceLabel" style="display:flex;align-items:center;gap:8px;font-size:13px;margin:8px 0;min-height:44px;">
+        <input id="aiHideSourceCheckbox" type="checkbox" checked style="width:22px;height:22px;">
+        <span id="aiHideSourceText">追加したら元のパーツを非表示にする</span>
+      </label>
 
       <div id="colorSettingsPanel" style="
         display:none;
@@ -356,6 +370,9 @@ export function initializeSegmentationUI(state) {
   const canvas = modal.querySelector("#aiCutCanvas");
   const context = canvas.getContext("2d");
   const status = modal.querySelector("#aiCutStatus");
+  const sourceInfo = modal.querySelector("#aiSourceInfo");
+  const hideSourceCheckbox = modal.querySelector("#aiHideSourceCheckbox");
+  const hideSourceText = modal.querySelector("#aiHideSourceText");
   const createdPartsList = modal.querySelector("#aiCreatedParts");
   const partCount = modal.querySelector("#aiPartCount");
   const zoomLabel = modal.querySelector("#aiZoomLabel");
@@ -455,7 +472,8 @@ export function initializeSegmentationUI(state) {
       if (part) {
         return {
           image: selectedImage.image,
-          part
+          part,
+          kind: "selected"
         };
       }
     }
@@ -467,7 +485,8 @@ export function initializeSegmentationUI(state) {
     if (selectedPart?.image) {
       return {
         image: selectedPart.image,
-        part: selectedPart
+        part: selectedPart,
+        kind: "selected"
       };
     }
 
@@ -476,11 +495,66 @@ export function initializeSegmentationUI(state) {
     if (firstPart) {
       return {
         image: firstPart.image,
-        part: firstPart
+        part: firstPart,
+        kind: "fallback"
       };
     }
 
     return null;
+  }
+
+  function sourceName() {
+    return source?.part?.name || "名前なしパーツ";
+  }
+
+  function refreshSourceInfo() {
+    if (!source) {
+      sourceInfo.textContent = "元のパーツ: （未選択）";
+      hideSourceCheckbox.disabled = true;
+      hideSourceText.textContent =
+        "追加したら元のパーツを非表示にする";
+      return;
+    }
+
+    const locked = Boolean(source.part.locked);
+    sourceInfo.textContent =
+      `元のパーツ: ${sourceName()}` + (locked ? "（🔒固定中）" : "");
+    hideSourceCheckbox.disabled = locked;
+    if (locked) hideSourceCheckbox.checked = false;
+    hideSourceText.textContent = locked
+      ? "🔒固定中の元パーツは非表示にしないよ"
+      : "追加したら元のパーツを非表示にする";
+  }
+
+  // AIモデル取得。容量は取得先が返さないため数値は出さず、
+  // 経過秒数と案内をモーダル内ステータスに表示する。
+  async function loadAiTool() {
+    const startedAt = Date.now();
+    const tick = () => {
+      const sec = Math.floor((Date.now() - startedAt) / 1000);
+      status.textContent =
+        "AIモデルを準備しています…（初回はダウンロードがあるよ。" +
+        `Wi-Fi推奨・${sec}秒経過）`;
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+
+    try {
+      tool = await createSegmentationTool(source.image);
+      return true;
+    } catch (error) {
+      console.error(error);
+      tool = null;
+      const reason = error?.message ? `（${error.message}）` : "";
+      status.textContent =
+        `AIモデルの読み込みに失敗しました${reason}。` +
+        "通信環境を確認して「AI切り抜き」をもう一度押すか、" +
+        "🪄自動選択・フリーハンド・多角形を使ってね。" +
+        "プロジェクトは変更していません。";
+      return false;
+    } finally {
+      clearInterval(timer);
+    }
   }
 
   function drawImage(image) {
@@ -834,7 +908,17 @@ if (smoothPanel) {
   }
 
   function handleTouchStart(event) {
-    if (!source || isProcessing || (selectionMode === "ai" && !tool)) return;
+    if (!source) {
+      status.textContent = "先に画像を読み込んで、パーツを選んでね";
+      return;
+    }
+    if (isProcessing) return;
+    if (selectionMode === "ai" && !tool) {
+      status.textContent =
+        "AIモデルがまだ準備できていないよ。" +
+        "「AI切り抜き」を押して再試行するか、🪄自動選択を使ってね";
+      return;
+    }
 
     event.preventDefault();
 
@@ -1069,41 +1153,69 @@ if (smoothPanel) {
   aiButton.addEventListener("click", async () => {
     source = findSource();
 
-    if (!source) {
-      alert("先に画像を読み込んでね");
-      return;
-    }
-
     zoomScale = 1;
     selectionTools.clear();
     resetColorSelection();
     selectionMode = "ai";
-
     modal.style.display = "flex";
-    status.textContent = "AIモデルを準備しています…";
-
     renderCreatedParts();
+    hideSourceCheckbox.checked = true;
+    refreshSourceInfo();
+
+    if (!source) {
+      status.textContent =
+        "切り抜く元のパーツがありません。" +
+        "先に画像を読み込んで、パーツを選んでから開いてね。" +
+        "プロジェクトは変更していません。";
+      return;
+    }
+
+    if (source.kind === "fallback") {
+      status.textContent =
+        `選択中のパーツが無いので、最初のパーツ「${sourceName()}」を使うよ。` +
+        "違う場合は閉じて、切り抜きたいパーツを選んでから開いてね";
+    }
 
     try {
       drawImage(source.image);
-
-      tool = await createSegmentationTool(source.image);
-
-      updateSelectionMode("ai");
-      status.textContent = "含めたい部分をタップしてね";
-
     } catch (error) {
       console.error(error);
+      status.textContent =
+        "元パーツの画像を表示できませんでした。プロジェクトは変更していません。";
+      return;
+    }
 
-      status.textContent = "AIの読み込みに失敗しました";
-
-      alert("AIモデルを読み込めませんでした。通信環境を確認してね。");
+    if (await loadAiTool()) {
+      updateSelectionMode("ai");
+      if (source.kind === "fallback") {
+        status.textContent =
+          `元のパーツ「${sourceName()}」の含めたい部分をタップしてね` +
+          "（違う場合は閉じてパーツを選び直してね）";
+      } else {
+        status.textContent = "含めたい部分をタップしてね";
+      }
     }
   });
 
   modal.querySelector("#aiModeButton").addEventListener(
     "click",
-    () => updateSelectionMode("ai")
+    async () => {
+      updateSelectionMode("ai");
+      if (!source) {
+        status.textContent = "先に画像を読み込んで、パーツを選んでね";
+        return;
+      }
+      if (!tool && !isProcessing) {
+        isProcessing = true;
+        try {
+          if (await loadAiTool()) {
+            status.textContent = "含めたい部分をタップしてね";
+          }
+        } finally {
+          isProcessing = false;
+        }
+      }
+    }
   );
 
   modal.querySelector("#freehandModeButton").addEventListener(
@@ -1140,7 +1252,11 @@ if (smoothPanel) {
   });
 
   modal.querySelector("#aiUndoPointButton").addEventListener("click", async () => {
-    if (!tool || isProcessing) return;
+    if (isProcessing) return;
+    if (!tool) {
+      status.textContent = "AIモデルがまだ準備できていないよ";
+      return;
+    }
 
     if (tool.getPointCount() === 0) {
       status.textContent = "取り消せるタップはありません";
@@ -1166,7 +1282,10 @@ if (smoothPanel) {
   });
 
   modal.querySelector("#selectionUndoButton").addEventListener("click", () => {
-    if (selectionMode === "ai") return;
+    if (selectionMode === "ai") {
+      status.textContent = "AI方式では「↩ 1つ戻す」を使ってね";
+      return;
+    }
 
     selectionTools.undo();
     renderSelection();
@@ -1194,17 +1313,33 @@ if (smoothPanel) {
       if (selectionMode === "ai") {
         showMaskPreview();
 
-      } else if (selectionMode === "color" && colorSelection) {
-        drawColorSelectionOverlay(colorSelection);
+      } else if (selectionMode === "color") {
+        if (colorSelection) {
+          drawColorSelectionOverlay(colorSelection);
+          status.textContent = "青い部分が自動選択された範囲だよ";
+        } else {
+          status.textContent = "先に画像をタップして自動選択してね";
+        }
 
       } else {
         renderSelection();
+        status.textContent = "今の範囲を表示しているよ";
       }
     }
   );
 
   modal.querySelector("#aiAcceptButton").addEventListener("click", async () => {
-    if (!source || isProcessing || (selectionMode === "ai" && !tool)) return;
+    if (isProcessing) return;
+    if (!source) {
+      status.textContent = "先に画像を読み込んで、パーツを選んでね";
+      return;
+    }
+    if (selectionMode === "ai" && !tool) {
+      status.textContent =
+        "AIモデルがまだ準備できていないよ。" +
+        "「AI切り抜き」を押して再試行するか、🪄自動選択を使ってね";
+      return;
+    }
 
     if (selectionMode === "freehand" || selectionMode === "polygon") {
       if (!selectionTools.isSelectionClosed()) {
@@ -1229,7 +1364,7 @@ if (smoothPanel) {
       const mask = tool.getMask();
 
       if (!mask) {
-        alert("先に画像の切り抜きたい部分をタップしてね");
+        status.textContent = "先に画像の切り抜きたい部分をタップしてね";
         return;
       }
     }
@@ -1307,7 +1442,17 @@ part.category = categoryMap[presetName] || "未分類";
         part
       });
 
-      source.part.visible = false;
+      const sourceLocked = Boolean(source.part.locked);
+      const hideSource = !sourceLocked && hideSourceCheckbox.checked;
+      if (hideSource) {
+        source.part.visible = false;
+      }
+      const sourceNote = sourceLocked
+        ? "（🔒の元パーツはそのまま残したよ）"
+        : hideSource
+          ? `（元のパーツ「${sourceName()}」は非表示にしたよ）`
+          : `（元のパーツ「${sourceName()}」はそのまま残したよ）`;
+      refreshSourceInfo();
       state.requestRender?.();
 
       renderCreatedParts();
@@ -1321,18 +1466,14 @@ part.category = categoryMap[presetName] || "未分類";
           tool = null;
         }
 
-        try {
-          tool = await createSegmentationTool(source.image);
+        if (await loadAiTool()) {
           updateSelectionMode("ai");
-
           status.textContent =
-            "パーツを追加したよ。次の部分も切り抜けるよ";
-
-        } catch (error) {
-          console.error(error);
-
+            "パーツを追加したよ。次の部分も切り抜けるよ" + sourceNote;
+        } else {
           status.textContent =
-            "パーツは追加できたよ。AIの再準備には失敗したよ";
+            "パーツは追加できたよ" + sourceNote +
+            "。AIの再準備に失敗したので、🪄自動選択等を使ってね";
         }
 
       } else if (selectionMode === "color") {
@@ -1340,20 +1481,21 @@ part.category = categoryMap[presetName] || "未分類";
         drawImage(source.image);
 
         status.textContent =
-          "パーツを追加したよ。次の場所もタップできるよ";
+          "パーツを追加したよ。次の場所もタップできるよ" + sourceNote;
 
       } else {
         renderSelection();
 
         status.textContent =
-          "パーツを追加したよ。次の部分も囲めるよ";
+          "パーツを追加したよ。次の部分も囲めるよ" + sourceNote;
       }
 
     } catch (error) {
       console.error(error);
 
-      status.textContent = "パーツの追加に失敗しました";
-      alert("パーツの追加に失敗しました");
+      status.textContent =
+        "パーツの追加に失敗しました" +
+        (error?.message ? `（${error.message}）` : "");
 
     } finally {
       isProcessing = false;
