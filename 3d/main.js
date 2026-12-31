@@ -30,7 +30,7 @@ import { createRenameGroupCommand } from "./history/group-commands.js?v=100";
 
 import { createMeshEditor } from "./tools/mesh-editor.js?v=100";
 import { createMeshOperations } from "./tools/mesh-operations.js?v=100";
-import { createMeshToolbar } from "./tools/mesh-toolbar.js?v=100";
+import { createMeshToolbar } from "./tools/mesh-toolbar.js?v=400";
 
 import { createMeshSculptController } from "./app/mesh-sculpt.js?v=100";
 import { createMeshEditing } from "./app/mesh-editing.js?v=100";
