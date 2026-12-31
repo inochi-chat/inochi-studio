@@ -157,6 +157,16 @@ export function handlePointerMove(
     return;
   }
 
+  // ボーン Stage 1: 関節ドラッグ
+  if (interaction.draggingBone) {
+    const worldX = (point.x - (state.panX || 0)) / zoom;
+    const worldY = (point.y - (state.panY || 0)) / zoom;
+    state.handleBoneDrag?.(
+      interaction.boneId, interaction.boneJoint, worldX, worldY);
+    render();
+    return;
+  }
+
   // デフォーマ頂点移動
   if (interaction.draggingWarp) {
     const deformer = state.deformers?.find(
