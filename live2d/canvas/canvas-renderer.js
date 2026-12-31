@@ -5,7 +5,7 @@ import {
 
 import {
   drawParts
-} from "./part-renderer.js?v=11600";
+} from "./part-renderer.js?v=11700";
 
 import {
   drawPaintStrokes
@@ -22,7 +22,7 @@ import {
 } from "./overlay-renderer.js?v=10100";
 
 // ボーン Stage 1: 骨オーバーレイ（骨ツール中だけ表示）
-import { drawBones } from "../bones/bone-ui.js?v=11600";
+import { drawBones } from "../bones/bone-ui.js?v=11700";
 
 // パーツの三角形が削除されている場合、part-rendererの通常画像高速描画へ
 // 戻らないようにする。描画中だけメッシュ情報に一時的な目印を付け、
