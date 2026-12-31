@@ -1,6 +1,8 @@
-// ボーン Stage 1: データモデル・正規化・検証（純粋関数のみ、DOMなし）
+// ボーン Stage 1/2: データモデル・正規化・FKポーズ計算（純粋関数のみ、DOMなし）
 // 骨はパーツに属さない独立コレクション state.bones。
-// 座標はキャンバス座標（レスト姿勢）。回転・ウェイトは後続ステージ。
+// 座標はキャンバス座標（レスト姿勢）。rotation は親に対する相対角（度、
+// 時計回り正、0°＝レスト姿勢）。ポーズ座標は保存せず毎回計算する。
+// ウェイトは後続ステージ。
 
 function finiteOr(value, fallback) {
   const number = Number(value);
@@ -9,6 +11,17 @@ function finiteOr(value, fallback) {
 
 function round2(value) {
   return Math.round(value * 100) / 100;
+}
+
+// 角度を (-180, 180]・小数2桁へ正規化する。NaN・無限大は 0°。
+export function wrapBoneAngle(deg) {
+  const number = Number(deg);
+  if (!Number.isFinite(number)) return 0;
+  let wrapped = ((number + 180) % 360 + 360) % 360 - 180;
+  if (wrapped === -180) wrapped = 180;
+  wrapped = round2(wrapped);
+  if (wrapped === -180) wrapped = 180;
+  return wrapped === 0 ? 0 : wrapped;
 }
 
 export function ensureBones(state) {
@@ -83,7 +96,7 @@ export function normalizeBones(list, validPartIds = null) {
       y: round2(y),
       tipX: round2(tipX),
       tipY: round2(tipY),
-      rotation: finiteOr(item.rotation, 0),
+      rotation: wrapBoneAngle(item.rotation),
       visible: item.visible !== false,
       locked: item.locked === true,
       partId: typeof item.partId === "string" && item.partId &&
@@ -192,13 +205,125 @@ export function moveBoneJoint(bones, boneId, joint, x, y) {
   return true;
 }
 
+// 骨の角度を設定する。ロック中・存在しない骨・異常値は拒否して false。
+// レスト座標や他骨には触れない。
+export function setBoneRotation(bones, boneId, deg) {
+  const bone = (bones || []).find(item => item.id === boneId);
+  if (!bone || bone.locked) return false;
+  if (!Number.isFinite(Number(deg))) return false;
+  bone.rotation = wrapBoneAngle(deg);
+  return true;
+}
+
+// FKポーズを計算する。戻り値は Map<boneId, {rootX, rootY, tipX, tipY,
+// worldRotation}>。レスト座標は書き換えない。
+// 子のポーズ根は親のポーズ変換で自分のレスト根を移すため、親tipと
+// 子rootが一致していれば接続が保たれ、不一致でも相対オフセットが
+// 剛体として回る（勝手に接続補正しない）。骨の長さは常に保存される。
+// 祖先含め全て0°の骨はレスト座標をそのまま返し、誤差ゼロで一致する。
+// 循環・壊れた親子データでも無限再帰しない。
+export function computeBonePoses(bones) {
+  const list = (bones || []).filter(
+    bone => bone && typeof bone.id === "string" && bone.id);
+  const byId = new Map();
+  for (const bone of list) {
+    if (!byId.has(bone.id)) byId.set(bone.id, bone);
+  }
+
+  const poses = new Map();
+  const identity = new Map();
+
+  const resolve = (bone, visiting) => {
+    if (poses.has(bone.id)) return poses.get(bone.id);
+
+    const rootX = finiteOr(bone.x, 0);
+    const rootY = finiteOr(bone.y, 0);
+    const tipX = finiteOr(bone.tipX, rootX);
+    const tipY = finiteOr(bone.tipY, rootY);
+    const localRotation = wrapBoneAngle(bone.rotation);
+
+    let parent = bone.parentId ? byId.get(bone.parentId) : null;
+    if (parent === bone || (parent && visiting.has(parent.id))) {
+      parent = null;
+    }
+
+    let pose;
+    if (!parent) {
+      if (localRotation === 0) {
+        pose = { rootX, rootY, tipX, tipY, worldRotation: 0 };
+        identity.set(bone.id, true);
+      } else {
+        const rad = localRotation * Math.PI / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+        const dx = tipX - rootX;
+        const dy = tipY - rootY;
+        pose = {
+          rootX,
+          rootY,
+          tipX: rootX + dx * cos - dy * sin,
+          tipY: rootY + dx * sin + dy * cos,
+          worldRotation: localRotation
+        };
+        identity.set(bone.id, false);
+      }
+    } else {
+      visiting.add(bone.id);
+      const parentPose = resolve(parent, visiting);
+      visiting.delete(bone.id);
+
+      if (identity.get(parent.id) && localRotation === 0) {
+        pose = { rootX, rootY, tipX, tipY, worldRotation: 0 };
+        identity.set(bone.id, true);
+      } else {
+        const parentRootX = finiteOr(parent.x, 0);
+        const parentRootY = finiteOr(parent.y, 0);
+        const parentRad = parentPose.worldRotation * Math.PI / 180;
+        const parentCos = Math.cos(parentRad);
+        const parentSin = Math.sin(parentRad);
+        const offsetX = rootX - parentRootX;
+        const offsetY = rootY - parentRootY;
+        const poseRootX = parentPose.rootX +
+          offsetX * parentCos - offsetY * parentSin;
+        const poseRootY = parentPose.rootY +
+          offsetX * parentSin + offsetY * parentCos;
+
+        const worldRotation = wrapBoneAngle(
+          parentPose.worldRotation + localRotation);
+        const rad = worldRotation * Math.PI / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+        const dx = tipX - rootX;
+        const dy = tipY - rootY;
+        pose = {
+          rootX: poseRootX,
+          rootY: poseRootY,
+          tipX: poseRootX + dx * cos - dy * sin,
+          tipY: poseRootY + dx * sin + dy * cos,
+          worldRotation
+        };
+        identity.set(bone.id, false);
+      }
+    }
+
+    poses.set(bone.id, pose);
+    return pose;
+  };
+
+  for (const bone of byId.values()) resolve(bone, new Set());
+  return poses;
+}
+
 // ワールド座標に最も近い関節を探す。radiusWorld はワールド換算の許容半径。
-export function findBoneJointAt(bones, x, y, radiusWorld) {
+// poses（computeBonePoses の戻り値）が渡されたらポーズ座標で判定し、
+// 省略時は従来通りレスト座標で判定する。
+export function findBoneJointAt(bones, x, y, radiusWorld, poses = null) {
   let best = null;
   for (const bone of bones || []) {
+    const pose = poses?.get?.(bone.id);
     const joints = [
-      { joint: "tip", jx: bone.tipX, jy: bone.tipY },
-      { joint: "root", jx: bone.x, jy: bone.y }
+      { joint: "tip", jx: pose ? pose.tipX : bone.tipX, jy: pose ? pose.tipY : bone.tipY },
+      { joint: "root", jx: pose ? pose.rootX : bone.x, jy: pose ? pose.rootY : bone.y }
     ];
     for (const entry of joints) {
       const distance = Math.hypot(entry.jx - x, entry.jy - y);
@@ -211,18 +336,24 @@ export function findBoneJointAt(bones, x, y, radiusWorld) {
 }
 
 // ワールド座標に最も近い骨の線分を探す（選択用）。
-export function findBoneAt(bones, x, y, radiusWorld) {
+// poses が渡されたらポーズ座標で判定し、省略時はレスト座標で判定する。
+export function findBoneAt(bones, x, y, radiusWorld, poses = null) {
   let best = null;
   for (const bone of bones || []) {
-    const dx = bone.tipX - bone.x;
-    const dy = bone.tipY - bone.y;
+    const pose = poses?.get?.(bone.id);
+    const rootX = pose ? pose.rootX : bone.x;
+    const rootY = pose ? pose.rootY : bone.y;
+    const tipX = pose ? pose.tipX : bone.tipX;
+    const tipY = pose ? pose.tipY : bone.tipY;
+    const dx = tipX - rootX;
+    const dy = tipY - rootY;
     const lengthSq = dx * dx + dy * dy;
     const t = lengthSq > 0
       ? Math.min(1, Math.max(0,
-          ((x - bone.x) * dx + (y - bone.y) * dy) / lengthSq))
+          ((x - rootX) * dx + (y - rootY) * dy) / lengthSq))
       : 0;
-    const px = bone.x + dx * t;
-    const py = bone.y + dy * t;
+    const px = rootX + dx * t;
+    const py = rootY + dy * t;
     const distance = Math.hypot(px - x, py - y);
     if (distance <= radiusWorld && (!best || distance < best.distance)) {
       best = { bone, distance };
