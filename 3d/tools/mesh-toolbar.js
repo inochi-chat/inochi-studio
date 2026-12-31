@@ -982,10 +982,6 @@ export function createMeshToolbar({
 
   editContent.appendChild(bevelPanel);
   
-  createButton(editContent, "＋ 頂点追加", "addVertex", {
-    disabled: true
-  });
-
   createButton(editContent, "⌫ 削除", "delete", {
     className: "danger"
   });
