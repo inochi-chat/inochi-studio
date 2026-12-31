@@ -26,6 +26,16 @@ import { drawPaintStrokes } from "./paint-renderer.js?v=10100";
 import {
   isPartHiddenByMoveGroup
 } from "../parts/part-move-groups.js?v=10100";
+
+// ボーン Stage 3: スキニング。骨/ウェイト無し・ロック・全骨0°では
+// skin 系が null を返し、従来描画と完全に同じ経路になる。
+import {
+  skinMeshVertices,
+  skinDisplacementVertices,
+  hasBoneWeights
+} from "../bones/bone-skinning.js?v=11500";
+import { computeBonePoses }
+  from "../bones/bone-model.js?v=11300";
 // ?v=9200: 複製して結合の合成用に対象だけ描く入口を追加
 // （描画本体 drawPartLayer は無変更）
 
@@ -388,6 +398,17 @@ context.translate(
     item => item.partId === part.id
   );
 
+  // ボーン Stage 3: ポーズ計算は、骨がありウェイト付きメッシュを
+  // 描くときだけ行う（メッシュ無し＝ワープのみは骨に追従しない）。
+  const bones = state.bones || [];
+  const bonePoses =
+    bones.length &&
+    mesh?.vertices?.length &&
+    mesh?.triangles?.length &&
+    hasBoneWeights(mesh)
+      ? computeBonePoses(bones)
+      : null;
+
   if (
     deformer &&
     mesh?.vertices?.length &&
@@ -400,11 +421,28 @@ context.translate(
       deformer
     );
 
+    // ワープ変形済み頂点を土台に骨の変位だけを足す（差分方式）。
+    // null（0°・ウェイト無し等）なら従来のワープ頂点のまま。
+    const skinnedVertices = bonePoses
+      ? skinDisplacementVertices({
+          part,
+          width,
+          height,
+          mesh,
+          bones,
+          poses: bonePoses,
+          baseVertices: deformedVertices
+        })
+      : null;
+
     drawMeshImage(
       state,
       context,
       part,
-      { ...mesh, vertices: deformedVertices },
+      {
+        ...mesh,
+        vertices: skinnedVertices || deformedVertices
+      },
       sourceImage
     );
 
@@ -454,7 +492,21 @@ context.translate(
     Math.abs(vertex.y - vertex.originalY) < 0.001
   );
 
-  if (isUndeformed) {
+  // メッシュのみ: 骨で動くとき（非null）は手動変形が無くても
+  // 通常画像の近道を使わず、スキニング済み頂点で描く。
+  // 0°・ウェイト無しでは null なので従来描画と完全一致。
+  const skinnedVertices = bonePoses
+    ? skinMeshVertices({
+        part,
+        width,
+        height,
+        mesh,
+        bones,
+        poses: bonePoses
+      })
+    : null;
+
+  if (isUndeformed && !skinnedVertices) {
     drawNormalPart(
       state,
       context,
@@ -470,7 +522,9 @@ context.translate(
       state,
       context,
       part,
-      mesh,
+      skinnedVertices
+        ? { ...mesh, vertices: skinnedVertices }
+        : mesh,
       sourceImage
     );
   }
