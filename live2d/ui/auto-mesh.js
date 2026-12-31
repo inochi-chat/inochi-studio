@@ -2,7 +2,9 @@
 // 自動メッシュ（全パーツ／選択パーツ）
 // パーツの大きさから分割数を決めて格子メッシュを作る。
 // 既存メッシュがあるパーツは同じメッシュを作り直す
-// （mesh の id / 名前は保持、頂点位置は初期化される）。
+// （mesh の id / 名前は保持。変形・ロック・ウェイトは
+//   u/v 位置に合わせて引き継がれる。段階0b）
+// 🔒パーツ／🔒メッシュはスキップする。
 // 表情差分（expression:）と範囲ガイド（region:）は対象外。
 //
 // 使い方: live2d/main.js に2行足すだけ
@@ -14,7 +16,7 @@
 import {
   generateMesh,
   regenerateMesh
-} from "../mesh/mesh-generator.js?v=10100";
+} from "../mesh/mesh-generator.js?v=11400";
 import { recordHistory } from "../core/history-manager.js?v=10100";
 
 function toast(message) {
@@ -60,12 +62,28 @@ export function autoMeshDivisions(part) {
   };
 }
 
+function isLockedForAutoMesh(state, part) {
+  if (part.locked) return true;
+  const existing = (state.meshes || []).find(
+    mesh => mesh.partId === part.id);
+  return Boolean(existing?.locked);
+}
+
 function applyAutoMesh(state, parts) {
-  const result = { created: 0, regenerated: 0, skipped: 0 };
+  const result = {
+    created: 0, regenerated: 0, skipped: 0,
+    lockedSkipped: 0, notInherited: 0
+  };
   const targets = parts.filter(part => {
-    if (isAutoMeshTarget(part)) return true;
-    result.skipped++;
-    return false;
+    if (!isAutoMeshTarget(part)) {
+      result.skipped++;
+      return false;
+    }
+    if (isLockedForAutoMesh(state, part)) {
+      result.lockedSkipped++;
+      return false;
+    }
+    return true;
   });
   if (!targets.length) return result;
 
@@ -77,9 +95,11 @@ function applyAutoMesh(state, parts) {
       const existing = (state.meshes || []).find(
         mesh => mesh.partId === part.id);
       if (existing) {
-        regenerateMesh(state, existing.id, {
+        const regenerated = regenerateMesh(state, existing.id, {
           columns, rows, skipHistory: true
         });
+        result.notInherited +=
+          regenerated.regenerateResult?.notInherited || 0;
         result.regenerated++;
       } else {
         generateMesh(state, part.id, {
@@ -108,27 +128,42 @@ export function autoMeshAllParts(state) {
 export function autoMeshSelectedPart(state) {
   const part = (state.parts || []).find(
     item => item.id === state.selectedPartId);
-  if (!part) return { created: 0, regenerated: 0, skipped: 0, noSelection: true };
+  if (!part) return {
+    created: 0, regenerated: 0, skipped: 0,
+    lockedSkipped: 0, notInherited: 0, noSelection: true
+  };
   return applyAutoMesh(state, [part]);
 }
 
 function existingMeshCount(state, parts) {
   return parts.filter(part =>
     isAutoMeshTarget(part) &&
+    !isLockedForAutoMesh(state, part) &&
     (state.meshes || []).some(mesh => mesh.partId === part.id)
+  ).length;
+}
+
+function lockedCount(state, parts) {
+  return parts.filter(part =>
+    isAutoMeshTarget(part) && isLockedForAutoMesh(state, part)
   ).length;
 }
 
 function report(result, scopeLabel) {
   const done = result.created + result.regenerated;
   if (!done) {
-    toast("メッシュを作れるパーツがありませんでした");
+    toast(result.lockedSkipped
+      ? `🔒ロック中のため${result.lockedSkipped}パーツをスキップしました`
+      : "メッシュを作れるパーツがありませんでした");
     return;
   }
   toast(
     `🕸️ ${scopeLabel} ${done}パーツにメッシュを作りました` +
     `（新規${result.created}・作り直し${result.regenerated}` +
-    (result.skipped ? `・対象外${result.skipped}` : "") + "）"
+    (result.lockedSkipped ? `・🔒スキップ${result.lockedSkipped}` : "") +
+    (result.skipped ? `・対象外${result.skipped}` : "") +
+    (result.notInherited
+      ? `・引き継げなかった頂点${result.notInherited}` : "") + "）"
   );
 }
 
@@ -154,9 +189,12 @@ export function initializeAutoMesh(state) {
         return;
       }
       const existing = existingMeshCount(state, parts);
+      const locked = lockedCount(state, parts);
       if (existing && !confirm(
-        `${targets.length}パーツに自動メッシュを作ります。\n` +
-        `うち${existing}パーツは既存メッシュの頂点が作り直されます。\n` +
+        `${targets.length - locked}パーツに自動メッシュを作ります。\n` +
+        `うち${existing}パーツは既存メッシュを作り直します` +
+        "（変形・ロック・ウェイトは引き継がれます）。\n" +
+        (locked ? `🔒ロック中${locked}パーツはスキップします。\n` : "") +
         "よろしいですか？（undoで戻せます）")) {
         return;
       }
@@ -180,9 +218,14 @@ export function initializeAutoMesh(state) {
         toast("先にメッシュを作りたいパーツを選んでね");
         return;
       }
+      if (isLockedForAutoMesh(state, part)) {
+        toast("🔒ロック中のためスキップしました");
+        return;
+      }
       if (existingMeshCount(state, [part]) && !confirm(
-        "既存メッシュの頂点を作り直します。よろしいですか？" +
-        "（undoで戻せます）")) {
+        "既存メッシュを作り直します" +
+        "（変形・ロック・ウェイトは引き継がれます）。" +
+        "よろしいですか？（undoで戻せます）")) {
         return;
       }
       try {
