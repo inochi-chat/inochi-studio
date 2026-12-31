@@ -3,16 +3,16 @@ import {
   transformPoint
 } from "../deformers/deformer-transform.js?v=10100";
 import { keyedExpressionImage }
-  from "../canvas/part-renderer.js?v=11600";
+  from "../canvas/part-renderer.js?v=11700";
 // ボーン Stage 3: スキニング。骨/ウェイト無し・ロック・全骨0°では
 // skin 系が null を返し、従来の書き出しと完全に同じ経路になる。
 import {
   skinMeshVertices,
   skinDisplacementVertices,
   hasBoneWeights
-} from "../bones/bone-skinning.js?v=11600";
+} from "../bones/bone-skinning.js?v=11700";
 import { computeBonePoses }
-  from "../bones/bone-model.js?v=11300";
+  from "../bones/bone-model.js?v=11700";
 // ワープ+メッシュ+骨のとき、画面側（part-renderer）と同じ
 // ワープ変形済み頂点を土台に骨の変位を足すための既存関数。
 // 版数は他参照元と同じ ?v=10100（重複読み込み防止）。
