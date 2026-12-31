@@ -1,6 +1,7 @@
-// ボーン Stage 1/2/3: 🦴骨ツール（配置・FK回転・自動ウェイト・パネル・オーバーレイ描画）
+// ボーン Stage 1/2/3/4: 🦴骨ツール（配置・FK回転・自動/手動ウェイト・パネル・描画）
 // 「✏️置く」はレスト姿勢の配置編集、「🔄回す」は角度だけを変える。
-// 「🎨ウェイト」はプレビュー（実データ無変更）→適用で頂点ウェイトを書く。
+// 「🎨ウェイト」自動はプレビュー→適用、手動ブラシは差分→指を離して一括適用。
+// どちらも確定までは実データを書き換えない。
 // レスト座標は回転で書き換えない。
 import {
   ensureBones,
@@ -26,6 +27,17 @@ import {
   hasBoneWeights,
   skinMeshVertices
 } from "./bone-skinning.js?v=11500";
+// Stage 4: 新関数は名前空間経由で確認する。古い bone-skinning が
+// キャッシュに残っていても名前付き import でモジュール全体が落ちず、
+// 手動モードだけ止める分離ガードにできる。
+import * as boneSkinning from "./bone-skinning.js?v=11500";
+
+function manualWeightFns() {
+  const names = ["manualWeightState", "buildManualWeightDiff",
+    "buildManualReleaseDiff", "applyManualWeightDiff"];
+  return names.every(name => typeof boneSkinning[name] === "function")
+    ? boneSkinning : null;
+}
 
 const SNAP_SCREEN_PX = 28;
 const JOINT_SCREEN_PX = 24;
@@ -40,6 +52,7 @@ function editor(state) {
       ready: false, // Stage 1新版確認完了まで fail-closed
       rotateReady: false, // Stage 2マーカー確認完了まで回転だけ fail-closed
       weightReady: false, // Stage 3マーカー確認完了までウェイト適用だけ fail-closed
+      manualReady: false, // Stage 4新関数確認完了まで手動モードだけ fail-closed
       mode: "place",
       rotateStart: null,
       sliderSession: null,
@@ -51,6 +64,7 @@ function editor(state) {
   if (!["place", "rotate", "weight"].includes(boneEditor.mode)) boneEditor.mode = "place";
   if (boneEditor.rotateReady === undefined) boneEditor.rotateReady = false;
   if (boneEditor.weightReady === undefined) boneEditor.weightReady = false;
+  boneEditor.manualReady = manualWeightFns() !== null;
   if (boneEditor.weight === undefined) boneEditor.weight = null;
   if (boneEditor.rotateStart === undefined) boneEditor.rotateStart = null;
   if (boneEditor.sliderSession === undefined) boneEditor.sliderSession = null;
@@ -142,9 +156,62 @@ export function drawBones(state, context) {
     }
   }
 
+  // Stage 4: 手動ブラシのヒートマップ。対象骨単独のウェイトに
+  // ストローク差分を重ねて即時表示する（実データは書き換えない）。
+  // 手動頂点は白い縁取り、🔒頂点は灰色で区別する。
+  const manualWeight = state.boneEditor?.mode === "weight" &&
+      state.boneEditor.weight?.subMode === "manual"
+    ? state.boneEditor.weight : null;
+  if (manualWeight?.manualHeatPartIds?.length && manualWeight.manualBoneId) {
+    context.save();
+    for (const partId of manualWeight.manualHeatPartIds) {
+      const part = (state.parts || []).find(item => item.id === partId);
+      const mesh = (state.meshes || []).find(item => item.partId === partId);
+      if (!part || !mesh?.vertices) continue;
+      const diff = manualWeight.stroke?.diffs?.get(partId)?.diff || null;
+      mesh.vertices.forEach((vertex, index) => {
+        const point = partPointToScreen(state, part, vertex.x, vertex.y);
+        const entry = diff?.get(index);
+        const weights = entry ? entry.weights : vertex.boneWeights;
+        const manual = entry ? entry.manual === true
+          : vertex.boneWeightsManual === true;
+        const w = Math.max(0, Math.min(1,
+          weights?.[manualWeight.manualBoneId] || 0));
+        context.beginPath();
+        context.arc(point.x, point.y, manual ? 5 : 4, 0, Math.PI * 2);
+        context.fillStyle = vertex.locked
+          ? "#9a9a9a" : `hsl(${240 - w * 240}, 90%, 50%)`;
+        context.globalAlpha = vertex.locked ? 0.7 : 0.35 + w * 0.65;
+        context.fill();
+        if (manual && !vertex.locked) {
+          context.globalAlpha = 1;
+          context.strokeStyle = "#ffffff";
+          context.lineWidth = 1.8;
+          context.stroke();
+        }
+      });
+    }
+    // ブラシ円（指位置中心のリング。縁が指の外に見える大きさ）。
+    const cursor = manualWeight.brushCursor;
+    if (cursor) {
+      context.globalAlpha = 1;
+      context.beginPath();
+      context.arc(cursor.x, cursor.y, cursor.radius, 0, Math.PI * 2);
+      context.strokeStyle = "#ff4d8d";
+      context.lineWidth = 2;
+      context.stroke();
+      context.beginPath();
+      context.arc(cursor.x, cursor.y, 2.5, 0, Math.PI * 2);
+      context.fillStyle = "#ff4d8d";
+      context.fill();
+    }
+    context.restore();
+  }
+
   // Stage 3: ウェイトプレビューのヒートマップ（実データは書き換えない）。
   // 頂点色は候補骨への合計ウェイト（青=0 → 赤=1）。
-  const weightPreview = state.boneEditor?.mode === "weight"
+  const weightPreview = state.boneEditor?.mode === "weight" &&
+      state.boneEditor.weight?.subMode !== "manual"
     ? state.boneEditor.weight?.preview
     : null;
   if (weightPreview?.parts?.length) {
@@ -246,6 +313,16 @@ export function initializeBoneUI(state) {
     return false;
   }
 
+  // Stage 4: bone-skinning新関数が無い古いキャッシュでは手動モードだけ止める。
+  // 自動ウェイト／置く／回すは止めない。
+  function guardManual() {
+    if (!guardWeight()) return false;
+    if (boneEditor.manualReady && manualWeightFns()) return true;
+    refresh();
+    setStatus("手動ブラシの更新反映待ちです。10分ほど待って画面を再読み込みしてね（自動ウェイト・置く・回すは使えます）");
+    return false;
+  }
+
   // ---- Stage 3 ウェイトプレビュー（実データ無変更） ----
   function weightState() {
     if (!boneEditor.weight) {
@@ -257,10 +334,35 @@ export function initializeBoneUI(state) {
         previewKey: null,
         testAngle: 0,
         baseRotation: null, // テスト角度適用前の元角度
-        testBoneId: null
+        testBoneId: null,
+        subMode: "auto", // Stage 4: "auto" | "manual"
+        brushMode: "paint", // "paint" | "erase" | "release"
+        brushSize: 64, // 画面px半径
+        brushStrength: 0.35,
+        stroke: null, // ストローク差分（実データ無変更）
+        brushCursor: null,
+        manualBoneId: null,
+        manualHeatPartIds: []
       };
     }
-    return boneEditor.weight;
+    const weight = boneEditor.weight;
+    // Stage 3までの編集状態にも不足項目を補う（保存対象ではない）。
+    if (!["auto", "manual"].includes(weight.subMode)) weight.subMode = "auto";
+    if (!["paint", "erase", "release"].includes(weight.brushMode)) {
+      weight.brushMode = "paint";
+    }
+    if (!Number.isFinite(weight.brushSize)) weight.brushSize = 64;
+    if (!Number.isFinite(weight.brushStrength)) weight.brushStrength = 0.35;
+    if (weight.stroke === undefined) weight.stroke = null;
+    if (weight.brushCursor === undefined) weight.brushCursor = null;
+    if (weight.manualHeatPartIds === undefined) weight.manualHeatPartIds = [];
+    return weight;
+  }
+
+  // 手動編集後は自動プレビューを必ず捨てる（古い計算で手動を巻き戻さない）。
+  function invalidateWeightPreview() {
+    const weight = boneEditor.weight;
+    if (weight) { weight.preview = null; weight.previewKey = null; }
   }
 
   // テスト角度を必ず元角度へ戻す（適用／キャンセル／モード・ツール・骨切替）。
@@ -320,6 +422,245 @@ export function initializeBoneUI(state) {
     return weightPartRows().filter(row =>
       !row.reason && (weight.partIds === null || weight.partIds.has(row.part.id)));
   }
+
+
+  // ---- Stage 4 手動ブラシ（差分方式・実データは確定まで無変更） ----
+  // event系は次ファイルで接続する。ここでは入口コールバックだけ用意し、
+  // 未接続でも安全に無効化される（isBoneWeightBrushActive が false）。
+  function setManualStatus(message) {
+    const box = panel.querySelector(".bone-manual-status");
+    if (box) box.textContent = message;
+    setStatus(message);
+  }
+
+  function manualBrushBlockReason() {
+    if (boneEditor.mode !== "weight") return "ウェイトモードではありません";
+    const weight = weightState();
+    if (weight.subMode !== "manual") return "手動ブラシが選択されていません";
+    if (!boneEditor.ready) return guidance();
+    if (!boneEditor.weightReady) {
+      return "ウェイト機能の更新反映待ちです。10分ほど待って再読み込みしてね";
+    }
+    if (!boneEditor.manualReady || !manualWeightFns()) {
+      return "手動ブラシの更新反映待ちです。10分ほど待って再読み込みしてね（自動ウェイト・置く・回すは使えます）";
+    }
+    const bone = selectedBone(state);
+    if (!bone) return "対象の骨を選んでね";
+    if (bone.locked && weight.brushMode !== "release") {
+      return `🔒 ${bone.name}は固定中のためウェイト編集できません。🔓にしてから塗ってね`;
+    }
+    if (weight.baseRotation !== null || weight.testAngle !== 0) {
+      return "手動ブラシは元の姿勢（テスト角度0°）でのみ塗れます。テスト角度を0に戻してね";
+    }
+    if (selectedWeightRows().length === 0) {
+      return "対象パーツがありません（メッシュ有・🔒でないパーツを選んでね）";
+    }
+    return null;
+  }
+
+  function brushPoint(point) {
+    if (!point || typeof point !== "object") return null;
+    let { screenX, screenY, worldX, worldY } = point;
+    const zoom = state.zoom || 1;
+    if (!Number.isFinite(screenX) || !Number.isFinite(screenY)) {
+      if (!Number.isFinite(worldX) || !Number.isFinite(worldY)) return null;
+      screenX = worldX * zoom + (state.panX || 0);
+      screenY = worldY * zoom + (state.panY || 0);
+    }
+    return { x: screenX, y: screenY };
+  }
+
+  // 1回のブラシ適用で頂点スタンプを集める（画面座標距離・フォールオフ付き）。
+  function collectBrushStamps(stroke, center, scale) {
+    const weight = weightState();
+    for (const entry of stroke.entries.values()) {
+      const { part, mesh } = entry;
+      mesh.vertices.forEach((vertex, index) => {
+        const point = partPointToScreen(state, part, vertex.x, vertex.y);
+        const distance = Math.hypot(point.x - center.x, point.y - center.y);
+        if (distance > stroke.brushSize) return;
+        if (stroke.brushMode === "release") {
+          entry.releaseIndexes.add(index);
+          return;
+        }
+        const t = distance / stroke.brushSize;
+        const falloff = (1 - t * t) * (1 - t * t);
+        const sign = stroke.brushMode === "erase" ? -1 : 1;
+        const delta = sign * stroke.brushStrength * falloff * scale;
+        if (delta !== 0) entry.stamps.push({ index, delta });
+      });
+    }
+  }
+
+  // スタンプ列から差分を作り直す（実データ無変更）。件数もここで数える。
+  function rebuildStrokeDiff(stroke) {
+    const fns = manualWeightFns();
+    stroke.painted = 0;
+    stroke.rejectedMaxBones = 0;
+    stroke.skippedLocked = 0;
+    if (!fns) return;
+    const bones = ensureBones(state);
+    const lockedBoneIds = bones.filter(b => b.locked).map(b => b.id);
+    const validBoneIds = bones.map(b => b.id);
+    for (const entry of stroke.entries.values()) {
+      if (stroke.brushMode === "release") {
+        const result = fns.buildManualReleaseDiff({
+          mesh: entry.mesh, indexes: [...entry.releaseIndexes]
+        });
+        entry.diff = result.diff;
+        stroke.painted += result.released;
+        stroke.skippedLocked += result.skippedLocked;
+      } else {
+        const result = fns.buildManualWeightDiff({
+          mesh: entry.mesh, boneId: stroke.boneId, stamps: entry.stamps,
+          lockedBoneIds, validBoneIds
+        });
+        entry.diff = result.diff;
+        stroke.painted += result.painted;
+        stroke.rejectedMaxBones += result.rejectedMaxBones;
+        stroke.skippedLocked += result.skippedLocked;
+      }
+    }
+    // drawBones が差分を重ねて描けるよう参照を共有する。
+    stroke.diffs = new Map(
+      [...stroke.entries.values()].map(entry => [entry.part.id, entry]));
+  }
+
+  function strokeStatusText(stroke) {
+    const verb = stroke.brushMode === "erase" ? "消しました"
+      : stroke.brushMode === "release" ? "自動に戻します" : "塗りました";
+    let text = `🖌 頂点${stroke.painted}個を${verb}（指を離すと確定・Undo1回）`;
+    if (stroke.rejectedMaxBones) {
+      text += `／4骨上限で${stroke.rejectedMaxBones}件は塗れませんでした`;
+    }
+    if (stroke.skippedLocked) {
+      text += `／🔒頂点${stroke.skippedLocked}個はそのまま`;
+    }
+    return text;
+  }
+
+  function cancelManualStroke(reason = null, refreshPanel = false) {
+    const weight = boneEditor.weight;
+    if (!weight?.stroke) { if (weight) weight.brushCursor = null; return false; }
+    weight.stroke = null; // 差分を捨てるだけ＝完全無変更
+    weight.brushCursor = null;
+    if (refreshPanel) refresh();
+    if (reason) setManualStatus(reason);
+    state.requestRender?.();
+    return true;
+  }
+  state.cancelBoneWeightBrush = (reason = null) =>
+    cancelManualStroke(reason || "手動ブラシをキャンセルしました（何も変わっていません）", true);
+
+  state.isBoneWeightBrushActive = () => manualBrushBlockReason() === null;
+
+  state.beginBoneWeightBrush = point => {
+    const reason = manualBrushBlockReason();
+    if (reason) {
+      setManualStatus(reason);
+      return { handled: false, mutated: false, reason };
+    }
+    const center = brushPoint(point);
+    if (!center) return { handled: false, mutated: false, reason: "座標がありません" };
+    const weight = weightState();
+    const bone = selectedBone(state);
+    cancelManualStroke(); // 前の未確定ストロークは残さない
+    const entries = new Map();
+    for (const row of selectedWeightRows()) {
+      entries.set(row.part.id, {
+        part: row.part, mesh: row.mesh,
+        stamps: [], releaseIndexes: new Set(), diff: new Map()
+      });
+    }
+    // 対象骨・パーツ・ブラシ設定は開始時に固定する。
+    const stroke = {
+      boneId: bone.id,
+      brushMode: weight.brushMode,
+      brushSize: weight.brushSize,
+      brushStrength: weight.brushStrength,
+      entries, diffs: new Map(),
+      lastPoint: center,
+      painted: 0, rejectedMaxBones: 0, skippedLocked: 0
+    };
+    weight.stroke = stroke;
+    weight.manualBoneId = bone.id;
+    weight.manualHeatPartIds = [...entries.keys()];
+    weight.brushCursor = { x: center.x, y: center.y, radius: stroke.brushSize };
+    collectBrushStamps(stroke, center, 1);
+    rebuildStrokeDiff(stroke);
+    setManualStatus(strokeStatusText(stroke));
+    state.requestRender?.();
+    return { handled: true, mutated: false, painted: stroke.painted };
+  };
+
+  state.moveBoneWeightBrush = point => {
+    const weight = boneEditor.weight;
+    const stroke = weight?.stroke;
+    if (!stroke) return { handled: false, mutated: false };
+    const center = brushPoint(point);
+    if (!center) return { handled: false, mutated: false };
+    const distance = Math.hypot(
+      center.x - stroke.lastPoint.x, center.y - stroke.lastPoint.y);
+    weight.brushCursor = { x: center.x, y: center.y, radius: stroke.brushSize };
+    if (distance < 1) { state.requestRender?.(); return { handled: true, mutated: false }; }
+    // 高速移動で隙間が空かないよう線分補間で刻む。増減量は移動距離に
+    // 比例させ、同じ場所で止まっても際限なく増えないようにする。
+    const step = Math.max(4, stroke.brushSize / 2);
+    const steps = Math.max(1, Math.ceil(distance / step));
+    const scale = Math.min(1, distance / Math.max(1, stroke.brushSize * 0.5)) / steps;
+    for (let i = 1; i <= steps; i += 1) {
+      collectBrushStamps(stroke, {
+        x: stroke.lastPoint.x + (center.x - stroke.lastPoint.x) * i / steps,
+        y: stroke.lastPoint.y + (center.y - stroke.lastPoint.y) * i / steps
+      }, scale);
+    }
+    stroke.lastPoint = center;
+    rebuildStrokeDiff(stroke);
+    // ドラッグ中はパネル再構築しない（ステータスと描画だけ更新）。
+    setManualStatus(strokeStatusText(stroke));
+    state.requestRender?.();
+    return { handled: true, mutated: false, painted: stroke.painted };
+  };
+
+  state.finishBoneWeightBrush = () => {
+    const weight = boneEditor.weight;
+    const stroke = weight?.stroke;
+    if (!stroke) return { handled: false, mutated: false, changed: 0 };
+    const fns = manualWeightFns();
+    weight.stroke = null;
+    weight.brushCursor = null;
+    if (!fns || stroke.painted === 0) {
+      refresh();
+      setManualStatus(stroke.painted === 0
+        ? "塗れた頂点がありませんでした（何も変わっていません）" +
+          (stroke.rejectedMaxBones
+            ? `／4骨上限で${stroke.rejectedMaxBones}件は塗れませんでした` : "")
+        : "手動ブラシの更新反映待ちです（何も変わっていません）");
+      state.requestRender?.();
+      return { handled: true, mutated: false, changed: 0 };
+    }
+    recordHistory(state); // 変更前（Undo1回で戻る）
+    let changed = 0;
+    for (const entry of stroke.entries.values()) {
+      changed += fns.applyManualWeightDiff(
+        entry.mesh, entry.diff, { part: entry.part }) || 0;
+    }
+    recordHistory(state); // 変更後
+    if (state.project) state.project.modified = true;
+    invalidateWeightPreview();
+    refresh();
+    setManualStatus(
+      `🖌 頂点${changed}個に手動ウェイトを適用しました（Undo1回で戻せます）` +
+      (stroke.rejectedMaxBones
+        ? `／4骨上限で${stroke.rejectedMaxBones}件は塗れませんでした` : ""));
+    state.requestRender?.();
+    return { handled: true, mutated: changed > 0, changed };
+  };
+  // event系接続用の別名（次ファイルで使う入口）。
+  state.handleBoneWeightBrushDown = state.beginBoneWeightBrush;
+  state.handleBoneWeightBrushMove = state.moveBoneWeightBrush;
+  state.handleBoneWeightBrushUp = state.finishBoneWeightBrush;
+  state.handleBoneWeightBrushCancel = state.cancelBoneWeightBrush;
 
   // computeAutoBoneWeights の戻り（頂点同順）から候補骨への合計を取り出す。
   // 形式ゆれ（配列／マップ／{weights}）に耐える読み取り専用ヘルパー。
@@ -390,6 +731,12 @@ export function initializeBoneUI(state) {
       if (!boneEditor.weightReady) {
         return `🎨 ${weightBone.name}: プレビューは見られます。適用は更新反映待ちです（置く・回すは使えます）`;
       }
+      if (boneEditor.weight?.subMode === "manual") {
+        if (!boneEditor.manualReady) {
+          return `🖌 ${weightBone.name}: 手動ブラシは更新反映待ちです（自動ウェイト・置く・回すは使えます）`;
+        }
+        return `🖌 ${weightBone.name}: 元の姿勢でキャンバスをなぞって塗ってね（指を離すと確定・Undo1回）`;
+      }
       return `🎨 ${weightBone.name}: 対象パーツと広さを決めてプレビューを見てから適用してね`;
     }
     if (boneEditor.mode === "rotate") {
@@ -452,8 +799,16 @@ export function initializeBoneUI(state) {
     const confirming = bone && boneEditor.confirmDeleteId === bone.id;
     const weight = boneEditor.mode === "weight" ? weightState() : null;
     const weightRows = weight ? weightPartRows() : [];
-    const weightPreview = weight && bone && !bone.locked
+    const weightPreview = weight && weight.subMode !== "manual" &&
+        bone && !bone.locked
       ? computeWeightPreview() : null;
+    if (weight && weight.subMode === "manual") {
+      // ヒートマップ対象を現在の選択に同期（ストローク中は開始時固定を維持）。
+      if (!weight.stroke) {
+        weight.manualBoneId = bone?.id || null;
+        weight.manualHeatPartIds = selectedWeightRows().map(row => row.part.id);
+      }
+    }
     const candidateBones = weightPreview
       ? bones.filter(item => weightPreview.candidateIds.includes(item.id)) : [];
     const lockedCandidateNames = weight && bone
@@ -540,6 +895,11 @@ export function initializeBoneUI(state) {
         ${!bone ? '<div style="font-size:13px;color:#888;">骨を選んでね</div>' : `
         <div style="font-size:14px;">🎨 対象骨: 🦴 ${bone.name}${bone.visible === false ? "（非表示でもスキニングは有効です）" : ""}</div>
         ${bone.locked ? '<div style="font-size:13px;color:#c2185b;">🔒 固定中の骨はウェイト候補から除外されます。🔓にしてから付けてね</div>' : ""}
+        <div style="display:flex;gap:6px;">
+          <button type="button" data-bone-action="weight-sub-auto" style="${btnStyle};flex:1;${weight.subMode !== "manual" ? "border-color:#ff4d8d;color:#ff4d8d;font-weight:bold;" : ""}">🎨 自動</button>
+          <button type="button" data-bone-action="weight-sub-manual" style="${btnStyle};flex:1;${weight.subMode === "manual" ? "border-color:#ff4d8d;color:#ff4d8d;font-weight:bold;" : ""}">🖌 手動ブラシ</button>
+        </div>
+        ${weight.subMode !== "manual" ? `
         <label style="display:flex;align-items:center;gap:8px;font-size:14px;min-height:44px;">
           <input type="checkbox" class="bone-weight-children" ${weight.includeChildren ? "checked" : ""}
             style="width:24px;height:24px;"> 子骨も含める
@@ -551,7 +911,7 @@ export function initializeBoneUI(state) {
         <label style="font-size:13px;">広さ <span class="bone-weight-spread-value" style="font-weight:bold;">${weight.spread.toFixed(1)}</span>
           <input type="range" class="bone-weight-spread" min="0.2" max="3" step="0.1"
             value="${weight.spread}" style="width:100%;min-height:44px;">
-        </label>
+        </label>` : ""}
         <div style="font-size:13px;font-weight:bold;">対象パーツ</div>
         ${weightRows.length === 0
           ? '<div style="font-size:13px;color:#888;">パーツがありません</div>'
@@ -564,6 +924,31 @@ export function initializeBoneUI(state) {
               ? `メッシュ有・頂点${row.mesh.vertices?.length || 0}・ウェイト${hasBoneWeights(row.mesh) ? "有" : "無"}`
               : "メッシュ無"}）${row.reason ? ` ※${row.reason}` : ""}</span>
           </label>`).join("")}
+        ${weight.subMode === "manual" ? `
+        <div style="display:flex;gap:6px;">
+          <button type="button" data-bone-action="brush-paint" style="${btnStyle};flex:1;${weight.brushMode === "paint" ? "border-color:#ff4d8d;color:#ff4d8d;font-weight:bold;" : ""}">🖌 塗る</button>
+          <button type="button" data-bone-action="brush-erase" style="${btnStyle};flex:1;${weight.brushMode === "erase" ? "border-color:#ff4d8d;color:#ff4d8d;font-weight:bold;" : ""}">🧽 消す</button>
+          <button type="button" data-bone-action="brush-release" style="${btnStyle};flex:1;${weight.brushMode === "release" ? "border-color:#ff4d8d;color:#ff4d8d;font-weight:bold;" : ""}">↩ 自動に戻す</button>
+        </div>
+        <label style="font-size:13px;">ブラシの大きさ <span class="bone-brush-size-value" style="font-weight:bold;">${Math.round(weight.brushSize)}px</span>
+          <input type="range" class="bone-brush-size" min="16" max="160" step="2"
+            value="${Math.round(weight.brushSize)}" style="width:100%;min-height:44px;">
+        </label>
+        <label style="font-size:13px;">強さ <span class="bone-brush-strength-value" style="font-weight:bold;">${Math.round(weight.brushStrength * 100)}%</span>
+          <input type="range" class="bone-brush-strength" min="0.05" max="1" step="0.05"
+            value="${weight.brushStrength}" style="width:100%;min-height:44px;">
+        </label>
+        <div class="bone-manual-status" style="font-size:13px;line-height:1.5;">
+          ${!boneEditor.manualReady
+            ? "手動ブラシは更新反映待ちです。10分ほど待って再読み込みしてね（自動ウェイト・置く・回すは使えます）"
+            : bone.locked && weight.brushMode !== "release"
+              ? `🔒 ${bone.name}は固定中のため塗れません。🔓にしてから塗ってね`
+              : "元の姿勢（テスト角度0°）でキャンバスをなぞって塗ってね。色付き点が対象骨のウェイト（赤いほど強い）、白い縁取りが手動頂点、灰色が🔒頂点です。指を離すと確定します"}
+        </div>
+        <button type="button" data-bone-action="weight-release-all" style="${btnStyle}"
+          ${!boneEditor.manualReady || !boneEditor.weightReady ? "disabled" : ""}>↩ 対象パーツの手動を全部解除（自動に戻す）</button>
+        <div style="font-size:12px;color:#888;line-height:1.5;">手動で塗った頂点は自動ウェイトで上書きされません。消して0にした頂点も自動で復活しません。「自動に戻す」でなぞるか一括解除すると自動の対象に戻ります。曲げた状態（テスト角度≠0）では塗れません。</div>
+        ` : `
         <div class="bone-weight-preview" style="font-size:13px;line-height:1.5;">
           ${weightPreview
             ? `プレビュー: 対象${weightPreview.parts.length}パーツ／頂点${weightPreview.vertexCount}個中ウェイト付き${weightPreview.weightedCount}個／最大ウェイト${weightPreview.maxWeight.toFixed(2)}。キャンバスの色付き点がヒートマップです（赤いほど強く骨についてきます）`
@@ -581,12 +966,13 @@ export function initializeBoneUI(state) {
             ${bone.locked || !boneEditor.weightReady || !weightPreview?.parts.length ? "disabled" : ""}>🎨 ウェイトを適用</button>
           <button type="button" data-bone-action="weight-cancel" style="${btnStyle};flex:1;">✕ キャンセル</button>
         </div>`}
+        `}
       </div>` : ""}
       <div style="font-size:12px;color:#888;line-height:1.5;">
         ${boneEditor.mode === "place"
           ? "置くモードは元の姿勢で表示中（角度は保持されます）。"
           : boneEditor.mode === "weight"
-            ? "ウェイトモードはプレビュー中は実データを変えません。適用して初めて頂点に書き込まれます（Undo1回で戻せます）。"
+            ? "ウェイトモードは確定まで実データを変えません。自動は適用、手動は指を離した時に書き込まれます（どちらもUndo1回で戻せます）。"
             : "回すモードでは角度だけが変わります。"}
         非表示の骨もスキニングは有効です。非表示にしても骨・ウェイトデータは消えません。
       </div>`;
@@ -595,6 +981,7 @@ export function initializeBoneUI(state) {
       element.addEventListener("click", () => {
         if (!guardReady()) return;
         finishSliderSession(false);
+        cancelManualStroke(); // 対象変更で未確定ストロークを残さない
         restoreTestAngle();
         if (boneEditor.weight) boneEditor.weight.previewKey = null;
         state.selectedBoneId = element.dataset.boneSelect;
@@ -620,6 +1007,7 @@ export function initializeBoneUI(state) {
         if (!guardReady()) return;
         const target = bones.find(item => item.id === element.dataset.boneLock);
         if (!target) return;
+        cancelManualStroke();
         recordHistory(state);
         target.locked = !target.locked;
         recordHistory(state);
@@ -691,6 +1079,7 @@ export function initializeBoneUI(state) {
     });
     panel.querySelectorAll(".bone-weight-part").forEach(element => {
       element.addEventListener("change", () => {
+        cancelManualStroke(); // 対象変更で未確定ストロークを残さない
         const weight = weightState();
         if (weight.partIds === null) {
           weight.partIds = new Set(selectedWeightRows().map(row => row.part.id));
@@ -734,6 +1123,26 @@ export function initializeBoneUI(state) {
       const label = panel.querySelector(".bone-weight-test-value");
       if (label) label.textContent = `${Math.round(weight.testAngle)}°`;
       state.requestRender?.();
+    });
+
+    const brushSizeSlider = panel.querySelector(".bone-brush-size");
+    brushSizeSlider?.addEventListener("input", () => {
+      // input中はパネル再構築しない。
+      const weight = weightState();
+      weight.brushSize = Number(brushSizeSlider.value) || 64;
+      const label = panel.querySelector(".bone-brush-size-value");
+      if (label) label.textContent = `${Math.round(weight.brushSize)}px`;
+      if (weight.brushCursor) weight.brushCursor.radius = weight.brushSize;
+      state.requestRender?.();
+    });
+    const brushStrengthSlider = panel.querySelector(".bone-brush-strength");
+    brushStrengthSlider?.addEventListener("input", () => {
+      const weight = weightState();
+      weight.brushStrength = Number(brushStrengthSlider.value) || 0.35;
+      const label = panel.querySelector(".bone-brush-strength-value");
+      if (label) {
+        label.textContent = `${Math.round(weight.brushStrength * 100)}%`;
+      }
     });
 
     const nameInput = panel.querySelector(".bone-name");
@@ -784,6 +1193,7 @@ export function initializeBoneUI(state) {
     const bone = selectedBone(state);
     if (["mode-place", "mode-rotate", "mode-weight"].includes(action)) {
       finishSliderSession(false);
+      cancelManualStroke(); // モード切替で未確定ストロークを残さない
       restoreTestAngle(); // モード切替でテスト角度を必ず戻す
       boneEditor.rotateStart = null;
       boneEditor.mode = action === "mode-rotate" ? "rotate"
@@ -796,6 +1206,60 @@ export function initializeBoneUI(state) {
       boneEditor.confirmDeleteId = null;
       refresh();
       setStatus(guidance());
+      state.requestRender?.();
+      return;
+    }
+    if (action === "weight-sub-auto" || action === "weight-sub-manual") {
+      cancelManualStroke();
+      restoreTestAngle(); // 手動は元の姿勢前提。自動へ戻る時も角度を残さない
+      weightState().subMode = action === "weight-sub-manual" ? "manual" : "auto";
+      refresh();
+      setStatus(guidance());
+      state.requestRender?.();
+      return;
+    }
+    if (["brush-paint", "brush-erase", "brush-release"].includes(action)) {
+      cancelManualStroke();
+      weightState().brushMode = action === "brush-erase" ? "erase"
+        : action === "brush-release" ? "release" : "paint";
+      refresh();
+      setStatus(action === "brush-erase"
+        ? "🧽 消す: なぞった頂点の対象骨ウェイトを減らします（0まで消すと自動で復活しません）"
+        : action === "brush-release"
+          ? "↩ 自動に戻す: なぞった頂点の手動状態を解除します（次の自動適用で再計算されます）"
+          : "🖌 塗る: なぞった頂点に対象骨のウェイトを塗ります");
+      state.requestRender?.();
+      return;
+    }
+    if (action === "weight-release-all") {
+      if (!guardManual()) return;
+      cancelManualStroke();
+      const fns = manualWeightFns();
+      const rows = selectedWeightRows();
+      const built = rows.map(row => ({
+        row, result: fns.buildManualReleaseDiff({ mesh: row.mesh })
+      }));
+      const total = built.reduce((sum, item) => sum + item.result.released, 0);
+      const skipped = built.reduce(
+        (sum, item) => sum + item.result.skippedLocked, 0);
+      if (total === 0) {
+        setManualStatus("手動頂点がありませんでした（何も変わっていません）" +
+          (skipped ? `／🔒頂点${skipped}個はそのまま` : ""));
+        return;
+      }
+      recordHistory(state); // 変更前（Undo1回で戻る）
+      let changed = 0;
+      for (const { row, result } of built) {
+        changed += fns.applyManualWeightDiff(
+          row.mesh, result.diff, { part: row.part }) || 0;
+      }
+      recordHistory(state); // 変更後
+      if (state.project) state.project.modified = true;
+      invalidateWeightPreview();
+      refresh();
+      setManualStatus(
+        `↩ 頂点${changed}個の手動状態を解除しました（自動ウェイトの対象に戻ります・Undo1回で戻せます）` +
+        (skipped ? `／🔒頂点${skipped}個はそのまま` : ""));
       state.requestRender?.();
       return;
     }
@@ -924,6 +1388,7 @@ export function initializeBoneUI(state) {
         refresh();
         return;
       }
+      cancelManualStroke();
       restoreTestAngle();
       recordHistory(state);
       const removedWeights = removeBoneWeights(state.meshes || [], bone.id) || 0;
@@ -947,6 +1412,13 @@ export function initializeBoneUI(state) {
       return { handled: true, mutated: false };
     }
     if (boneEditor.mode === "weight") {
+      if (boneEditor.weight?.subMode === "manual") {
+        // ブラシON時は骨の上でも塗りを優先する。骨の切替はパネル一覧で行う。
+        // 入力接続はevent系の次ファイル。ここでは選択を奪わない。
+        const reason = manualBrushBlockReason();
+        if (reason) setManualStatus(reason);
+        return { handled: false, mutated: false };
+      }
       const poses = computeBonePoses(bones);
       const hit = findBoneJointAt(bones, worldX, worldY, JOINT_SCREEN_PX / zoom, poses)
         || findBoneAt(bones, worldX, worldY, LINE_SCREEN_PX / zoom, poses);
@@ -1093,6 +1565,7 @@ export function initializeBoneUI(state) {
   state.cancelBonePlacement = () => {
     // ツール切替: スライダーセッションを確定し、回転開始情報を破棄する。
     finishSliderSession(false);
+    cancelManualStroke(); // 未確定ストロークは破棄（完全無変更）
     restoreTestAngle(); // ツール切替でもテスト角度を残さない
     boneEditor.rotateStart = null;
     boneEditor.placing = false;
