@@ -1,9 +1,9 @@
 
-import { createScene } from "./scene.js";
-import { createCamera } from "./camera.js";
-import { createRenderer } from "./renderer.js";
-import { createLighting } from "./lighting.js";
-import { createGrid } from "./grid.js";
+import { createScene } from "./scene.js?v=100";
+import { createCamera } from "./camera.js?v=100";
+import { createRenderer } from "./renderer.js?v=100";
+import { createLighting } from "./lighting.js?v=100";
+import { createGrid } from "./grid.js?v=100";
 
 export function initializeEditor(canvas) {
   const scene = createScene();
