@@ -12,6 +12,9 @@ import {
 // （normalizeBones が角度を正規化する。旧データは0°として読む）。
 // ボーン Stage 3: 頂点ウェイトは meshes の頂点内にそのまま保存され、
 // 読み込み時に normalizeMeshesBoneWeights で孤児除去・正規化する。
+// ボーン Stage 5: 骨連動（bindings の targetType:"bone"）は描画時
+// オフセットで、基準値では0°のため書き出し正規化の対象外（連動設定
+// 自体は bindings にそのまま保存され、手のポーズも不変）。
 // 自身のURLは参照側 ?v=10100 据え置き（bone-ui がマーカーで反映確認）。
 import {
   normalizeBones
@@ -23,6 +26,9 @@ import {
 export const BONE_STAGE1 = true;
 export const BONE_STAGE2 = true;
 export const BONE_STAGE3 = true;
+// Stage 5: 書き出し正規化が骨連動を警告なしでスキップする版の目印
+// （URL据え置きのため、後続UIがキャッシュ反映確認に使える）。
+export const BONE_STAGE5 = true;
 
 function cloneData(value) {
   const stack = [];
@@ -252,6 +258,13 @@ export function normalizeExportPose(data, state) {
 
   for (const binding of data.bindings || []) {
     if (!binding || binding.enabled === false) continue;
+    // ボーン Stage 5: 骨連動は描画時オフセット（基準値で0°）で、
+    // 骨の保存ポーズ（bones の rotation）には焼き付いていない。
+    // 正規化で戻すものが無いので、連動先を探さずスキップする
+    // （「連動先が見つかりません」警告を出さない。連動設定自体は
+    // data.bindings にそのまま残り、存在しない骨を指していても
+    // ここでは消さない＝読み込み側の従来挙動と一致）。
+    if (binding.targetType === "bone") continue;
     if (!Number.isFinite(base[binding.parameterId])) continue;
     const target = targets[binding.targetType]?.get(binding.targetId);
     if (!target) {
