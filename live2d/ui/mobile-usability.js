@@ -2,11 +2,11 @@
 import {
   createProjectData,
   restoreProjectData
-} from "../core/project-serializer.js?v=10100";
+} from "../core/project-serializer.js?v=11700";
 
 import {
   initializeHistory
-} from "../core/history-manager.js?v=10100";
+} from "../core/history-manager.js?v=11700";
 
 const DB_NAME = "inochi-studio-autosave";
 const STORE = "project";
