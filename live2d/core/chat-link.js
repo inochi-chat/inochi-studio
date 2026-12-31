@@ -9,8 +9,8 @@
 //   initializeChatLink(state);   // initializeProjectControls の後
 // =========================
 
-import { createProjectData } from "./project-serializer.js?v=10100";
-import { ensureSliderBindings } from "../ui/slider-anim.js?v=11000";
+import { createProjectData } from "./project-serializer.js?v=11700";
+import { ensureSliderBindings } from "../ui/slider-anim.js?v=11700";
 import { ensureGuideAlignButton } from "../ui/guide-align.js?v=11100";
 
 const CHAT_URL = "https://inochi-chat.github.io/inochi-chat/";
