@@ -18,7 +18,7 @@ import {
 } from "../bones/bone-model.js?v=11300";
 import {
   normalizeMeshesBoneWeights
-} from "../bones/bone-skinning.js?v=11500";
+} from "../bones/bone-skinning.js?v=11600";
 
 export const BONE_STAGE1 = true;
 export const BONE_STAGE2 = true;
