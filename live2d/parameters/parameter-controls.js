@@ -6,16 +6,16 @@ import {
 
 import {
   initializeParameterBinding
-} from "./parameter-binding.js?v=10100";
+} from "./parameter-binding.js?v=11700";
 
 import {
   initializeParameterUI,
   renderParameterUI
-} from "./parameter-ui.js?v=10100";
+} from "./parameter-ui.js?v=11700";
 
 import {
   recordHistory
-} from "../core/history-manager.js?v=10100";
+} from "../core/history-manager.js?v=11700";
 
 export function initializeParameterControls(state) {
   initializeParameterManager(state);
