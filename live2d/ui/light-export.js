@@ -7,6 +7,10 @@
 import { createProjectData }
   from "../core/project-serializer.js?v=10100";
 
+// ボーン Stage 1 最小修正マーカー。bone-ui が新版反映を確認する。
+// 参照元（main / features-all）が ?v=10100 のままのため版数は据え置く。
+export const BONE_STAGE1_LIGHT = true;
+
 export const LIGHT_PRESETS = {
   high: { label: "高画質", quality: 0.92, maxSide: 2048, factor: 2 },
   mid: { label: "標準", quality: 0.85, maxSide: 1536, factor: 2 },
@@ -299,6 +303,13 @@ data.exportInfo = {
 
   if (state.chat) {
     data.chat = JSON.parse(JSON.stringify(state.chat));
+  }
+
+  // ボーン Stage 1 最小修正: state.chat 由来の古い bones で上書きしない。
+  // トップレベル bones（削除時は空配列）を data.chat.bones に必ず一致させる。
+  if (Array.isArray(data.bones)) {
+    if (!data.chat || typeof data.chat !== "object") data.chat = {};
+    data.chat.bones = JSON.parse(JSON.stringify(data.bones));
   }
 
   const originalSize = new Blob([
