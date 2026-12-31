@@ -21,6 +21,9 @@ import {
   drawBrushCursor
 } from "./overlay-renderer.js?v=10100";
 
+// ボーン Stage 1: 骨オーバーレイ（骨ツール中だけ表示）
+import { drawBones } from "../bones/bone-ui.js?v=11200";
+
 // パーツの三角形が削除されている場合、part-rendererの通常画像高速描画へ
 // 戻らないようにする。描画中だけメッシュ情報に一時的な目印を付け、
 // drawParts終了後に必ず元へ戻す（保存データ・Undo履歴は変更しない）。
@@ -172,6 +175,9 @@ export function renderCanvas(state) {
 
   // 回転デフォーマー
   drawRotationDeformers(state, context);
+
+  // 骨（ボーンツール中のみ）
+  drawBones(state, context);
 
   // 選択表示
   drawSelection(state, context);
