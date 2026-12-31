@@ -830,6 +830,34 @@
   }
 }
 
+/* Stage 1-4: 左パネルの見出しを開閉式にする */
+#leftSidebar h3.sidebar-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  margin: 10px 0 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255,255,255,.06);
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#leftSidebar h3.sidebar-section-heading::after {
+  content: "▾";
+  font-size: 14px;
+}
+
+#leftSidebar h3.sidebar-section-heading.closed::after {
+  content: "▸";
+}
+
+#leftSidebar .sidebar-section-hidden {
+  display: none !important;
+}
+
   </style>
 </head>
 
@@ -1091,6 +1119,51 @@ window.addEventListener("unhandledrejection", event => {
 
   document.body.appendChild(message);
 });
+</script>
+
+<script>
+(() => {
+  // Stage 1-4: 左パネルの見出しをタップで開閉できるようにする。
+  // 中身の要素やIDは動かさず、表示・非表示だけを切り替える。
+  const sidebar = document.querySelector("#leftSidebar");
+  if (!sidebar) return;
+
+  // 最初から開いておく見出し。それ以外は閉じてスクロールを短くする。
+  const openByDefault = new Set(["オブジェクト追加", "オブジェクト一覧"]);
+
+  sidebar.querySelectorAll(":scope > h3").forEach(heading => {
+    const items = [];
+    let node = heading.nextElementSibling;
+    while (node && node.tagName !== "H3") {
+      items.push(node);
+      node = node.nextElementSibling;
+    }
+
+    heading.classList.add("sidebar-section-heading");
+    heading.setAttribute("role", "button");
+    heading.setAttribute("tabindex", "0");
+
+    function setOpen(open) {
+      heading.classList.toggle("closed", !open);
+      heading.setAttribute("aria-expanded", String(open));
+      items.forEach(item => {
+        item.classList.toggle("sidebar-section-hidden", !open);
+      });
+    }
+
+    setOpen(openByDefault.has(heading.textContent.trim()));
+
+    heading.addEventListener("click", () => {
+      setOpen(heading.classList.contains("closed"));
+    });
+    heading.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        setOpen(heading.classList.contains("closed"));
+      }
+    });
+  });
+})();
 </script>
 
 <script type="module" src="./main.js?v=600"></script>
