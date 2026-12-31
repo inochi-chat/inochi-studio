@@ -13,6 +13,21 @@ import {
   removeBinding
 } from "./parameter-binding.js?v=10100";
 
+// Stage 5: 骨連動のマーカーは名前空間経由で確認する。古い
+// parameter-binding がキャッシュに残っていても名前付き import で
+// モジュール全体が落ちず、骨連動の作成だけ止める分離ガードにする。
+// 一覧表示・有効切替・削除は旧版でも汎用処理で安全に動く。
+import * as parameterBinding from "./parameter-binding.js?v=10100";
+
+function boneBindingReady() {
+  return parameterBinding.BONE_BINDING_STAGE5 === true &&
+    typeof parameterBinding.computeBoneRotationOffsets === "function";
+}
+
+const BONE_BINDING_WAIT_MESSAGE =
+  "骨連動は更新反映待ちです。10分ほど待って画面を再読み込みしてね" +
+  "（パーツ等の連動はそのまま使えます）";
+
 import { getAllParts } from "../parts/part-manager.js?v=10100";
 import { getAllDeformers } from "../deformers/deformer-manager.js?v=10100";
 import { getAllMeshes } from "../mesh/mesh-manager.js?v=10100";
@@ -21,7 +36,8 @@ import { recordHistory } from "../core/history-manager.js?v=10100";
 const TARGET_TYPES = [
   { value: "part", label: "パーツ" },
   { value: "deformer", label: "デフォーマー" },
-  { value: "mesh", label: "メッシュ" }
+  { value: "mesh", label: "メッシュ" },
+  { value: "bone", label: "骨" }
 ];
 
 const PROPERTY_OPTIONS = {
@@ -45,6 +61,9 @@ const PROPERTY_OPTIONS = {
   mesh: [
     { value: "x", label: "X座標" },
     { value: "y", label: "Y座標" }
+  ],
+  bone: [
+    { value: "rotation", label: "回転オフセット" }
   ]
 };
 
@@ -426,6 +445,12 @@ function getTargets(state, targetType) {
     return getAllMeshes(state);
   }
 
+  if (targetType === "bone") {
+    return Array.isArray(state.bones)
+      ? state.bones.filter(bone => bone && bone.id)
+      : [];
+  }
+
   return [];
 }
 
@@ -459,6 +484,12 @@ function getCurrentValue(target, property) {
 }
 
 function getDefaultRange(target, targetType, property) {
+  // 骨連動の出力は手の角度ではなく回転オフセット（度）。
+  // 基準値では0°、初期値は骨パネル🔗連動と同じ -10°～+10°。
+  if (targetType === "bone") {
+    return { min: -10, max: 10 };
+  }
+
   const current = getCurrentValue(target, property);
 
   if (property === "opacity") {
@@ -580,7 +611,9 @@ function createBindingPanel(state, parameter) {
     for (const target of targets) {
       const option = document.createElement("option");
       option.value = target.id;
-      option.textContent = getTargetName(target);
+      option.textContent = typeSelect.value === "bone"
+        ? `🦴 ${getTargetName(target)}${target.locked ? " 🔒" : ""}`
+        : getTargetName(target);
       targetSelect.appendChild(option);
     }
 
@@ -610,10 +643,28 @@ function createBindingPanel(state, parameter) {
     maxInput.value = String(Number(range.max.toFixed(2)));
   }
 
+  function updateBindingHint() {
+    if (typeSelect.value !== "bone") {
+      status.textContent = "";
+      rangeLabel.textContent = "変化する範囲";
+      minInput.step = "0.01";
+      maxInput.step = "0.01";
+      return;
+    }
+
+    rangeLabel.textContent = "角度の範囲（度）";
+    minInput.step = "1";
+    maxInput.step = "1";
+    status.textContent = boneBindingReady()
+      ? "骨は回転オフセットです。基準値では0°、-60°～60°まで" +
+        "（逆向きは最小側を正・最大側を負に。詳しい設定は骨パネルの🔗連動でもできます）"
+      : BONE_BINDING_WAIT_MESSAGE;
+  }
+
   typeSelect.addEventListener("change", () => {
     updateProperties();
     updateTargets();
-    status.textContent = "";
+    updateBindingHint();
   });
 
   targetSelect.addEventListener("change", updateDefaultRange);
@@ -635,7 +686,41 @@ function createBindingPanel(state, parameter) {
       return;
     }
 
-    if (
+    if (targetType === "bone") {
+      // 分離ガード: 古い parameter-binding では骨連動を作れない。
+      // 履歴を記録する前に止め、理由をこの画面に出す。
+      if (!boneBindingReady()) {
+        status.textContent = BONE_BINDING_WAIT_MESSAGE;
+        return;
+      }
+
+      if (
+        !Number.isFinite(outputMin) ||
+        !Number.isFinite(outputMax) ||
+        outputMin < -60 || outputMin > 60 ||
+        outputMax < -60 || outputMax > 60 ||
+        outputMin === outputMax
+      ) {
+        status.textContent =
+          "角度は-60°～60°で、最小側と最大側を違う値にしてください" +
+          "（逆向きは最小側を正・最大側を負に）";
+        return;
+      }
+
+      const duplicate = (state.bindings || []).some(binding =>
+        binding &&
+        binding.targetType === "bone" &&
+        binding.targetId === targetId &&
+        binding.parameterId === parameter.id
+      );
+
+      if (duplicate) {
+        status.textContent =
+          "この骨には同じパラメータの連動がすでにあります" +
+          "（下の一覧か骨パネルの🔗連動で直してください）";
+        return;
+      }
+    } else if (
       !Number.isFinite(outputMin) ||
       !Number.isFinite(outputMax) ||
       outputMin >= outputMax
@@ -719,11 +804,17 @@ function createBindingList(state, parameter) {
 
     const target = findBindingTarget(state, binding);
 
+    const isBone = binding.targetType === "bone";
+
     const targetName = document.createElement("div");
     targetName.className = "parameter-binding-target";
     targetName.textContent = target
-      ? `${getTargetTypeLabel(binding.targetType)}：${getTargetName(target)}`
-      : "連動先が見つかりません";
+      ? `${getTargetTypeLabel(binding.targetType)}：` +
+        `${isBone ? "🦴 " : ""}${getTargetName(target)}` +
+        `${isBone && target.locked ? " 🔒" : ""}`
+      : isBone
+        ? "⚠ 連動先の骨が見つかりません（自動では消しません）"
+        : "連動先が見つかりません";
 
     const property = PROPERTY_OPTIONS[binding.targetType]?.find(
       item => item.value === binding.property
@@ -731,12 +822,34 @@ function createBindingList(state, parameter) {
 
     const detail = document.createElement("div");
     detail.className = "parameter-binding-detail";
-    detail.textContent =
-      `${property?.label || binding.property}：` +
-      `${formatValue(binding.outputMin)} ～ ` +
-      `${formatValue(binding.outputMax)}`;
+    detail.textContent = isBone
+      ? `${property?.label || binding.property}：` +
+        `${formatValue(binding.outputMin)}° ～ ` +
+        `${formatValue(binding.outputMax)}°` +
+        (Number.isFinite(binding.neutralValue)
+          ? `（基準値 ${formatValue(binding.neutralValue)} で0°）`
+          : "（基準値なし）")
+      : `${property?.label || binding.property}：` +
+        `${formatValue(binding.outputMin)} ～ ` +
+        `${formatValue(binding.outputMax)}`;
 
     info.append(targetName, detail);
+
+    if (isBone && target?.locked) {
+      const note = document.createElement("div");
+      note.className = "parameter-binding-detail";
+      note.textContent = "🔒 固定中は駆動しません";
+      info.appendChild(note);
+    }
+
+    if (isBone && !boneBindingReady()) {
+      const note = document.createElement("div");
+      note.className = "parameter-binding-detail";
+      note.textContent =
+        "⚠ 更新反映待ちのため今は駆動しません" +
+        "（有効切替・削除はできます。10分ほど待って再読み込みしてね）";
+      info.appendChild(note);
+    }
 
     const toggleLabel = document.createElement("label");
     toggleLabel.className = "parameter-binding-toggle";
