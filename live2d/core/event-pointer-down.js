@@ -77,6 +77,11 @@ export function handlePointerDown(
     interaction.draggingWarp = false;
     interaction.warpDeformerId = null;
     interaction.warpVertexIndex = null;
+    interaction.draggingBone = false;
+    interaction.boneId = null;
+    interaction.boneJoint = null;
+    // 最小修正: 2本目が入ったら未確定の配置タップはキャンセル。
+    interaction.pendingBoneTap = null;
 
     if (state.meshEditor) {
       state.meshEditor.dragging = false;
@@ -447,6 +452,43 @@ export function handlePointerDown(
       interaction.dragging = false;
     }
 
+    render();
+    return;
+  }
+
+  // ボーン Stage 1: 骨の配置タップ・選択・関節ドラッグ開始
+  if (tool === "bone") {
+    // 最小修正: 配置の確定は pointerup（移動6px未満のタップのみ）。
+    // pointerdown では候補を記録するだけにして、ピンチ開始・空白パンで
+    // 意図しない骨が作られないようにする。確定処理は event-manager。
+    if (state.isBonePlacing?.()) {
+      interaction.pendingBoneTap = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY
+      };
+      interaction.dragging = false;
+      render();
+      return;
+    }
+    const worldX = (point.x - (state.panX || 0)) / zoom;
+    const worldY = (point.y - (state.panY || 0)) / zoom;
+    beginHistoryGesture();
+    const result = state.handleBonePointerDown?.(worldX, worldY)
+      || { handled: false, mutated: false };
+    if (result.dragBoneId) {
+      interaction.draggingBone = true;
+      interaction.boneId = result.dragBoneId;
+      interaction.boneJoint = result.dragJoint;
+      interaction.dragging = true;
+    } else {
+      finishHistoryGesture();
+      interaction.dragging = false;
+      if (!result.handled) {
+        // 空白タップ: パーツ選択へ落とさず、空白ドラッグ＝パンに任せる
+        interaction.pointerId = null;
+      }
+    }
     render();
     return;
   }
