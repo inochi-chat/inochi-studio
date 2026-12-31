@@ -6,6 +6,13 @@ import {
   normalizeMoveGroups
 } from "../parts/part-move-groups.js?v=10100";
 
+// ボーン Stage 1: 骨もUndo対象にする
+import {
+  normalizeBones
+} from "../bones/bone-model.js?v=11200";
+
+export const BONE_STAGE1 = true;
+
 const MAX_HISTORY = 50;
 
 // データを複製
@@ -67,6 +74,8 @@ function createSnapshot(state) {
     partGroups: cloneValue(state.partGroups || []),
     moveGroups: cloneValue(state.moveGroups || []),
     selectedMoveGroupId: state.selectedMoveGroupId ?? null,
+    bones: cloneValue(state.bones || []),
+    selectedBoneId: state.selectedBoneId ?? null,
 
     // レイヤーの全設定を保存
     paintLayers: cloneValue(state.paintLayers || []),
@@ -320,6 +329,14 @@ function restoreSnapshot(state, snapshot) {
       group => group.id === snapshot.selectedMoveGroupId)
       ? snapshot.selectedMoveGroupId
       : null;
+  // ボーン Stage 1: 骨復元（旧スナップショットに無ければ空）
+  state.bones = normalizeBones(
+    cloneValue(snapshot.bones || []),
+    new Set((state.parts || []).map(part => part.id)));
+  state.selectedBoneId =
+    state.bones.some(bone => bone.id === snapshot.selectedBoneId)
+      ? snapshot.selectedBoneId
+      : null;
 
   // ペイントレイヤーを復元
   state.paintLayers = normalizePaintLayers(
@@ -487,6 +504,7 @@ function restoreSnapshot(state, snapshot) {
   state.refreshInterpolationUI?.();
   state.refreshKeyframeControlsUI?.();
   state.refreshExpressionUI?.();
+  state.refreshBoneUI?.();
 
   state.requestRender?.();
   state.requestTimelineRender?.();
