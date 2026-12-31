@@ -28,4 +28,4 @@ export function createGroupActions({
   };
 }
 
-import { createRenameGroupCommand } from "../history/group-commands.js";
+import { createRenameGroupCommand } from "../history/group-commands.js?v=100";
