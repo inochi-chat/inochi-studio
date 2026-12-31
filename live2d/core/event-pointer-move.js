@@ -51,7 +51,8 @@ export function handlePointerMove(
   if (
     (
       state.activeTool === "brush" ||
-      state.activeTool === "mask"
+      state.activeTool === "mask" ||
+      interaction.weightPainting
     ) &&
     !interaction.dragging
   ) {
@@ -154,6 +155,26 @@ export function handlePointerMove(
       appendMaskPoint(state, local);
     }
 
+    return;
+  }
+
+  // Stage 4: 手動ウェイトブラシ（差分更新のみ、確定はpointerup）
+  if (interaction.weightPainting) {
+    if (state.activeTool !== "bone") {
+      // ツール切替後はストロークを破棄して残さない。
+      interaction.weightPainting = false;
+      try { state.cancelBoneWeightBrush?.(); } catch {}
+      render();
+      return;
+    }
+    const worldX = (point.x - (state.panX || 0)) / zoom;
+    const worldY = (point.y - (state.panY || 0)) / zoom;
+    try {
+      state.moveBoneWeightBrush?.({
+        screenX: point.x, screenY: point.y, worldX, worldY
+      });
+    } catch {}
+    render();
     return;
   }
 
