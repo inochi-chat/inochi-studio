@@ -12,11 +12,11 @@ import {
 
 import {
   applyParameterBindings
-} from "../parameters/parameter-binding.js?v=10100";
+} from "../parameters/parameter-binding.js?v=11700";
 
 import {
   updateParameterUI
-} from "../parameters/parameter-ui.js?v=10100";
+} from "../parameters/parameter-ui.js?v=11700";
 import { applyRigAnchors } from "../parameters/rig-anchors.js?v=11000";
 
 const EYE_PATTERN = /eye|目|瞳|虹彩|白目|まつ毛|eyelash|iris/i;
