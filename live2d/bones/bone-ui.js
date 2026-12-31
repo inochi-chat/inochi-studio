@@ -26,11 +26,11 @@ import {
   applyAutoBoneWeights,
   hasBoneWeights,
   skinMeshVertices
-} from "./bone-skinning.js?v=11500";
+} from "./bone-skinning.js?v=11600";
 // Stage 4: 新関数は名前空間経由で確認する。古い bone-skinning が
 // キャッシュに残っていても名前付き import でモジュール全体が落ちず、
 // 手動モードだけ止める分離ガードにできる。
-import * as boneSkinning from "./bone-skinning.js?v=11500";
+import * as boneSkinning from "./bone-skinning.js?v=11600";
 
 function manualWeightFns() {
   const names = ["manualWeightState", "buildManualWeightDiff",
