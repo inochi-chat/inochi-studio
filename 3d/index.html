@@ -801,14 +801,15 @@
     position: fixed;
     top: auto;
     right: 0;
-    bottom: 0;
+    /* 下部クイックバーの上に置き、閉じるボタンが隠れないようにする */
+    bottom: calc(62px + env(safe-area-inset-bottom));
     left: 0;
     width: auto !important;
     min-width: 0;
     max-width: none;
     height: auto !important;
     max-height: 55dvh;
-    padding: 10px 10px calc(12px + env(safe-area-inset-bottom));
+    padding: 10px;
     border-radius: 16px 16px 0 0;
     box-shadow: 0 -8px 28px rgba(0,0,0,.45);
   }
