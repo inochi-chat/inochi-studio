@@ -32,7 +32,7 @@ import { initializeTimelineUI } from "./animation/timeline-ui.js?v=10100";
 
 import { initializeMeshManager } from "./mesh/mesh-manager.js?v=10100";
 import { initializeMeshEditor } from "./mesh/mesh-editor.js?v=10100";
-import { initializeMeshControls } from "./mesh/mesh-controls.js?v=10100";
+import { initializeMeshControls } from "./mesh/mesh-controls.js?v=11400";
 
 import { initializeEditorMenu } from "./ui/editor-menu.js?v=10600";
 import { initializeChatLink } from "./core/chat-link.js?v=11000";
@@ -59,7 +59,7 @@ import { initializeSoloLock } from "./ui/solo-lock.js?v=10100";
 
 import { initializeLightExport } from "./ui/light-export.js?v=10100";
 import { initializeClippingMask } from "./ui/clipping-mask.js?v=10100";
-import { initializeAutoMesh } from "./ui/auto-mesh.js?v=10100";
+import { initializeAutoMesh } from "./ui/auto-mesh.js?v=11400";
 import { initializeProjectBackup } from "./ui/project-backup.js?v=10100";
 import { initializePartSliders } from "./ui/part-sliders.js?v=10100";
 import { initializeSliderAnim } from "./ui/slider-anim.js?v=11000";
