@@ -4,14 +4,14 @@ import { initializePartList } from "../parts/part-list.js?v=10100";
 import { initializePartTransformUI } from "../parts/part-transform-ui.js?v=11000";
 import { initializeColorAdjustmentUI } from "../parts/color-adjustment-ui.js?v=10100";
 import { initializeImageManager } from "../assets/image-manager.js?v=10100";
-import { initializeEditorEvents } from "./event-manager.js?v=10100";
+import { initializeEditorEvents } from "./event-manager.js?v=11200";
 import { initializeGrid } from "../canvas/canvas-grid.js?v=10100";
 import { initializeImageImportUI } from "./image-import-ui.js?v=10100";
 import { initializeEditorToolbar } from "./editor-toolbar.js?v=10500";
 import { initializeSegmentationUI } from "../ai/segmentation-ui.js?v=10100";
 import { initializeSeeThroughUI } from "../ai/see-through-ui.js?v=10100";
 import { initializeWorkspaceControls } from "./workspace-controls.js?v=10500";
-import { renderCanvas } from "../canvas/canvas-renderer.js?v=10100";
+import { renderCanvas } from "../canvas/canvas-renderer.js?v=11200";
 
 import {
   initializePaintManager
@@ -44,6 +44,11 @@ import {
 import {
   initializeMaskUI
 } from "../painting/mask-ui.js?v=10100";
+
+// ボーン Stage 1: 🦴骨ツール（イベント初期化より前にボタンを足す）
+import {
+  initializeBoneUI
+} from "../bones/bone-ui.js?v=11200";
 
 export function initializeEditor(state) {
   if (state.initialized) return state;
@@ -83,6 +88,13 @@ export function initializeEditor(state) {
 
   // 色調補正機能
   initializeColorAdjustmentUI(state);
+
+  // ボーン（ツールボタンのclick結線に乗せるためイベントより前）
+  try {
+    initializeBoneUI(state);
+  } catch (error) {
+    console.error("ボーン初期化エラー:", error);
+  }
 
   // エディター操作イベント
   initializeEditorEvents(state);
