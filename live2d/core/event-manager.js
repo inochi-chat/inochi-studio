@@ -1,4 +1,4 @@
-import { renderCanvas } from "../canvas/canvas-renderer.js?v=10100";
+import { renderCanvas } from "../canvas/canvas-renderer.js?v=11200";
 import { selectPart } from "../parts/part-manager.js?v=10100";
 
 import {
@@ -40,8 +40,8 @@ import {
   initializeRotationInteraction
 } from "./rotation-interaction.js?v=10100";
 
-import { handlePointerDown } from "./event-pointer-down.js?v=10100";
-import { handlePointerMove } from "./event-pointer-move.js?v=10100";
+import { handlePointerDown } from "./event-pointer-down.js?v=11200";
+import { handlePointerMove } from "./event-pointer-move.js?v=11200";
 import { handlePointerEnd } from "./event-pointer-end.js?v=10100";
 import { createToolManager } from "./event-tool-manager.js?v=10100";
 
@@ -63,6 +63,9 @@ export function initializeEditorEvents(state) {
     draggingWarp: false,
     warpDeformerId: null,
     warpVertexIndex: null,
+    draggingBone: false,
+    boneId: null,
+    boneJoint: null,
     painting: false,
     paintPartId: null,
     masking: false,
@@ -80,7 +83,8 @@ export function initializeEditorEvents(state) {
     lastX: 0,
     lastY: 0,
     historyGesture: false,
-    pendingBlankPan: null
+    pendingBlankPan: null,
+    pendingBoneTap: null
   };
 
   state.canvasInteraction = interaction;
@@ -182,15 +186,18 @@ export function initializeEditorEvents(state) {
     // 2本指操作が始まったら、空白ドラッグ候補は破棄する。
     if (interaction.pinching) {
       interaction.pendingBlankPan = null;
+      interaction.pendingBoneTap = null;
       return;
     }
 
     // メッシュ／変形ツールで頂点を掴んでいない場合だけ、
     // 6px以上の空白ドラッグをキャンバス移動として扱う。
     const tool = state.activeTool;
-    const isEditTool = tool === "mesh" || tool === "deform";
+    const isEditTool =
+      tool === "mesh" || tool === "deform" || tool === "bone";
     const isEditingVertex =
       interaction.draggingWarp ||
+      interaction.draggingBone ||
       Boolean(state.meshEditor?.dragging);
 
     if (isEditTool && !isEditingVertex) {
@@ -212,6 +219,14 @@ export function initializeEditorEvents(state) {
     if (interaction.pinching) {
       interaction.pendingBlankPan = null;
       return;
+    }
+
+    // 最小修正: 6px以上動いたら配置タップではなくパン。候補を破棄する。
+    const boneTap = interaction.pendingBoneTap;
+    if (boneTap && boneTap.pointerId === event.pointerId &&
+        Math.hypot(event.clientX - boneTap.startX,
+                   event.clientY - boneTap.startY) >= 6) {
+      interaction.pendingBoneTap = null;
     }
 
     const pending = interaction.pendingBlankPan;
@@ -300,8 +315,35 @@ export function initializeEditorEvents(state) {
       interaction.pendingBlankPan = null;
     }
 
+    // 最小修正: 配置タップの確定は pointerup のみ。
+    // pointercancel / lostpointercapture / ピンチ中 / 6px以上移動では作らない。
+    const boneTap = interaction.pendingBoneTap;
+    if (boneTap && boneTap.pointerId === event.pointerId) {
+      interaction.pendingBoneTap = null;
+      const moved = Math.hypot(
+        event.clientX - boneTap.startX,
+        event.clientY - boneTap.startY);
+      if (event.type === "pointerup" &&
+          !interaction.pinching &&
+          moved < 6 &&
+          state.activeTool === "bone" &&
+          state.isBonePlacing?.()) {
+        const point = getCanvasPoint(event, canvas);
+        const zoom = state.zoom || 1;
+        beginHistoryGesture();
+        state.handleBonePointerDown?.(
+          (point.x - (state.panX || 0)) / zoom,
+          (point.y - (state.panY || 0)) / zoom);
+        finishHistoryGesture();
+        render();
+      }
+    }
+
     // グループ移動の終了（履歴は handlePointerEnd 側で確定）
     interaction.draggingMoveGroupId = null;
+    interaction.draggingBone = false;
+    interaction.boneId = null;
+    interaction.boneJoint = null;
     handlePointerEnd(event, {
       state,
       interaction,
