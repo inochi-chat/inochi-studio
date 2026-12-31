@@ -8,11 +8,14 @@ import {
 // ボーン Stage 1: 骨の保存・復元。旧データに bones が無ければ空として読む。
 // トップレベルに加え data.chat.bones にも複製し、旧studioで開いて
 // 再保存されても骨が生き残るようにする（chat側は読まなくてよい）。
+// ボーン Stage 2: 角度（rotation）も同じ二重格納で保存・復元する
+// （normalizeBones が角度を正規化する。旧データは0°として読む）。
 import {
   normalizeBones
-} from "../bones/bone-model.js?v=11200";
+} from "../bones/bone-model.js?v=11300";
 
 export const BONE_STAGE1 = true;
+export const BONE_STAGE2 = true;
 
 function cloneData(value) {
   const stack = [];
