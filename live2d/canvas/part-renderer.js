@@ -33,7 +33,7 @@ import {
   skinMeshVertices,
   skinDisplacementVertices,
   hasBoneWeights
-} from "../bones/bone-skinning.js?v=11500";
+} from "../bones/bone-skinning.js?v=11600";
 import { computeBonePoses }
   from "../bones/bone-model.js?v=11300";
 // ?v=9200: 複製して結合の合成用に対象だけ描く入口を追加
