@@ -10,12 +10,19 @@ import {
 // 再保存されても骨が生き残るようにする（chat側は読まなくてよい）。
 // ボーン Stage 2: 角度（rotation）も同じ二重格納で保存・復元する
 // （normalizeBones が角度を正規化する。旧データは0°として読む）。
+// ボーン Stage 3: 頂点ウェイトは meshes の頂点内にそのまま保存され、
+// 読み込み時に normalizeMeshesBoneWeights で孤児除去・正規化する。
+// 自身のURLは参照側 ?v=10100 据え置き（bone-ui がマーカーで反映確認）。
 import {
   normalizeBones
 } from "../bones/bone-model.js?v=11300";
+import {
+  normalizeMeshesBoneWeights
+} from "../bones/bone-skinning.js?v=11500";
 
 export const BONE_STAGE1 = true;
 export const BONE_STAGE2 = true;
+export const BONE_STAGE3 = true;
 
 function cloneData(value) {
   const stack = [];
@@ -436,6 +443,7 @@ export function createProjectData(state) {
       taper: state.paintManager.taper
     } : null,
 
+    // Stage 3: 頂点内ウェイトは cloneData でそのまま乗る（変換・除去なし）。
     meshes: cloneData(state.meshes || []),
     deformers: cloneData(state.deformers || []),
     parameters: cloneData(state.parameters || []),
@@ -455,6 +463,12 @@ export function createProjectData(state) {
         : (hasBonesArray ? {} : undefined);
       if (chatData && hasBonesArray) {
         chatData.bones = cloneData(bonesData);
+      }
+      // Stage 3: data.chat.meshes を既に持つデータだけ、古い複製で
+      // ウェイトが巻き戻らないようトップレベル meshes に一致させる
+      // （持たないデータに新規複製は作らない＝ファイル肥大防止）。
+      if (chatData && Array.isArray(chatData.meshes)) {
+        chatData.meshes = cloneData(state.meshes || []);
       }
       return chatData;
     })(),
@@ -855,6 +869,18 @@ export async function restoreProjectData(state, data) {
   state.bones = normalizeBones(
     collection("bones"), validPartIds);
   state.selectedBoneId = null;
+  // ボーン Stage 3: 頂点ウェイトの孤児除去・正規化（旧データは無変更）。
+  // 件数は state に残し、除去があったときだけ警告する。
+  const weightReport = normalizeMeshesBoneWeights(
+    state.meshes || [], state.bones) || {};
+  state.boneWeightLoadReport = {
+    removed: weightReport.removed || 0,
+    changed: weightReport.changed || 0
+  };
+  if (state.boneWeightLoadReport.removed > 0) {
+    console.warn(
+      `骨ウェイト: 対応する骨が無いウェイトを頂点${state.boneWeightLoadReport.removed}個分除去しました`);
+  }
   state.refreshBoneUI?.();
 
   restorePhysics(state, data);
