@@ -2,41 +2,41 @@
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { createGeometry } from "./objects/object-factory.js";
-import { initializeEditor } from "./core/editor-init.js";
+import { createGeometry } from "./objects/object-factory.js?v=100";
+import { initializeEditor } from "./core/editor-init.js?v=100";
 
-import { createObjectManager } from "./objects/object-manager.js";
-import { createProjectSerializer } from "./project/project-serializer.js";
-import { createObjectList } from "./objects/object-list.js";
-import { createHierarchyUI } from "./objects/hierarchy-ui.js";
-import { createObjectHierarchy } from "./objects/object-hierarchy.js";
-import { createHierarchyOrder } from "./objects/hierarchy-order.js";
-import { createObjectVisibility } from "./objects/object-visibility.js";
-import { createObjectLock } from "./objects/object-lock.js";
-import { createObjectGroup } from "./objects/object-group.js";
+import { createObjectManager } from "./objects/object-manager.js?v=100";
+import { createProjectSerializer } from "./project/project-serializer.js?v=100";
+import { createObjectList } from "./objects/object-list.js?v=100";
+import { createHierarchyUI } from "./objects/hierarchy-ui.js?v=100";
+import { createObjectHierarchy } from "./objects/object-hierarchy.js?v=100";
+import { createHierarchyOrder } from "./objects/hierarchy-order.js?v=100";
+import { createObjectVisibility } from "./objects/object-visibility.js?v=100";
+import { createObjectLock } from "./objects/object-lock.js?v=100";
+import { createObjectGroup } from "./objects/object-group.js?v=100";
 
-import { createPropertyPanel } from "./app/property-panel.js";
-import { createEditorUI } from "./app/editor-ui.js";
-import { createSelectionSystem } from "./app/selection-controller.js";
-import { createSelectionActions } from "./app/selection-actions.js";
-import { createHistoryActions } from "./app/history-actions.js";
-import { createGroupActions } from "./app/group-actions.js";
-import { createMultiSelectionUI } from "./app/multi-selection-ui.js";
+import { createPropertyPanel } from "./app/property-panel.js?v=100";
+import { createEditorUI } from "./app/editor-ui.js?v=100";
+import { createSelectionSystem } from "./app/selection-controller.js?v=100";
+import { createSelectionActions } from "./app/selection-actions.js?v=100";
+import { createHistoryActions } from "./app/history-actions.js?v=100";
+import { createGroupActions } from "./app/group-actions.js?v=100";
+import { createMultiSelectionUI } from "./app/multi-selection-ui.js?v=100";
 
-import { createTransformTool } from "./tools/transform-tool.js";
-import { createHistoryManager } from "./history/history-manager.js";
-import { createMaterialCommand } from "./history/material-command.js";
-import { createRenameGroupCommand } from "./history/group-commands.js";
+import { createTransformTool } from "./tools/transform-tool.js?v=100";
+import { createHistoryManager } from "./history/history-manager.js?v=100";
+import { createMaterialCommand } from "./history/material-command.js?v=100";
+import { createRenameGroupCommand } from "./history/group-commands.js?v=100";
 
-import { createMeshEditor } from "./tools/mesh-editor.js";
-import { createMeshOperations } from "./tools/mesh-operations.js";
-import { createMeshToolbar } from "./tools/mesh-toolbar.js?v=2";
+import { createMeshEditor } from "./tools/mesh-editor.js?v=100";
+import { createMeshOperations } from "./tools/mesh-operations.js?v=100";
+import { createMeshToolbar } from "./tools/mesh-toolbar.js?v=100";
 
-import { createMeshSculptController } from "./app/mesh-sculpt.js";
-import { createMeshEditing } from "./app/mesh-editing.js";
-import { createMeshActions } from "./app/mesh-actions.js?v=2";
-import { createObjectActions } from "./app/object-actions.js";
-import { createHierarchyActions } from "./app/hierarchy-actions.js";
+import { createMeshSculptController } from "./app/mesh-sculpt.js?v=100";
+import { createMeshEditing } from "./app/mesh-editing.js?v=100";
+import { createMeshActions } from "./app/mesh-actions.js?v=100";
+import { createObjectActions } from "./app/object-actions.js?v=100";
+import { createHierarchyActions } from "./app/hierarchy-actions.js?v=100";
 
 // =====================================================
 // 1. HTML要素
