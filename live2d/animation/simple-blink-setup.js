@@ -2,7 +2,7 @@
 import {
   createBinding,
   applyParameterBindings
-} from "../parameters/parameter-binding.js?v=10100";
+} from "../parameters/parameter-binding.js?v=11700";
 
 import {
   setParameterValue
