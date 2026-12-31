@@ -747,6 +747,54 @@
   }
 }
 
+/* Stage 1-2: スマホ用下部クイックバー */
+#quickBar {
+  display: none;
+}
+
+@media (max-width: 750px) {
+  #quickBar {
+    position: absolute;
+    z-index: 60;
+    left: 0;
+    right: 46px;
+    bottom: 0;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    background: rgba(33, 29, 57, .94);
+    border-top: 1px solid var(--border);
+  }
+
+  #quickBar button {
+    min-height: 48px;
+    margin: 0;
+    padding: 4px 2px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    font-size: 17px;
+    line-height: 1.1;
+  }
+
+  #quickBar button span {
+    font-size: 9px;
+    color: var(--muted);
+  }
+
+  #quickBar button.active {
+    background: var(--panel-hover);
+    border-color: var(--accent-light);
+  }
+
+  #quickBar button.active span {
+    color: var(--text);
+  }
+}
+
   </style>
 </head>
 
@@ -846,6 +894,16 @@
 
   </aside>
 
+  <nav id="quickBar" aria-label="クイック操作">
+    <button type="button" data-quick-target="undoButton" aria-label="Undo">↶<span>戻す</span></button>
+    <button type="button" data-quick-target="redoButton" aria-label="Redo">↷<span>進む</span></button>
+    <button type="button" data-quick-target="duplicateObject" aria-label="複製">📑<span>複製</span></button>
+    <button type="button" data-quick-target="deleteObject" aria-label="削除">🗑️<span>削除</span></button>
+    <button type="button" data-quick-target="moveTool" data-quick-mode="move" aria-label="移動">↔<span>移動</span></button>
+    <button type="button" data-quick-target="rotateTool" data-quick-mode="rotate" aria-label="回転">⟳<span>回転</span></button>
+    <button type="button" data-quick-target="scaleTool" data-quick-mode="scale" aria-label="拡大・縮小">⤢<span>拡大</span></button>
+  </nav>
+
 </main>
 
 <script>
@@ -925,6 +983,47 @@
   phoneQuery.addEventListener("change", event => {
     setCollapsed(event.matches);
   });
+})();
+</script>
+
+<script>
+(() => {
+  const quickBar = document.querySelector("#quickBar");
+  if (!quickBar) return;
+
+  const modeButtons = quickBar.querySelectorAll("[data-quick-mode]");
+
+  function setActiveMode(mode) {
+    modeButtons.forEach(button => {
+      const active = button.dataset.quickMode === mode;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+  }
+
+  // クイックバーのボタンは、左パネルの既存ボタンをそのまま押す
+  quickBar.querySelectorAll("[data-quick-target]").forEach(button => {
+    button.addEventListener("click", () => {
+      document
+        .querySelector(`#${button.dataset.quickTarget}`)
+        ?.click();
+    });
+  });
+
+  // 移動・回転・拡大の現在モード表示を、どちらのボタンから押しても合わせる
+  const modeTargets = {
+    moveTool: "move",
+    rotateTool: "rotate",
+    scaleTool: "scale"
+  };
+
+  Object.entries(modeTargets).forEach(([id, mode]) => {
+    document.querySelector(`#${id}`)?.addEventListener("click", () => {
+      setActiveMode(mode);
+    });
+  });
+
+  setActiveMode("move");
 })();
 </script>
 
