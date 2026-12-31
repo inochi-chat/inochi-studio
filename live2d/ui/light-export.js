@@ -10,6 +10,10 @@ import { createProjectData }
 // ボーン Stage 1 最小修正マーカー。bone-ui が新版反映を確認する。
 // 参照元（main / features-all）が ?v=10100 のままのため版数は据え置く。
 export const BONE_STAGE1_LIGHT = true;
+// ボーン Stage 3: 余白カット後の data.chat.meshes 同期マーカー。
+// bone-ui の weightReady 判定に含める（古い light-export のままだと
+// 軽量書き出しでウェイト付きメッシュが古い複製に巻き戻るため）。
+export const BONE_STAGE3_LIGHT = true;
 
 export const LIGHT_PRESETS = {
   high: { label: "高画質", quality: 0.92, maxSide: 2048, factor: 2 },
@@ -542,6 +546,15 @@ try {
     }
 
     await new Promise(resolve => setTimeout(resolve, 0));
+  }
+
+  // ボーン Stage 3: 余白カットでトップレベル meshes は座標補正済みだが、
+  // data.chat.meshes（state.chat 由来の複製）は古いまま残る既知問題の修正。
+  // chat.meshes を既に持つ場合だけ、補正後のトップレベルに一致させる
+  // （頂点ウェイト含む。持たない場合に新規複製は作らない）。
+  if (data.chat && typeof data.chat === "object" &&
+      Array.isArray(data.chat.meshes)) {
+    data.chat.meshes = JSON.parse(JSON.stringify(data.meshes || []));
   }
 
   const dropped = compactAssets(data);
