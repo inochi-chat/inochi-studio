@@ -5,6 +5,15 @@ import {
   normalizeMoveGroups
 } from "../parts/part-move-groups.js?v=10100";
 
+// ボーン Stage 1: 骨の保存・復元。旧データに bones が無ければ空として読む。
+// トップレベルに加え data.chat.bones にも複製し、旧studioで開いて
+// 再保存されても骨が生き残るようにする（chat側は読まなくてよい）。
+import {
+  normalizeBones
+} from "../bones/bone-model.js?v=11200";
+
+export const BONE_STAGE1 = true;
+
 function cloneData(value) {
   const stack = [];
 
@@ -394,6 +403,14 @@ export function createProjectData(state) {
     maskInverted: layer.maskInverted === true
   }));
 
+  // ボーン Stage 1 最小修正: トップレベルと data.chat.bones を常に一致させる。
+  // state.chat が無い新規プロジェクトでも複製を作り、骨0個でも [] を保存して
+  // 旧studio再保存後の削除済み骨の復活を防ぐ。state.bones が配列でない
+  // 旧状態では従来の保存挙動を維持する。
+  const hasBonesArray = Array.isArray(state.bones);
+  const bonesData = normalizeBones(
+    hasBonesArray ? state.bones : [], validPartIds);
+
   const data = {
     format: "inochi-live2d",
     version: 1,
@@ -425,12 +442,19 @@ export function createProjectData(state) {
     partGroups: cloneData(state.partGroups || []),
     moveGroups: normalizeMoveGroups(
       state.moveGroups || [], validPartIds),
+    bones: bonesData,
 
     physics: collectPhysics(state.parts),
 
-    chat: state.chat
-      ? cloneData(state.chat)
-      : undefined,
+    chat: (() => {
+      const chatData = state.chat
+        ? cloneData(state.chat)
+        : (hasBonesArray ? {} : undefined);
+      if (chatData && hasBonesArray) {
+        chatData.bones = cloneData(bonesData);
+      }
+      return chatData;
+    })(),
 
     view: {
       zoom: state.zoom,
@@ -824,6 +848,11 @@ export async function restoreProjectData(state, data) {
   state.moveGroups = normalizeMoveGroups(
     collection("moveGroups"), validPartIds);
   state.selectedMoveGroupId = null;
+  // ボーン Stage 1: 骨復元（トップレベル優先、無ければ data.chat から、旧データは空）
+  state.bones = normalizeBones(
+    collection("bones"), validPartIds);
+  state.selectedBoneId = null;
+  state.refreshBoneUI?.();
 
   restorePhysics(state, data);
 
