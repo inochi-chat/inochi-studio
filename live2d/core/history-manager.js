@@ -7,11 +7,14 @@ import {
 } from "../parts/part-move-groups.js?v=10100";
 
 // ボーン Stage 1: 骨もUndo対象にする
+// ボーン Stage 2: 角度（rotation）もスナップショット・復元を通る
+// （normalizeBones が角度を正規化する。旧スナップショットは0°として読む）。
 import {
   normalizeBones
-} from "../bones/bone-model.js?v=11200";
+} from "../bones/bone-model.js?v=11300";
 
 export const BONE_STAGE1 = true;
+export const BONE_STAGE2 = true;
 
 const MAX_HISTORY = 50;
 
