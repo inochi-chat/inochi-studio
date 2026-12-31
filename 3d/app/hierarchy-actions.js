@@ -2,14 +2,14 @@
 import {
   createSetParentCommand,
   createRemoveParentCommand
-} from "../history/hierarchy-commands.js";
+} from "../history/hierarchy-commands.js?v=100";
 
 import {
   createMoveHierarchyObjectCommand
-} from "../history/hierarchy-order-commands.js";
+} from "../history/hierarchy-order-commands.js?v=100";
 
-import { createVisibilityCommand } from "../history/visibility-command.js";
-import { createLockCommand } from "../history/lock-command.js";
+import { createVisibilityCommand } from "../history/visibility-command.js?v=100";
+import { createLockCommand } from "../history/lock-command.js?v=100";
 
 export function createHierarchyActions({
   hierarchy,
