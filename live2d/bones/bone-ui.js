@@ -1,5 +1,6 @@
-// ボーン Stage 1: 🦴骨ツール（ボタン・パネル・配置タップ・オーバーレイ描画）
-// この段階では骨を置いて保存できるだけ。パーツはまだ曲がらない。
+// ボーン Stage 1/2: 🦴骨ツール（配置・FK回転・パネル・オーバーレイ描画）
+// 「✏️置く」はレスト姿勢の配置編集、「🔄回す」は角度だけを変える。
+// レスト座標は回転で書き換えない。パーツはまだ曲がらない。
 import {
   ensureBones,
   createBone,
@@ -9,8 +10,11 @@ import {
   findBoneJointAt,
   findBoneAt,
   boneChildren,
-  boneDescendantIds
-} from "./bone-model.js?v=11200";
+  boneDescendantIds,
+  computeBonePoses,
+  wrapBoneAngle,
+  setBoneRotation
+} from "./bone-model.js?v=11300";
 import { recordHistory } from "../core/history-manager.js?v=10100";
 
 const SNAP_SCREEN_PX = 28;
@@ -23,11 +27,21 @@ function editor(state) {
       placing: false,
       root: null,
       parentId: null,
-      ready: false, // 最小修正: 新版確認完了まで fail-closed
+      ready: false, // Stage 1新版確認完了まで fail-closed
+      rotateReady: false, // Stage 2マーカー確認完了まで回転だけ fail-closed
+      mode: "place",
+      rotateStart: null,
+      sliderSession: null,
       confirmDeleteId: null
     };
   }
-  return state.boneEditor;
+  // 旧版で作られた編集状態にも不足項目を補う（保存対象ではない）。
+  const boneEditor = state.boneEditor;
+  if (boneEditor.mode !== "rotate") boneEditor.mode = "place";
+  if (boneEditor.rotateReady === undefined) boneEditor.rotateReady = false;
+  if (boneEditor.rotateStart === undefined) boneEditor.rotateStart = null;
+  if (boneEditor.sliderSession === undefined) boneEditor.sliderSession = null;
+  return boneEditor;
 }
 
 function selectedBone(state) {
@@ -41,11 +55,16 @@ export function drawBones(state, context) {
   const panX = state.panX || 0;
   const panY = state.panY || 0;
   const toScreen = (x, y) => ({ x: x * zoom + panX, y: y * zoom + panY });
+  // 回すモードだけポーズ表示。置くモードは常にレスト表示。
+  const poses = state.boneEditor?.mode === "rotate"
+    ? computeBonePoses(bones)
+    : null;
 
   context.save();
   for (const bone of bones) {
-    const root = toScreen(bone.x, bone.y);
-    const tip = toScreen(bone.tipX, bone.tipY);
+    const pose = poses?.get(bone.id);
+    const root = toScreen(pose ? pose.rootX : bone.x, pose ? pose.rootY : bone.y);
+    const tip = toScreen(pose ? pose.tipX : bone.tipX, pose ? pose.tipY : bone.tipY);
     const selected = bone.id === state.selectedBoneId;
     const color = bone.locked ? "#888888" : selected ? "#ff4d8d" : "#1faa59";
     context.globalAlpha = bone.visible === false ? 0.3 : 0.9;
@@ -88,7 +107,9 @@ export function drawBones(state, context) {
     }
   }
 
-  const pending = state.boneEditor?.root;
+  const pending = state.boneEditor?.mode === "rotate"
+    ? null
+    : state.boneEditor?.root;
   if (pending) {
     const point = toScreen(pending.x, pending.y);
     context.globalAlpha = 1;
@@ -146,10 +167,29 @@ export function initializeBoneUI(state) {
     return false;
   }
 
+  // Stage 2: history/serializer の BONE_STAGE2 確認までは回転だけ止める。
+  // Stage 1の配置・編集は止めない（中間挿入で骨ツール全体が死なないため）。
+  function guardRotate() {
+    if (!guardReady()) return false;
+    if (boneEditor.rotateReady) return true;
+    refresh();
+    setStatus("回転機能の更新反映待ちです。10分ほど待って画面を再読み込みしてね（置く・編集はそのまま使えます）");
+    return false;
+  }
+
   function guidance() {
     const count = ensureBones(state).length;
     if (!boneEditor.ready) {
       return "更新の反映待ちです。10分ほど待って画面を再読み込みしてから骨を使ってね（古い保存処理のままだと骨が消えるため止めています）";
+    }
+    if (boneEditor.mode === "rotate") {
+      if (!boneEditor.rotateReady) {
+        return `回転機能の更新反映待ちです（骨 ${count}個）。置く・編集は使えます`;
+      }
+      const rotateBone = selectedBone(state);
+      return rotateBone
+        ? `🔄 ${rotateBone.name}: ${Math.round(wrapBoneAngle(rotateBone.rotation))}°。スライダーか骨の線ドラッグで回せます`
+        : `骨を選んで回してね（骨 ${count}個）`;
     }
     if (boneEditor.placing && !boneEditor.root) {
       return `①根をタップしてね（骨 ${count}個）`;
@@ -176,6 +216,24 @@ export function initializeBoneUI(state) {
     return depth;
   }
 
+  // スライダー1操作＝Undo1回。最初のinput直前に変更前を1回だけ記録し、
+  // change / pointercancel / ツール切替などの確定経路は全てここを通す。
+  // 確定済みセッションは先に消すので二重登録しない。
+  function finishSliderSession(refreshPanel = true) {
+    const session = boneEditor.sliderSession;
+    if (!session) return false;
+    boneEditor.sliderSession = null;
+    const target = ensureBones(state).find(item => item.id === session.boneId);
+    if (target && wrapBoneAngle(target.rotation) !== session.startRotation) {
+      recordHistory(state);
+      if (state.project) state.project.modified = true;
+    }
+    if (refreshPanel) refresh();
+    state.requestRender?.();
+    return true;
+  }
+  state.finishBoneSliderSession = finishSliderSession;
+
   function refresh() {
     const bones = ensureBones(state);
     const bone = selectedBone(state);
@@ -186,12 +244,17 @@ export function initializeBoneUI(state) {
     panel.innerHTML = `
       <div class="panel-title">🦴 骨（ボーン）</div>
       <div class="bone-status" style="font-size:13px;line-height:1.5;margin:6px 0;">${guidance()}</div>
+      <div style="display:flex;gap:6px;margin:6px 0;">
+        <button type="button" data-bone-action="mode-place" style="${btnStyle};flex:1;${boneEditor.mode === "place" ? "border-color:#ff4d8d;color:#ff4d8d;font-weight:bold;" : ""}">✏️ 置く</button>
+        <button type="button" data-bone-action="mode-rotate" style="${btnStyle};flex:1;${boneEditor.mode === "rotate" ? "border-color:#ff4d8d;color:#ff4d8d;font-weight:bold;" : ""}">🔄 回す</button>
+      </div>
+      ${boneEditor.mode === "place" ? `
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;">
         <button type="button" data-bone-action="place" style="${btnStyle}" ${boneEditor.ready ? "" : "disabled"}>＋骨を置く</button>
         <button type="button" data-bone-action="place-child" style="${btnStyle}" ${bone && boneEditor.ready ? "" : "disabled"}>＋子骨を足す</button>
         <button type="button" data-bone-action="finish" style="${btnStyle}">終わり</button>
         <button type="button" data-bone-action="cancel" style="${btnStyle}">✕やめる</button>
-      </div>
+      </div>` : ""}
       <div class="bone-list" style="display:flex;flex-direction:column;gap:4px;margin:6px 0;">
         ${bones.length === 0
           ? '<div style="font-size:13px;color:#888;">まだ骨がありません</div>'
@@ -199,13 +262,36 @@ export function initializeBoneUI(state) {
             <div style="display:flex;align-items:center;gap:4px;margin-left:${depthOf(item) * 16}px;">
               <button type="button" data-bone-select="${item.id}"
                 style="${btnStyle};flex:1;text-align:left;${item.id === state.selectedBoneId ? "border-color:#ff4d8d;color:#ff4d8d;font-weight:bold;" : ""}">
-                🦴 ${item.name}${item.locked ? " 🔒" : ""}${item.visible === false ? "（非表示）" : ""}
+                🦴 ${item.name}${wrapBoneAngle(item.rotation) !== 0 ? `　${Math.round(wrapBoneAngle(item.rotation))}°` : ""}${item.locked ? " 🔒" : ""}${item.visible === false ? "（非表示）" : ""}
               </button>
               <button type="button" data-bone-visible="${item.id}" aria-label="表示切替" style="${btnStyle}">${item.visible === false ? "🙈" : "👁"}</button>
               <button type="button" data-bone-lock="${item.id}" aria-label="ロック切替" style="${btnStyle}">${item.locked ? "🔒" : "🔓"}</button>
             </div>`).join("")}
       </div>
-      ${bone ? `
+      ${bone && boneEditor.mode === "rotate" ? `
+      <div style="display:flex;flex-direction:column;gap:6px;margin:6px 0;">
+        <div style="font-size:14px;">🦴 ${bone.name} の角度
+          <span class="bone-angle-value" style="font-weight:bold;">${Math.round(wrapBoneAngle(bone.rotation))}°</span>
+        </div>
+        <input type="range" class="bone-angle" min="-180" max="180" step="1"
+          value="${Math.round(wrapBoneAngle(bone.rotation))}"
+          ${bone.locked || !boneEditor.rotateReady ? "disabled" : ""}
+          style="width:100%;min-height:44px;">
+        <div style="display:flex;flex-wrap:wrap;gap:6px;">
+          <button type="button" data-bone-angle="-10" style="${btnStyle}" ${bone.locked || !boneEditor.rotateReady ? "disabled" : ""}>−10°</button>
+          <button type="button" data-bone-angle="-1" style="${btnStyle}" ${bone.locked || !boneEditor.rotateReady ? "disabled" : ""}>−1°</button>
+          <button type="button" data-bone-action="angle-zero" style="${btnStyle}" ${bone.locked || !boneEditor.rotateReady ? "disabled" : ""}>0°に戻す</button>
+          <button type="button" data-bone-angle="1" style="${btnStyle}" ${bone.locked || !boneEditor.rotateReady ? "disabled" : ""}>+1°</button>
+          <button type="button" data-bone-angle="10" style="${btnStyle}" ${bone.locked || !boneEditor.rotateReady ? "disabled" : ""}>+10°</button>
+        </div>
+        ${bone.locked ? '<div style="font-size:13px;color:#888;">🔒 固定中は角度を変えられません（親を回すとついて回ります）</div>' : ""}
+      </div>` : ""}
+      ${boneEditor.mode === "rotate" ? `
+      <div style="display:flex;flex-direction:column;gap:6px;margin:6px 0;">
+        <button type="button" data-bone-action="angle-all-zero" style="${btnStyle}" ${boneEditor.rotateReady ? "" : "disabled"}>全部の骨を0°に戻す</button>
+        <div style="font-size:12px;color:#888;line-height:1.5;">骨の線をドラッグしても回せます。🔒の骨は角度固定（親を回すとついて回ります）。</div>
+      </div>` : ""}
+      ${bone && boneEditor.mode === "place" ? `
       <div style="display:flex;flex-direction:column;gap:6px;margin:6px 0;">
         <label style="font-size:13px;">名前
           <input type="text" class="bone-name" value="${bone.name.replace(/"/g, "&quot;")}"
@@ -227,13 +313,16 @@ export function initializeBoneUI(state) {
         </button>
       </div>` : ""}
       <div style="font-size:12px;color:#888;line-height:1.5;">
-        まだ骨を置いて保存する段階です。パーツが曲がるのは次の段階から。
-        非表示にしても骨データは消えません。
+        ${boneEditor.mode === "place"
+          ? "置くモードは元の姿勢で表示中（角度は保持されます）。"
+          : "回すモードでは角度だけが変わります。"}
+        パーツが曲がるのは次の段階から。非表示にしても骨データは消えません。
       </div>`;
 
     panel.querySelectorAll("[data-bone-select]").forEach(element => {
       element.addEventListener("click", () => {
         if (!guardReady()) return;
+        finishSliderSession(false);
         state.selectedBoneId = element.dataset.boneSelect;
         boneEditor.confirmDeleteId = null;
         refresh();
@@ -270,6 +359,55 @@ export function initializeBoneUI(state) {
     panel.querySelectorAll("[data-bone-action]").forEach(element => {
       element.addEventListener("click", () => handleAction(element.dataset.boneAction));
     });
+    panel.querySelectorAll("[data-bone-angle]").forEach(element => {
+      element.addEventListener("click", () => {
+        if (!guardRotate()) return;
+        if (!bone) return;
+        if (bone.locked) {
+          setStatus("🔒 固定中の骨は角度を変えられません（親を回すとついて回ります）");
+          return;
+        }
+        finishSliderSession(false);
+        const next = wrapBoneAngle(
+          wrapBoneAngle(bone.rotation) + Number(element.dataset.boneAngle));
+        if (next === wrapBoneAngle(bone.rotation)) return;
+        recordHistory(state);
+        setBoneRotation(bones, bone.id, next);
+        recordHistory(state);
+        if (state.project) state.project.modified = true;
+        refresh();
+        setStatus(`🔄 ${bone.name}: ${Math.round(next)}°`);
+        state.requestRender?.();
+      });
+    });
+
+    const angleSlider = panel.querySelector(".bone-angle");
+    angleSlider?.addEventListener("input", () => {
+      // input中はパネル再構築しない（要素が作り直されると指ドラッグが切れる）。
+      if (!boneEditor.ready || !boneEditor.rotateReady || !bone) return;
+      if (bone.locked) {
+        setStatus("🔒 固定中の骨は角度を変えられません（親を回すとついて回ります）");
+        return;
+      }
+      const next = wrapBoneAngle(Number(angleSlider.value));
+      if (!boneEditor.sliderSession) {
+        if (next === wrapBoneAngle(bone.rotation)) return;
+        boneEditor.sliderSession = {
+          boneId: bone.id,
+          startRotation: wrapBoneAngle(bone.rotation)
+        };
+        recordHistory(state); // 変更前を1回だけ
+      }
+      if (boneEditor.sliderSession.boneId !== bone.id) return;
+      setBoneRotation(bones, bone.id, next);
+      const label = panel.querySelector(".bone-angle-value");
+      if (label) label.textContent = `${Math.round(next)}°`;
+      setStatus(`🔄 ${bone.name}: ${Math.round(next)}°`);
+      state.requestRender?.();
+    });
+    angleSlider?.addEventListener("change", () => finishSliderSession(true));
+    angleSlider?.addEventListener("pointercancel", () => finishSliderSession(true));
+    angleSlider?.addEventListener("lostpointercapture", () => finishSliderSession(true));
 
     const nameInput = panel.querySelector(".bone-name");
     nameInput?.addEventListener("change", () => {
@@ -317,6 +455,66 @@ export function initializeBoneUI(state) {
   function handleAction(action) {
     const bones = ensureBones(state);
     const bone = selectedBone(state);
+    if (action === "mode-place" || action === "mode-rotate") {
+      finishSliderSession(false);
+      boneEditor.rotateStart = null;
+      boneEditor.mode = action === "mode-rotate" ? "rotate" : "place";
+      if (boneEditor.mode === "rotate") {
+        boneEditor.placing = false;
+        boneEditor.root = null;
+        boneEditor.parentId = null;
+      }
+      boneEditor.confirmDeleteId = null;
+      refresh();
+      setStatus(guidance());
+      state.requestRender?.();
+      return;
+    }
+    if (action === "angle-zero") {
+      if (!guardRotate()) return;
+      if (!bone) return;
+      if (bone.locked) {
+        setStatus("🔒 固定中の骨は角度を変えられません（親を回すとついて回ります）");
+        return;
+      }
+      finishSliderSession(false);
+      if (wrapBoneAngle(bone.rotation) === 0) {
+        setStatus(`🔄 ${bone.name}はすでに0°です`);
+        return;
+      }
+      recordHistory(state);
+      setBoneRotation(bones, bone.id, 0);
+      recordHistory(state);
+      if (state.project) state.project.modified = true;
+      refresh();
+      setStatus(`🔄 ${bone.name}を0°に戻しました`);
+      state.requestRender?.();
+      return;
+    }
+    if (action === "angle-all-zero") {
+      if (!guardRotate()) return;
+      finishSliderSession(false);
+      // 🔒だけ除外し、非表示骨は対象に含める。
+      const targets = bones.filter(item =>
+        !item.locked && wrapBoneAngle(item.rotation) !== 0);
+      const lockedCount = bones.filter(item =>
+        item.locked && wrapBoneAngle(item.rotation) !== 0).length;
+      if (targets.length === 0) {
+        setStatus(lockedCount
+          ? `🔒 固定中の${lockedCount}個以外はすでに全部0°です`
+          : "すでに全部0°です");
+        return;
+      }
+      recordHistory(state);
+      for (const target of targets) setBoneRotation(bones, target.id, 0);
+      recordHistory(state);
+      if (state.project) state.project.modified = true;
+      refresh();
+      setStatus(`${targets.length}個を0°に戻しました` +
+        (lockedCount ? `（🔒${lockedCount}個はそのまま）` : ""));
+      state.requestRender?.();
+      return;
+    }
     if (action === "place" || action === "place-child") {
       if (!guardReady()) return;
       boneEditor.placing = true;
@@ -382,6 +580,47 @@ export function initializeBoneUI(state) {
       setStatus(guidance());
       return { handled: true, mutated: false };
     }
+    if (boneEditor.mode === "rotate") {
+      const poses = computeBonePoses(bones);
+      const jointHit = findBoneJointAt(
+        bones, worldX, worldY, JOINT_SCREEN_PX / zoom, poses);
+      const lineHit = jointHit
+        ? null
+        : findBoneAt(bones, worldX, worldY, LINE_SCREEN_PX / zoom, poses);
+      const hitBone = jointHit?.bone || lineHit?.bone || null;
+      if (!hitBone) return { handled: false, mutated: false };
+      finishSliderSession(false);
+      state.selectedBoneId = hitBone.id;
+      boneEditor.confirmDeleteId = null;
+      refresh();
+      if (jointHit?.joint === "root") {
+        setStatus(`選択中: ${hitBone.name}。骨の線か先端をドラッグすると回せます`);
+        return { handled: true, mutated: false };
+      }
+      if (!boneEditor.rotateReady) {
+        setStatus("回転機能の更新反映待ちです。10分ほど待って画面を再読み込みしてね（置く・編集はそのまま使えます）");
+        return { handled: true, mutated: false };
+      }
+      if (hitBone.locked) {
+        setStatus(`🔒 ${hitBone.name}は固定中です（親を回すとついて回ります）`);
+        return { handled: true, mutated: false };
+      }
+      const pose = poses.get(hitBone.id);
+      boneEditor.rotateStart = {
+        boneId: hitBone.id,
+        rootX: pose.rootX,
+        rootY: pose.rootY,
+        pointerAngle: Math.atan2(worldY - pose.rootY, worldX - pose.rootX) * 180 / Math.PI,
+        startRotation: wrapBoneAngle(hitBone.rotation)
+      };
+      setStatus(`🔄 ${hitBone.name}: ${Math.round(wrapBoneAngle(hitBone.rotation))}°`);
+      return {
+        handled: true,
+        mutated: false,
+        dragBoneId: hitBone.id,
+        dragJoint: "rotate"
+      };
+    }
     if (boneEditor.placing) {
       if (!boneEditor.root) {
         const snap = findBoneJointAt(bones, worldX, worldY, SNAP_SCREEN_PX / zoom);
@@ -440,16 +679,42 @@ export function initializeBoneUI(state) {
   };
 
   // 配置タップは pointerup で確定する（event-manager 側が参照）。
-  state.isBonePlacing = () => boneEditor.placing && boneEditor.ready;
+  state.isBonePlacing = () =>
+    boneEditor.mode === "place" && boneEditor.placing && boneEditor.ready;
 
   state.handleBoneDrag = (boneId, joint, worldX, worldY) => {
     if (!boneEditor.ready) return false;
+    if (joint === "rotate") {
+      if (!boneEditor.rotateReady) return false;
+      const start = boneEditor.rotateStart;
+      if (!start || start.boneId !== boneId) return false;
+      const bones = ensureBones(state);
+      const bone = bones.find(item => item.id === boneId);
+      if (!bone || bone.locked) return false;
+      const zoom = state.zoom || 1;
+      // 根に近すぎると角度が不安定なため更新しない。
+      if (Math.hypot(worldX - start.rootX, worldY - start.rootY) * zoom < 12) {
+        return false;
+      }
+      const pointerAngle =
+        Math.atan2(worldY - start.rootY, worldX - start.rootX) * 180 / Math.PI;
+      // 開始時からの差分で計算し、±180°またぎも正規化して跳ばせない。
+      const next = wrapBoneAngle(
+        start.startRotation + wrapBoneAngle(pointerAngle - start.pointerAngle));
+      if (!setBoneRotation(bones, boneId, next)) return false;
+      if (state.project) state.project.modified = true;
+      setStatus(`🔄 ${bone.name}: ${Math.round(next)}°`);
+      return true;
+    }
     const moved = moveBoneJoint(ensureBones(state), boneId, joint, worldX, worldY);
     if (moved && state.project) state.project.modified = true;
     return moved;
   };
 
   state.cancelBonePlacement = () => {
+    // ツール切替: スライダーセッションを確定し、回転開始情報を破棄する。
+    finishSliderSession(false);
+    boneEditor.rotateStart = null;
     boneEditor.placing = false;
     boneEditor.root = null;
     boneEditor.parentId = null;
@@ -494,10 +759,16 @@ export function initializeBoneUI(state) {
       history.BONE_STAGE1 &&
       serializer.BONE_STAGE1 &&
       lightExport.BONE_STAGE1_LIGHT);
+    // Stage 2マーカーが無い間は回転だけ止める（Stage 1編集は止めない）。
+    boneEditor.rotateReady = Boolean(
+      boneEditor.ready &&
+      history.BONE_STAGE2 &&
+      serializer.BONE_STAGE2);
     refresh();
     if (!boneEditor.ready) setStatus(guidance());
   }).catch(() => {
     boneEditor.ready = false;
+    boneEditor.rotateReady = false;
     refresh();
     setStatus(guidance());
   });
