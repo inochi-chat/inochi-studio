@@ -78,11 +78,105 @@ const projectSerializer = createProjectSerializer();
 // GLB書き出し
 // ========================================
 
+// 書き出し専用の一時シーンを作る。
+// グリッド・軸・ライト・ギズモ等の表示物を含めず、
+// 管理オブジェクト／グループと、その祖先（読み込んだGLBの
+// ルート、複数選択の一時グループ）だけを複製する。
+// 元のシーンには一切触らない。
+function createExportScene() {
+  const managedObjects = new Set(objectManager.getAll());
+  const managedGroups = new Set(objectGroup.getAllGroups());
+
+  const containsManagedCache = new Map();
+
+  function containsManaged(node) {
+    if (containsManagedCache.has(node)) {
+      return containsManagedCache.get(node);
+    }
+
+    const result =
+      managedObjects.has(node) ||
+      managedGroups.has(node) ||
+      node.children.some(child => containsManaged(child));
+
+    containsManagedCache.set(node, result);
+    return result;
+  }
+
+  // エディター表示専用の子（選択枠・メッシュ編集表示）は落とす
+  function isEditorVisual(node) {
+    return (
+      node.name === "MeshEditVisuals" ||
+      node.type === "BoxHelper"
+    );
+  }
+
+  // 元ノードと並行に走査しながら複製するので、
+  // 複製後の対応付けは不要で、剪定判定は元ノードで行える。
+  // insideImportedRoot: 読み込んだGLBルート等の配下では、
+  // 非管理メッシュやボーンもモデル本体として残す。
+  function cloneForExport(node, insideImportedRoot) {
+    if (isEditorVisual(node)) return null;
+
+    const isManaged =
+      managedObjects.has(node) || managedGroups.has(node);
+
+    if (
+      !insideImportedRoot &&
+      !isManaged &&
+      !containsManaged(node)
+    ) {
+      return null;
+    }
+
+    const copy = node.clone(false);
+
+    const childInsideImportedRoot =
+      insideImportedRoot ||
+      (!isManaged && node.parent === scene);
+
+    for (const child of node.children) {
+      const childCopy = cloneForExport(
+        child,
+        childInsideImportedRoot
+      );
+
+      if (childCopy) {
+        copy.add(childCopy);
+      }
+    }
+
+    return copy;
+  }
+
+  const exportScene = scene.clone(false);
+
+  for (const child of scene.children) {
+    const childCopy = cloneForExport(child, false);
+
+    if (childCopy) {
+      exportScene.add(childCopy);
+    }
+  }
+
+  return exportScene;
+}
+
 function exportGLB() {
   const exporter = new GLTFExporter();
 
+  let exportScene;
+
+  try {
+    exportScene = createExportScene();
+  } catch (error) {
+    console.error("GLB書き出し失敗:", error);
+    alert("GLBを書き出せませんでした。");
+    return;
+  }
+
   exporter.parse(
-    scene,
+    exportScene,
     result => {
       const blob = new Blob(
         [result],
