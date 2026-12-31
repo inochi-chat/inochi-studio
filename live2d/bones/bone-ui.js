@@ -1,6 +1,7 @@
-// ボーン Stage 1/2: 🦴骨ツール（配置・FK回転・パネル・オーバーレイ描画）
+// ボーン Stage 1/2/3: 🦴骨ツール（配置・FK回転・自動ウェイト・パネル・オーバーレイ描画）
 // 「✏️置く」はレスト姿勢の配置編集、「🔄回す」は角度だけを変える。
-// レスト座標は回転で書き換えない。パーツはまだ曲がらない。
+// 「🎨ウェイト」はプレビュー（実データ無変更）→適用で頂点ウェイトを書く。
+// レスト座標は回転で書き換えない。
 import {
   ensureBones,
   createBone,
@@ -16,6 +17,15 @@ import {
   setBoneRotation
 } from "./bone-model.js?v=11300";
 import { recordHistory } from "../core/history-manager.js?v=10100";
+import {
+  normalizeMeshesBoneWeights,
+  removeBoneWeights,
+  expandCandidateBoneIds,
+  computeAutoBoneWeights,
+  applyAutoBoneWeights,
+  hasBoneWeights,
+  skinMeshVertices
+} from "./bone-skinning.js?v=11500";
 
 const SNAP_SCREEN_PX = 28;
 const JOINT_SCREEN_PX = 24;
@@ -29,6 +39,7 @@ function editor(state) {
       parentId: null,
       ready: false, // Stage 1新版確認完了まで fail-closed
       rotateReady: false, // Stage 2マーカー確認完了まで回転だけ fail-closed
+      weightReady: false, // Stage 3マーカー確認完了までウェイト適用だけ fail-closed
       mode: "place",
       rotateStart: null,
       sliderSession: null,
@@ -37,8 +48,10 @@ function editor(state) {
   }
   // 旧版で作られた編集状態にも不足項目を補う（保存対象ではない）。
   const boneEditor = state.boneEditor;
-  if (boneEditor.mode !== "rotate") boneEditor.mode = "place";
+  if (!["place", "rotate", "weight"].includes(boneEditor.mode)) boneEditor.mode = "place";
   if (boneEditor.rotateReady === undefined) boneEditor.rotateReady = false;
+  if (boneEditor.weightReady === undefined) boneEditor.weightReady = false;
+  if (boneEditor.weight === undefined) boneEditor.weight = null;
   if (boneEditor.rotateStart === undefined) boneEditor.rotateStart = null;
   if (boneEditor.sliderSession === undefined) boneEditor.sliderSession = null;
   return boneEditor;
@@ -48,6 +61,28 @@ function selectedBone(state) {
   return ensureBones(state).find(bone => bone.id === state.selectedBoneId) || null;
 }
 
+// canvas/render-utils.js の partPointToScreen と同じ式（ヒートマップ用）。
+function partPointToScreen(state, part, localX, localY) {
+  const scale = state.zoom || 1;
+  const width = part.width || part.image?.naturalWidth || part.image?.width || 0;
+  const height = part.height || part.image?.naturalHeight || part.image?.height || 0;
+  const anchorX = width * (Number.isFinite(part.anchorX) ? part.anchorX : 0.5);
+  const anchorY = height * (Number.isFinite(part.anchorY) ? part.anchorY : 0.5);
+  const pivotX = width * (Number.isFinite(part.pivotX) ? part.pivotX
+    : (Number.isFinite(part.anchorX) ? part.anchorX : 0.5));
+  const pivotY = height * (Number.isFinite(part.pivotY) ? part.pivotY
+    : (Number.isFinite(part.anchorY) ? part.anchorY : 0.5));
+  const dx = anchorX - pivotX + (localX - anchorX) * (part.scaleX ?? 1);
+  const dy = anchorY - pivotY + (localY - anchorY) * (part.scaleY ?? 1);
+  const angle = ((part.rotation || 0) + (part.physicsRotation || 0)) * Math.PI / 180;
+  const rotatedX = dx * Math.cos(angle) - dy * Math.sin(angle);
+  const rotatedY = dx * Math.sin(angle) + dy * Math.cos(angle);
+  return {
+    x: ((part.x || 0) + (part.physicsOffsetX || 0) + pivotX + rotatedX) * scale + (state.panX || 0),
+    y: ((part.y || 0) + (part.physicsOffsetY || 0) + pivotY + rotatedY) * scale + (state.panY || 0)
+  };
+}
+
 export function drawBones(state, context) {
   if (state.activeTool !== "bone") return;
   const bones = Array.isArray(state.bones) ? state.bones : [];
@@ -55,8 +90,8 @@ export function drawBones(state, context) {
   const panX = state.panX || 0;
   const panY = state.panY || 0;
   const toScreen = (x, y) => ({ x: x * zoom + panX, y: y * zoom + panY });
-  // 回すモードだけポーズ表示。置くモードは常にレスト表示。
-  const poses = state.boneEditor?.mode === "rotate"
+  // 回す／ウェイトモードはポーズ表示。置くモードは常にレスト表示。
+  const poses = ["rotate", "weight"].includes(state.boneEditor?.mode)
     ? computeBonePoses(bones)
     : null;
 
@@ -107,7 +142,31 @@ export function drawBones(state, context) {
     }
   }
 
-  const pending = state.boneEditor?.mode === "rotate"
+  // Stage 3: ウェイトプレビューのヒートマップ（実データは書き換えない）。
+  // 頂点色は候補骨への合計ウェイト（青=0 → 赤=1）。
+  const weightPreview = state.boneEditor?.mode === "weight"
+    ? state.boneEditor.weight?.preview
+    : null;
+  if (weightPreview?.parts?.length) {
+    context.save();
+    for (const entry of weightPreview.parts) {
+      const part = (state.parts || []).find(item => item.id === entry.partId);
+      const mesh = (state.meshes || []).find(item => item.partId === entry.partId);
+      if (!part || !mesh?.vertices) continue;
+      mesh.vertices.forEach((vertex, index) => {
+        const point = partPointToScreen(state, part, vertex.x, vertex.y);
+        const w = Math.max(0, Math.min(1, entry.totals[index] || 0));
+        context.beginPath();
+        context.arc(point.x, point.y, 4, 0, Math.PI * 2);
+        context.fillStyle = `hsl(${240 - w * 240}, 90%, 50%)`;
+        context.globalAlpha = 0.35 + w * 0.65;
+        context.fill();
+      });
+    }
+    context.restore();
+  }
+
+  const pending = state.boneEditor?.mode !== "place"
     ? null
     : state.boneEditor?.root;
   if (pending) {
@@ -150,7 +209,7 @@ export function initializeBoneUI(state) {
 
   const btnStyle =
     "min-height:44px;padding:8px 10px;border-radius:10px;" +
-    "border:1px solid #ccc;background:#fff;font-size:14px;";
+    "border:1px solid #ccc;background:#fff;color:#3a2b32;font-size:14px;";
 
   function setStatus(message) {
     const status = panel.querySelector(".bone-status");
@@ -177,10 +236,161 @@ export function initializeBoneUI(state) {
     return false;
   }
 
+  // Stage 3: history/serializer/light-export の BONE_STAGE3 確認までは
+  // ウェイト適用だけ止める。置く／回す／プレビューは止めない。
+  function guardWeight() {
+    if (!guardReady()) return false;
+    if (boneEditor.weightReady) return true;
+    refresh();
+    setStatus("ウェイト機能の更新反映待ちです。10分ほど待って画面を再読み込みしてね（置く・回す・プレビューは使えます。古い保存処理のままだとウェイトが消えるため適用だけ止めています）");
+    return false;
+  }
+
+  // ---- Stage 3 ウェイトプレビュー（実データ無変更） ----
+  function weightState() {
+    if (!boneEditor.weight) {
+      boneEditor.weight = {
+        includeChildren: true, // 子骨含む初期ON
+        spread: 1,
+        partIds: null, // null = 対象可能な全パーツ（初期値）
+        preview: null,
+        previewKey: null,
+        testAngle: 0,
+        baseRotation: null, // テスト角度適用前の元角度
+        testBoneId: null
+      };
+    }
+    return boneEditor.weight;
+  }
+
+  // テスト角度を必ず元角度へ戻す（適用／キャンセル／モード・ツール・骨切替）。
+  function restoreTestAngle() {
+    const weight = boneEditor.weight;
+    if (!weight || weight.baseRotation === null) return false;
+    const target = ensureBones(state).find(item => item.id === weight.testBoneId);
+    if (target) setBoneRotation(ensureBones(state), target.id, weight.baseRotation);
+    weight.baseRotation = null;
+    weight.testBoneId = null;
+    weight.testAngle = 0;
+    return true;
+  }
+  state.restoreBoneWeightTestAngle = restoreTestAngle;
+
+  function candidateBoneIds(bone, includeChildren) {
+    const bones = ensureBones(state);
+    let ids = null;
+    try {
+      const result = expandCandidateBoneIds(bones, [bone.id], includeChildren);
+      const list = result instanceof Set ? [...result] : result;
+      if (Array.isArray(list) && list.includes(bone.id)) ids = list;
+    } catch { /* 下の自前展開へフォールバック */ }
+    if (!ids) {
+      ids = [bone.id];
+      if (includeChildren) ids.push(...boneDescendantIds(bones, bone.id));
+    }
+    // 🔒骨は候補から除外する（理由はパネルに表示）。
+    return ids.filter(id => {
+      const item = bones.find(b => b.id === id);
+      return item && !item.locked;
+    });
+  }
+
+  function partSize(part) {
+    return {
+      width: part.width || part.image?.naturalWidth || part.image?.width || 0,
+      height: part.height || part.image?.naturalHeight || part.image?.height || 0
+    };
+  }
+
+  // 対象パーツ一覧（無効理由付き）。
+  function weightPartRows() {
+    return (state.parts || []).map(part => {
+      const mesh = (state.meshes || []).find(item => item.partId === part.id) || null;
+      let reason = null;
+      if (String(part.name || "").startsWith("region:")) reason = "範囲ガイドのため対象外";
+      else if (!mesh || !Array.isArray(mesh.vertices) || mesh.vertices.length === 0) reason = "メッシュがありません";
+      else if (part.locked) reason = "🔒パーツ固定中";
+      else if (mesh.locked) reason = "🔒メッシュ固定中";
+      return { part, mesh, reason };
+    });
+  }
+
+  function selectedWeightRows() {
+    const weight = weightState();
+    return weightPartRows().filter(row =>
+      !row.reason && (weight.partIds === null || weight.partIds.has(row.part.id)));
+  }
+
+  // computeAutoBoneWeights の戻り（頂点同順）から候補骨への合計を取り出す。
+  // 形式ゆれ（配列／マップ／{weights}）に耐える読み取り専用ヘルパー。
+  function entryWeightTotal(entry, candidateIds) {
+    if (entry == null) return 0;
+    if (typeof entry === "number") return entry;
+    const list = Array.isArray(entry) ? entry
+      : Array.isArray(entry.weights) ? entry.weights
+      : entry.weights && typeof entry.weights === "object" ? Object.entries(entry.weights)
+          .map(([boneId, weight]) => ({ boneId, weight }))
+      : Object.entries(entry)
+          .filter(([, v]) => typeof v === "number")
+          .map(([boneId, weight]) => ({ boneId, weight }));
+    let total = 0;
+    for (const item of list) {
+      const id = item?.boneId ?? item?.id;
+      const w = item?.weight ?? item?.value;
+      if (candidateIds.includes(id) && Number.isFinite(w)) total += w;
+    }
+    return total;
+  }
+
+  // プレビュー計算。実データ（頂点・骨角度）は書き換えない。
+  function computeWeightPreview() {
+    const bone = selectedBone(state);
+    const weight = weightState();
+    if (!bone) { weight.preview = null; weight.previewKey = null; return null; }
+    const candidateIds = candidateBoneIds(bone, weight.includeChildren);
+    const rows = selectedWeightRows();
+    const key = JSON.stringify([
+      bone.id, weight.includeChildren, weight.spread, candidateIds,
+      rows.map(row => row.part.id),
+      ensureBones(state).map(b => [b.id, b.x, b.y, b.tipX, b.tipY])
+    ]);
+    if (weight.preview && weight.previewKey === key) return weight.preview;
+    const bones = ensureBones(state);
+    const parts = [];
+    let vertexCount = 0;
+    let weightedCount = 0;
+    let maxWeight = 0;
+    for (const { part, mesh } of rows) {
+      const { width, height } = partSize(part);
+      const arr = computeAutoBoneWeights({
+        part, width, height, mesh, bones,
+        candidateIds, spread: weight.spread
+      });
+      const totals = mesh.vertices.map((_, index) =>
+        entryWeightTotal(Array.isArray(arr) ? arr[index] : null, candidateIds));
+      vertexCount += mesh.vertices.length;
+      weightedCount += totals.filter(w => w > 0.001).length;
+      maxWeight = Math.max(maxWeight, ...totals, 0);
+      parts.push({ partId: part.id, mesh, arr, totals });
+    }
+    weight.preview = { candidateIds, parts, vertexCount, weightedCount, maxWeight };
+    weight.previewKey = key;
+    return weight.preview;
+  }
+
   function guidance() {
     const count = ensureBones(state).length;
     if (!boneEditor.ready) {
       return "更新の反映待ちです。10分ほど待って画面を再読み込みしてから骨を使ってね（古い保存処理のままだと骨が消えるため止めています）";
+    }
+    if (boneEditor.mode === "weight") {
+      const weightBone = selectedBone(state);
+      if (!weightBone) return `ウェイトを付ける骨を選んでね（骨 ${count}個）`;
+      if (weightBone.locked) return `🔒 ${weightBone.name}は固定中のためウェイト候補から除外されます。🔓にしてから付けてね`;
+      if (!boneEditor.weightReady) {
+        return `🎨 ${weightBone.name}: プレビューは見られます。適用は更新反映待ちです（置く・回すは使えます）`;
+      }
+      return `🎨 ${weightBone.name}: 対象パーツと広さを決めてプレビューを見てから適用してね`;
     }
     if (boneEditor.mode === "rotate") {
       if (!boneEditor.rotateReady) {
@@ -240,6 +450,18 @@ export function initializeBoneUI(state) {
     const descendants = bone ? boneDescendantIds(bones, bone.id) : new Set();
     const childCount = bone ? boneChildren(bones, bone.id).length : 0;
     const confirming = bone && boneEditor.confirmDeleteId === bone.id;
+    const weight = boneEditor.mode === "weight" ? weightState() : null;
+    const weightRows = weight ? weightPartRows() : [];
+    const weightPreview = weight && bone && !bone.locked
+      ? computeWeightPreview() : null;
+    const candidateBones = weightPreview
+      ? bones.filter(item => weightPreview.candidateIds.includes(item.id)) : [];
+    const lockedCandidateNames = weight && bone
+      ? bones.filter(item =>
+          (item.id === bone.id ||
+            (weight.includeChildren && descendants.has(item.id))) && item.locked)
+          .map(item => item.name)
+      : [];
 
     panel.innerHTML = `
       <div class="panel-title">🦴 骨（ボーン）</div>
@@ -247,6 +469,7 @@ export function initializeBoneUI(state) {
       <div style="display:flex;gap:6px;margin:6px 0;">
         <button type="button" data-bone-action="mode-place" style="${btnStyle};flex:1;${boneEditor.mode === "place" ? "border-color:#ff4d8d;color:#ff4d8d;font-weight:bold;" : ""}">✏️ 置く</button>
         <button type="button" data-bone-action="mode-rotate" style="${btnStyle};flex:1;${boneEditor.mode === "rotate" ? "border-color:#ff4d8d;color:#ff4d8d;font-weight:bold;" : ""}">🔄 回す</button>
+        <button type="button" data-bone-action="mode-weight" style="${btnStyle};flex:1;${boneEditor.mode === "weight" ? "border-color:#ff4d8d;color:#ff4d8d;font-weight:bold;" : ""}">🎨 ウェイト</button>
       </div>
       ${boneEditor.mode === "place" ? `
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;">
@@ -308,21 +531,72 @@ export function initializeBoneUI(state) {
         <button type="button" data-bone-action="delete"
           style="${btnStyle};${confirming ? "background:#ffe3ec;border-color:#ff4d8d;color:#c2185b;font-weight:bold;" : ""}">
           ${confirming
-            ? `本当に消す？子骨${childCount}個は親へ付け替わります`
-            : `🗑 この骨を消す（子骨${childCount}個）`}
+            ? `本当に消す？子骨${childCount}個は親へ付け替わり、この骨のウェイトも頂点から除去されます（Undoで骨とウェイトが同時に戻ります）`
+            : `🗑 この骨を消す（子骨${childCount}個・ウェイトも除去）`}
         </button>
+      </div>` : ""}
+      ${boneEditor.mode === "weight" ? `
+      <div style="display:flex;flex-direction:column;gap:6px;margin:6px 0;">
+        ${!bone ? '<div style="font-size:13px;color:#888;">骨を選んでね</div>' : `
+        <div style="font-size:14px;">🎨 対象骨: 🦴 ${bone.name}${bone.visible === false ? "（非表示でもスキニングは有効です）" : ""}</div>
+        ${bone.locked ? '<div style="font-size:13px;color:#c2185b;">🔒 固定中の骨はウェイト候補から除外されます。🔓にしてから付けてね</div>' : ""}
+        <label style="display:flex;align-items:center;gap:8px;font-size:14px;min-height:44px;">
+          <input type="checkbox" class="bone-weight-children" ${weight.includeChildren ? "checked" : ""}
+            style="width:24px;height:24px;"> 子骨も含める
+        </label>
+        <div style="font-size:13px;">候補骨: ${candidateBones.length
+          ? candidateBones.map(item => `${item.name}${item.visible === false ? "（非表示・スキニング有効）" : ""}`).join("、")
+          : "なし"}${lockedCandidateNames.length
+          ? `<br>🔒除外: ${lockedCandidateNames.join("、")}（固定中のため）` : ""}</div>
+        <label style="font-size:13px;">広さ <span class="bone-weight-spread-value" style="font-weight:bold;">${weight.spread.toFixed(1)}</span>
+          <input type="range" class="bone-weight-spread" min="0.2" max="3" step="0.1"
+            value="${weight.spread}" style="width:100%;min-height:44px;">
+        </label>
+        <div style="font-size:13px;font-weight:bold;">対象パーツ</div>
+        ${weightRows.length === 0
+          ? '<div style="font-size:13px;color:#888;">パーツがありません</div>'
+          : weightRows.map(row => `
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;min-height:44px;${row.reason ? "color:#aaa;" : ""}">
+            <input type="checkbox" class="bone-weight-part" value="${row.part.id}"
+              ${!row.reason && (weight.partIds === null || weight.partIds.has(row.part.id)) ? "checked" : ""}
+              ${row.reason ? "disabled" : ""} style="width:24px;height:24px;">
+            <span>${row.part.name || row.part.id}（${row.mesh
+              ? `メッシュ有・頂点${row.mesh.vertices?.length || 0}・ウェイト${hasBoneWeights(row.mesh) ? "有" : "無"}`
+              : "メッシュ無"}）${row.reason ? ` ※${row.reason}` : ""}</span>
+          </label>`).join("")}
+        <div class="bone-weight-preview" style="font-size:13px;line-height:1.5;">
+          ${weightPreview
+            ? `プレビュー: 対象${weightPreview.parts.length}パーツ／頂点${weightPreview.vertexCount}個中ウェイト付き${weightPreview.weightedCount}個／最大ウェイト${weightPreview.maxWeight.toFixed(2)}。キャンバスの色付き点がヒートマップです（赤いほど強く骨についてきます）`
+            : "プレビュー: 対象骨を選ぶと表示されます"}
+        </div>
+        <label style="font-size:13px;">テスト角度 <span class="bone-weight-test-value" style="font-weight:bold;">${Math.round(weight.testAngle)}°</span>（プレビュー専用・適用／キャンセルで元に戻ります）
+          <input type="range" class="bone-weight-test" min="-90" max="90" step="1"
+            value="${Math.round(weight.testAngle)}"
+            ${bone.locked ? "disabled" : ""} style="width:100%;min-height:44px;">
+        </label>
+        ${!boneEditor.weightReady
+          ? '<div style="font-size:13px;color:#c2185b;">ウェイト適用は更新反映待ちです。10分ほど待って再読み込みしてね（置く・回す・プレビューは使えます）</div>' : ""}
+        <div style="display:flex;gap:6px;">
+          <button type="button" data-bone-action="weight-apply" style="${btnStyle};flex:1;"
+            ${bone.locked || !boneEditor.weightReady || !weightPreview?.parts.length ? "disabled" : ""}>🎨 ウェイトを適用</button>
+          <button type="button" data-bone-action="weight-cancel" style="${btnStyle};flex:1;">✕ キャンセル</button>
+        </div>`}
       </div>` : ""}
       <div style="font-size:12px;color:#888;line-height:1.5;">
         ${boneEditor.mode === "place"
           ? "置くモードは元の姿勢で表示中（角度は保持されます）。"
-          : "回すモードでは角度だけが変わります。"}
-        パーツが曲がるのは次の段階から。非表示にしても骨データは消えません。
+          : boneEditor.mode === "weight"
+            ? "ウェイトモードはプレビュー中は実データを変えません。適用して初めて頂点に書き込まれます（Undo1回で戻せます）。"
+            : "回すモードでは角度だけが変わります。"}
+        非表示の骨もスキニングは有効です。非表示にしても骨・ウェイトデータは消えません。
       </div>`;
 
     panel.querySelectorAll("[data-bone-select]").forEach(element => {
       element.addEventListener("click", () => {
         if (!guardReady()) return;
         finishSliderSession(false);
+        restoreTestAngle();
+        if (boneEditor.weight) boneEditor.weight.previewKey = null;
         state.selectedBoneId = element.dataset.boneSelect;
         boneEditor.confirmDeleteId = null;
         refresh();
@@ -409,6 +683,59 @@ export function initializeBoneUI(state) {
     angleSlider?.addEventListener("pointercancel", () => finishSliderSession(true));
     angleSlider?.addEventListener("lostpointercapture", () => finishSliderSession(true));
 
+    const weightChildren = panel.querySelector(".bone-weight-children");
+    weightChildren?.addEventListener("change", () => {
+      weightState().includeChildren = weightChildren.checked;
+      refresh();
+      state.requestRender?.();
+    });
+    panel.querySelectorAll(".bone-weight-part").forEach(element => {
+      element.addEventListener("change", () => {
+        const weight = weightState();
+        if (weight.partIds === null) {
+          weight.partIds = new Set(selectedWeightRows().map(row => row.part.id));
+        }
+        if (element.checked) weight.partIds.add(element.value);
+        else weight.partIds.delete(element.value);
+        refresh();
+        state.requestRender?.();
+      });
+    });
+    const spreadSlider = panel.querySelector(".bone-weight-spread");
+    spreadSlider?.addEventListener("input", () => {
+      // input中はパネル再構築しない（指ドラッグが切れるため）。
+      const weight = weightState();
+      weight.spread = Number(spreadSlider.value) || 1;
+      const label = panel.querySelector(".bone-weight-spread-value");
+      if (label) label.textContent = weight.spread.toFixed(1);
+      const preview = computeWeightPreview();
+      const previewBox = panel.querySelector(".bone-weight-preview");
+      if (previewBox && preview) {
+        previewBox.textContent =
+          `プレビュー: 対象${preview.parts.length}パーツ／頂点${preview.vertexCount}個中ウェイト付き${preview.weightedCount}個／最大ウェイト${preview.maxWeight.toFixed(2)}。キャンバスの色付き点がヒートマップです（赤いほど強く骨についてきます）`;
+      }
+      state.requestRender?.();
+    });
+    spreadSlider?.addEventListener("change", () => refresh());
+    const testSlider = panel.querySelector(".bone-weight-test");
+    testSlider?.addEventListener("input", () => {
+      // テスト角度はプレビュー専用。元角度を保持し、適用／キャンセル／
+      // モード切替で必ず戻す。履歴には記録しない。
+      if (!bone || bone.locked) return;
+      const weight = weightState();
+      if (weight.baseRotation === null || weight.testBoneId !== bone.id) {
+        restoreTestAngle();
+        weight.baseRotation = wrapBoneAngle(bone.rotation);
+        weight.testBoneId = bone.id;
+      }
+      weight.testAngle = Number(testSlider.value) || 0;
+      setBoneRotation(bones, bone.id,
+        wrapBoneAngle(weight.baseRotation + weight.testAngle));
+      const label = panel.querySelector(".bone-weight-test-value");
+      if (label) label.textContent = `${Math.round(weight.testAngle)}°`;
+      state.requestRender?.();
+    });
+
     const nameInput = panel.querySelector(".bone-name");
     nameInput?.addEventListener("change", () => {
       if (!guardReady()) return;
@@ -455,11 +782,13 @@ export function initializeBoneUI(state) {
   function handleAction(action) {
     const bones = ensureBones(state);
     const bone = selectedBone(state);
-    if (action === "mode-place" || action === "mode-rotate") {
+    if (["mode-place", "mode-rotate", "mode-weight"].includes(action)) {
       finishSliderSession(false);
+      restoreTestAngle(); // モード切替でテスト角度を必ず戻す
       boneEditor.rotateStart = null;
-      boneEditor.mode = action === "mode-rotate" ? "rotate" : "place";
-      if (boneEditor.mode === "rotate") {
+      boneEditor.mode = action === "mode-rotate" ? "rotate"
+        : action === "mode-weight" ? "weight" : "place";
+      if (boneEditor.mode !== "place") {
         boneEditor.placing = false;
         boneEditor.root = null;
         boneEditor.parentId = null;
@@ -467,6 +796,40 @@ export function initializeBoneUI(state) {
       boneEditor.confirmDeleteId = null;
       refresh();
       setStatus(guidance());
+      state.requestRender?.();
+      return;
+    }
+    if (action === "weight-cancel") {
+      // プレビューは実データを変えていない。テスト角度だけ戻す。
+      restoreTestAngle();
+      refresh();
+      setStatus("ウェイトプレビューをキャンセルしました（何も変わっていません）");
+      state.requestRender?.();
+      return;
+    }
+    if (action === "weight-apply") {
+      if (!guardWeight()) return;
+      if (!bone) return;
+      if (bone.locked) {
+        setStatus("🔒 固定中の骨はウェイト候補から除外されます。🔓にしてから付けてね");
+        return;
+      }
+      restoreTestAngle(); // 適用前に元角度へ戻してから記録する
+      const preview = computeWeightPreview();
+      if (!preview?.parts.length) {
+        setStatus("対象パーツがありません（メッシュ有・🔒でないパーツを選んでね）");
+        refresh();
+        return;
+      }
+      recordHistory(state); // 変更前（Undo1回で戻る）
+      let changed = 0;
+      for (const entry of preview.parts) {
+        changed += applyAutoBoneWeights(entry.mesh, entry.arr) || 0;
+      }
+      recordHistory(state); // 変更後
+      if (state.project) state.project.modified = true;
+      refresh();
+      setStatus(`🎨 ${bone.name}のウェイトを${preview.parts.length}パーツ・頂点${changed}個に適用しました（Undo1回で戻せます）`);
       state.requestRender?.();
       return;
     }
@@ -561,13 +924,16 @@ export function initializeBoneUI(state) {
         refresh();
         return;
       }
+      restoreTestAngle();
       recordHistory(state);
+      const removedWeights = removeBoneWeights(state.meshes || [], bone.id) || 0;
       const reparented = deleteBone(bones, bone.id);
       state.selectedBoneId = null;
       boneEditor.confirmDeleteId = null;
+      if (boneEditor.weight) boneEditor.weight.previewKey = null;
       recordHistory(state);
       refresh();
-      setStatus(`骨を消しました（子骨${reparented}個を付け替え、パーツはそのままです）`);
+      setStatus(`骨を消しました（子骨${reparented}個を付け替え、ウェイトを頂点${removedWeights}個から除去。Undoで骨とウェイトが同時に戻ります）`);
       state.requestRender?.();
     }
   }
@@ -577,6 +943,19 @@ export function initializeBoneUI(state) {
     const bones = ensureBones(state);
     const zoom = state.zoom || 1;
     if (!boneEditor.ready) {
+      setStatus(guidance());
+      return { handled: true, mutated: false };
+    }
+    if (boneEditor.mode === "weight") {
+      const poses = computeBonePoses(bones);
+      const hit = findBoneJointAt(bones, worldX, worldY, JOINT_SCREEN_PX / zoom, poses)
+        || findBoneAt(bones, worldX, worldY, LINE_SCREEN_PX / zoom, poses);
+      if (!hit) return { handled: false, mutated: false };
+      restoreTestAngle();
+      state.selectedBoneId = hit.bone.id;
+      boneEditor.confirmDeleteId = null;
+      if (boneEditor.weight) boneEditor.weight.previewKey = null;
+      refresh();
       setStatus(guidance());
       return { handled: true, mutated: false };
     }
@@ -714,6 +1093,7 @@ export function initializeBoneUI(state) {
   state.cancelBonePlacement = () => {
     // ツール切替: スライダーセッションを確定し、回転開始情報を破棄する。
     finishSliderSession(false);
+    restoreTestAngle(); // ツール切替でもテスト角度を残さない
     boneEditor.rotateStart = null;
     boneEditor.placing = false;
     boneEditor.root = null;
@@ -764,11 +1144,18 @@ export function initializeBoneUI(state) {
       boneEditor.ready &&
       history.BONE_STAGE2 &&
       serializer.BONE_STAGE2);
+    // Stage 3マーカーが無い間はウェイト適用だけ止める（置く・回すは止めない）。
+    boneEditor.weightReady = Boolean(
+      boneEditor.ready &&
+      history.BONE_STAGE3 &&
+      serializer.BONE_STAGE3 &&
+      lightExport.BONE_STAGE3_LIGHT);
     refresh();
     if (!boneEditor.ready) setStatus(guidance());
   }).catch(() => {
     boneEditor.ready = false;
     boneEditor.rotateReady = false;
+    boneEditor.weightReady = false;
     refresh();
     setStatus(guidance());
   });
