@@ -1,8 +1,18 @@
-// ボーン Stage 1/2: データモデル・正規化・FKポーズ計算（純粋関数のみ、DOMなし）
+// ボーン Stage 1/2/5: データモデル・正規化・FKポーズ計算（純粋関数のみ、DOMなし）
 // 骨はパーツに属さない独立コレクション state.bones。
 // 座標はキャンバス座標（レスト姿勢）。rotation は親に対する相対角（度、
 // 時計回り正、0°＝レスト姿勢）。ポーズ座標は保存せず毎回計算する。
-// ウェイトは後続ステージ。
+// Stage 5: パラメータ駆動は描画時オフセット方式。computeBonePoses の
+// rotationOffsets（骨ID→角度オフセット）でだけ実効角度を変え、
+// bone.rotation・レスト座標・ウェイト・履歴には一切書き込まない。
+
+// 分離ガード用マーカー（後続ファイルが namespace import で確認する）。
+export const BONE_STAGE5 = true;
+
+// 1骨あたりのパラメータ駆動オフセット合計の上限（度）。
+// 複数パラメータの加算はオフセット計算側で行い、最終防衛として
+// computeBonePoses でもこの範囲へクランプする。
+export const BONE_ROTATION_OFFSET_LIMIT = 60;
 
 function finiteOr(value, fallback) {
   const number = Number(value);
@@ -215,6 +225,23 @@ export function setBoneRotation(bones, boneId, deg) {
   return true;
 }
 
+// rotationOffsets から1骨分のオフセットを取り出す。
+// Map・プレーンオブジェクトのどちらでも受け付け、異常値・欠落は 0°。
+// 合計は ±BONE_ROTATION_OFFSET_LIMIT へクランプする（最終防衛）。
+// ロック中の骨はパラメータ駆動も停止するため常に 0° を返す
+// （親骨の回転による追随は従来通り効く）。
+function boneRotationOffset(bone, rotationOffsets) {
+  if (!rotationOffsets || bone.locked) return 0;
+  const raw = typeof rotationOffsets.get === "function"
+    ? rotationOffsets.get(bone.id)
+    : rotationOffsets[bone.id];
+  const number = Number(raw);
+  if (!Number.isFinite(number)) return 0;
+  return Math.min(
+    BONE_ROTATION_OFFSET_LIMIT,
+    Math.max(-BONE_ROTATION_OFFSET_LIMIT, number));
+}
+
 // FKポーズを計算する。戻り値は Map<boneId, {rootX, rootY, tipX, tipY,
 // worldRotation}>。レスト座標は書き換えない。
 // 子のポーズ根は親のポーズ変換で自分のレスト根を移すため、親tipと
@@ -222,7 +249,15 @@ export function setBoneRotation(bones, boneId, deg) {
 // 剛体として回る（勝手に接続補正しない）。骨の長さは常に保存される。
 // 祖先含め全て0°の骨はレスト座標をそのまま返し、誤差ゼロで一致する。
 // 循環・壊れた親子データでも無限再帰しない。
-export function computeBonePoses(bones) {
+//
+// Stage 5: rotationOffsets（省略可、Map<boneId, 度> または
+// {boneId: 度}）は描画時だけの角度オフセット。実効ローカル角度は
+// wrapBoneAngle(bone.rotation + クランプ済みオフセット) で、
+// bone.rotation 自体は書き換えない。省略・全て0°なら従来と完全一致し、
+// 恒等ショートカットもそのまま効く。オフセットは骨ごとに1回だけ
+// ローカル角度へ足すため、親子で二重加算にはならない
+// （子のワールド角は祖先の実効角度の和になるのがFKの通常動作）。
+export function computeBonePoses(bones, rotationOffsets = null) {
   const list = (bones || []).filter(
     bone => bone && typeof bone.id === "string" && bone.id);
   const byId = new Map();
@@ -240,7 +275,9 @@ export function computeBonePoses(bones) {
     const rootY = finiteOr(bone.y, 0);
     const tipX = finiteOr(bone.tipX, rootX);
     const tipY = finiteOr(bone.tipY, rootY);
-    const localRotation = wrapBoneAngle(bone.rotation);
+    const localRotation = wrapBoneAngle(
+      finiteOr(bone.rotation, 0) +
+      boneRotationOffset(bone, rotationOffsets));
 
     let parent = bone.parentId ? byId.get(bone.parentId) : null;
     if (parent === bone || (parent && visiting.has(parent.id))) {
