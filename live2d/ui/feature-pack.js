@@ -10,12 +10,12 @@
 
 import { createPart, duplicatePart, setPartVisibility, setPartLocked } from "../parts/part-manager.js?v=10100";
 import { trimAllParts } from "../parts/part-trim.js?v=10100";
-import { recordHistory } from "../core/history-manager.js?v=10100";
+import { recordHistory } from "../core/history-manager.js?v=11700";
 import {
   applyChatRigPreset,
   downloadChatCharacter
-} from "../core/chat-link.js?v=11000";
-import { normalizeExportPose } from "../core/project-serializer.js?v=10100";
+} from "../core/chat-link.js?v=11700";
+import { normalizeExportPose } from "../core/project-serializer.js?v=11700";
 import { ensureGuideAlignButton, ensureManualGuideButton } from "./guide-align.js?v=11100";
 import { openStage2Modal } from "./stage2-extract.js?v=10200";
 import { openMouthSplitModal } from "./mouth-split.js?v=11000";
