@@ -2,7 +2,7 @@
 import {
   downloadProjectFile,
   readProjectFile
-} from "./project-serializer.js?v=10100";
+} from "./project-serializer.js?v=11700";
 
 export function initializeProjectControls(
   state,
