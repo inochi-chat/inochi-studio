@@ -1,5 +1,5 @@
 
-import { createGeometry } from "../objects/object-factory.js";
+import { createGeometry } from "../objects/object-factory.js?v=100";
 
 import {
   createAddObjectCommand,
@@ -7,13 +7,13 @@ import {
   createDeleteObjectsCommand,
   createDuplicateObjectCommand,
   createDuplicateObjectsCommand
-} from "../history/object-commands.js?v=4";
+} from "../history/object-commands.js?v=100";
 
 import {
   createGroupCommand,
   createUngroupCommand,
   createDeleteGroupCommand
-} from "../history/group-commands.js";
+} from "../history/group-commands.js?v=100";
 
 export function createObjectActions({
   objectManager,
