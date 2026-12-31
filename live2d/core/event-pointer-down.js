@@ -80,6 +80,12 @@ export function handlePointerDown(
     interaction.draggingBone = false;
     interaction.boneId = null;
     interaction.boneJoint = null;
+    // Stage 4: 2本目が入ったら未確定の手動ウェイトストロークは破棄
+    // （差分方式のため実データは無変更。古いbone-uiでも落ちない）。
+    if (interaction.weightPainting) {
+      interaction.weightPainting = false;
+      try { state.cancelBoneWeightBrush?.(); } catch {}
+    }
     // 最小修正: 2本目が入ったら未確定の配置タップはキャンセル。
     interaction.pendingBoneTap = null;
 
@@ -458,6 +464,35 @@ export function handlePointerDown(
 
   // ボーン Stage 1: 骨の配置タップ・選択・関節ドラッグ開始
   if (tool === "bone") {
+    // Stage 4: 手動ウェイトブラシON時は骨選択・配置・空白パンより
+    // 塗りを優先する（骨の上でも塗れる。対象骨切替はパネル一覧）。
+    // 入口が無い古いbone-uiキャッシュでは従来動作に落とす。
+    let weightBrushActive = false;
+    try { weightBrushActive = state.isBoneWeightBrushActive?.() === true; }
+    catch { weightBrushActive = false; }
+    if (weightBrushActive) {
+      event.preventDefault();
+      const worldX = (point.x - (state.panX || 0)) / zoom;
+      const worldY = (point.y - (state.panY || 0)) / zoom;
+      let result = null;
+      try {
+        result = state.beginBoneWeightBrush?.({
+          screenX: point.x, screenY: point.y, worldX, worldY
+        });
+      } catch { result = null; }
+      if (result?.handled) {
+        interaction.weightPainting = true;
+        interaction.dragging = true;
+        interaction.pendingBoneTap = null;
+        interaction.pendingBlankPan = null;
+      } else {
+        // 開始できなかった理由はbone-ui側で表示済み。骨選択へは落とさない。
+        interaction.weightPainting = false;
+        interaction.dragging = false;
+      }
+      render();
+      return;
+    }
     // 最小修正: 配置の確定は pointerup（移動6px未満のタップのみ）。
     // pointerdown では候補を記録するだけにして、ピンチ開始・空白パンで
     // 意図しない骨が作られないようにする。確定処理は event-manager。
