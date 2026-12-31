@@ -1,9 +1,9 @@
 
-import { createObjectSelection } from "../selection/object-selection.js";
-import { createMultiSelection } from "../selection/multi-selection.js";
-import { createMultiSelectionVisual } from "../selection/multi-selection-visual.js";
-import { createMultiSelectionController } from "../selection/multi-selection-controller.js";
-import { createMultiSelectionMode } from "../selection/multi-selection-mode.js";
+import { createObjectSelection } from "../selection/object-selection.js?v=100";
+import { createMultiSelection } from "../selection/multi-selection.js?v=100";
+import { createMultiSelectionVisual } from "../selection/multi-selection-visual.js?v=100";
+import { createMultiSelectionController } from "../selection/multi-selection-controller.js?v=100";
+import { createMultiSelectionMode } from "../selection/multi-selection-mode.js?v=100";
 
 export function createSelectionSystem({
   objectManager,
