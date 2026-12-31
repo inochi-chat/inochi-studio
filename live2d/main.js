@@ -1,7 +1,7 @@
 
 import { createEditorState } from "./core/editor-state.js?v=10100";
-import { initializeEditor } from "./core/editor-init.js?v=11500";
-import { renderCanvas } from "./canvas/canvas-renderer.js?v=11500";
+import { initializeEditor } from "./core/editor-init.js?v=11600";
+import { renderCanvas } from "./canvas/canvas-renderer.js?v=11600";
 
 import { initializePhysicsManager } from "./physics/physics-manager.js?v=10100";
 import { initializePhysicsUI } from "./physics/physics-ui.js?v=10100";
@@ -50,7 +50,7 @@ import { initializeInpaint } from "./ui/inpaint.js?v=10100";
 
 import { initializeSelectTools } from "./ui/select-tools.js?v=10100";
 import { initializePartWand } from "./ui/part-wand.js?v=10100";
-import { initializePartExport } from "./ui/part-export.js?v=10100";
+import { initializePartExport } from "./ui/part-export.js?v=11600";
 import { initializeScaleTool } from "./ui/scale-tool.js?v=10100";
 
 import { initializeMeshPoints } from "./ui/mesh-points.js?v=10100";
