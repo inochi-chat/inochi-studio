@@ -66,6 +66,7 @@ export function initializeEditorEvents(state) {
     draggingBone: false,
     boneId: null,
     boneJoint: null,
+    weightPainting: false,
     painting: false,
     paintPartId: null,
     masking: false,
@@ -97,12 +98,19 @@ export function initializeEditorEvents(state) {
   state.requestRender = render;
 
   function updateBrushCursor(point) {
+    // Stage 4: 手動ウェイトブラシ中もカーソル表示対象にする
+    // （実際のブラシ円リングはbone-ui側が描く）。
+    let weightBrushActive = false;
+    try { weightBrushActive = state.isBoneWeightBrushActive?.() === true; }
+    catch { weightBrushActive = false; }
     state.brushCursor = {
       x: point.x,
       y: point.y,
       visible:
         state.activeTool === "brush" ||
-        state.activeTool === "mask"
+        state.activeTool === "mask" ||
+        interaction.weightPainting ||
+        weightBrushActive
     };
   }
 
@@ -198,6 +206,7 @@ export function initializeEditorEvents(state) {
     const isEditingVertex =
       interaction.draggingWarp ||
       interaction.draggingBone ||
+      interaction.weightPainting ||
       Boolean(state.meshEditor?.dragging);
 
     if (isEditTool && !isEditingVertex) {
@@ -218,6 +227,13 @@ export function initializeEditorEvents(state) {
   canvas.addEventListener("pointermove", event => {
     if (interaction.pinching) {
       interaction.pendingBlankPan = null;
+      return;
+    }
+
+    // Stage 4: 塗り中は空白パンに奪わせない（通常move側で塗りを続ける）。
+    if (interaction.weightPainting) {
+      interaction.pendingBlankPan = null;
+      interaction.pendingBoneTap = null;
       return;
     }
 
@@ -311,6 +327,23 @@ export function initializeEditorEvents(state) {
   });
 
   function stopDragging(event) {
+    // Stage 4: 手動ウェイトはpointerupでのみ確定（Undo1回はbone-ui側）。
+    // pointercancel / lostpointercapture / ピンチ中は差分破棄＝無変更。
+    // lostpointercaptureがpointerup後に来ても、フラグ済みで二重確定しない。
+    if (interaction.weightPainting) {
+      interaction.weightPainting = false;
+      interaction.pendingBlankPan = null;
+      interaction.pendingBoneTap = null;
+      try {
+        if (event.type === "pointerup" && !interaction.pinching &&
+            state.activeTool === "bone") {
+          state.finishBoneWeightBrush?.();
+        } else {
+          state.cancelBoneWeightBrush?.();
+        }
+      } catch {}
+    }
+
     if (interaction.pendingBlankPan?.pointerId === event.pointerId) {
       interaction.pendingBlankPan = null;
     }
@@ -359,7 +392,8 @@ export function initializeEditorEvents(state) {
   canvas.addEventListener("lostpointercapture", stopDragging);
 
   canvas.addEventListener("pointerleave", () => {
-    if (interaction.painting || interaction.masking) return;
+    if (interaction.painting || interaction.masking ||
+        interaction.weightPainting) return;
 
     if (state.brushCursor) {
       state.brushCursor.visible = false;
