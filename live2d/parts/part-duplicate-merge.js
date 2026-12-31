@@ -502,7 +502,7 @@ export function openDuplicateMergeDialog(state, options = {}) {
     let rendered;
     try {
       const renderer = await import(
-        "../canvas/part-renderer.js?v=11500");
+        "../canvas/part-renderer.js?v=11600");
       rendered = await renderDuplicateMerge(
         state, plan, renderer.drawPartsSubset);
     } catch (error) {
