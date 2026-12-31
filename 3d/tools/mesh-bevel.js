@@ -5,7 +5,7 @@ import {
   getSelectedFaceBoundary,
   buildBoundaryLoops,
   getBoundaryPositions
-} from "./mesh-inset.js";
+} from "./mesh-inset.js?v=100";
 
 // -------------------------
 // Face information
