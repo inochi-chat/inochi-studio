@@ -18,8 +18,8 @@ import {
   computeBonePoses,
   wrapBoneAngle,
   setBoneRotation
-} from "./bone-model.js?v=11300";
-import { recordHistory } from "../core/history-manager.js?v=10100";
+} from "./bone-model.js?v=11700";
+import { recordHistory } from "../core/history-manager.js?v=11700";
 import {
   normalizeMeshesBoneWeights,
   removeBoneWeights,
@@ -28,16 +28,16 @@ import {
   applyAutoBoneWeights,
   hasBoneWeights,
   skinMeshVertices
-} from "./bone-skinning.js?v=11600";
+} from "./bone-skinning.js?v=11700";
 // Stage 4: 新関数は名前空間経由で確認する。古い bone-skinning が
 // キャッシュに残っていても名前付き import でモジュール全体が落ちず、
 // 手動モードだけ止める分離ガードにできる。
-import * as boneSkinning from "./bone-skinning.js?v=11600";
+import * as boneSkinning from "./bone-skinning.js?v=11700";
 // Stage 5: 連動の新関数・マーカーは名前空間経由で確認する。古い
 // parameter-binding / bone-model がキャッシュに残っていても名前付き
 // import でモジュール全体が落ちず、連動モードだけ止める分離ガードにする。
-import * as boneModel from "./bone-model.js?v=11300";
-import * as parameterBinding from "../parameters/parameter-binding.js?v=10100";
+import * as boneModel from "./bone-model.js?v=11700";
+import * as parameterBinding from "../parameters/parameter-binding.js?v=11700";
 
 function linkFns() {
   const names = ["createBinding", "removeBinding", "setBindingEnabled",
@@ -2017,9 +2017,9 @@ export function initializeBoneUI(state) {
   // 保存・履歴側が新版に更新されているか確認（キャッシュ待ち対策）。
   // 古いままだと骨が保存で消えるため、配置を止めて知らせる。
   Promise.all([
-    import("../core/history-manager.js?v=10100"),
-    import("../core/project-serializer.js?v=10100"),
-    import("../ui/light-export.js?v=10100")
+    import("../core/history-manager.js?v=11700"),
+    import("../core/project-serializer.js?v=11700"),
+    import("../ui/light-export.js?v=11700")
   ]).then(([history, serializer, lightExport]) => {
     boneEditor.ready = Boolean(
       history.BONE_STAGE1 &&
