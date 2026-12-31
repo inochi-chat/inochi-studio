@@ -1,4 +1,4 @@
-import { renderCanvas } from "../canvas/canvas-renderer.js?v=11600";
+import { renderCanvas } from "../canvas/canvas-renderer.js?v=11700";
 import { selectPart } from "../parts/part-manager.js?v=10100";
 
 import {
@@ -18,7 +18,7 @@ import {
   endMaskStroke
 } from "../painting/mask-manager.js?v=10100";
 
-import { recordHistory } from "./history-manager.js?v=10100";
+import { recordHistory } from "./history-manager.js?v=11700";
 import {
   getCanvasPoint,
   screenToPartLocal
