@@ -1,4 +1,6 @@
-// ボーン Stage 1/2/3/4: 🦴骨ツール（配置・FK回転・自動/手動ウェイト・パネル・描画）
+// ボーン Stage 1/2/3/4/5: 🦴骨ツール（配置・FK回転・自動/手動ウェイト・連動・パネル・描画）
+// 「🔗連動」はパラメータ値から描画時オフセットを計算するだけで、
+// bone.rotation・レスト座標・ウェイトは書き換えない（基準値で0°）。
 // 「✏️置く」はレスト姿勢の配置編集、「🔄回す」は角度だけを変える。
 // 「🎨ウェイト」自動はプレビュー→適用、手動ブラシは差分→指を離して一括適用。
 // どちらも確定までは実データを書き換えない。
@@ -31,6 +33,26 @@ import {
 // キャッシュに残っていても名前付き import でモジュール全体が落ちず、
 // 手動モードだけ止める分離ガードにできる。
 import * as boneSkinning from "./bone-skinning.js?v=11600";
+// Stage 5: 連動の新関数・マーカーは名前空間経由で確認する。古い
+// parameter-binding / bone-model がキャッシュに残っていても名前付き
+// import でモジュール全体が落ちず、連動モードだけ止める分離ガードにする。
+import * as boneModel from "./bone-model.js?v=11300";
+import * as parameterBinding from "../parameters/parameter-binding.js?v=10100";
+
+function linkFns() {
+  const names = ["createBinding", "removeBinding", "setBindingEnabled",
+    "setBindingRange", "computeBoneRotationOffsets"];
+  return parameterBinding.BONE_BINDING_STAGE5 === true &&
+      boneModel.BONE_STAGE5 === true &&
+      names.every(name => typeof parameterBinding[name] === "function")
+    ? parameterBinding : null;
+}
+
+function escHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, ch => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[ch]));
+}
 
 function manualWeightFns() {
   const names = ["manualWeightState", "buildManualWeightDiff",
@@ -53,6 +75,8 @@ function editor(state) {
       rotateReady: false, // Stage 2マーカー確認完了まで回転だけ fail-closed
       weightReady: false, // Stage 3マーカー確認完了までウェイト適用だけ fail-closed
       manualReady: false, // Stage 4新関数確認完了まで手動モードだけ fail-closed
+      linkReady: false, // Stage 5マーカー確認完了まで連動モードだけ fail-closed
+      link: null, // Stage 5連動フォーム状態（保存対象ではない）
       mode: "place",
       rotateStart: null,
       sliderSession: null,
@@ -61,10 +85,14 @@ function editor(state) {
   }
   // 旧版で作られた編集状態にも不足項目を補う（保存対象ではない）。
   const boneEditor = state.boneEditor;
-  if (!["place", "rotate", "weight"].includes(boneEditor.mode)) boneEditor.mode = "place";
+  if (!["place", "rotate", "weight", "link"].includes(boneEditor.mode)) boneEditor.mode = "place";
   if (boneEditor.rotateReady === undefined) boneEditor.rotateReady = false;
   if (boneEditor.weightReady === undefined) boneEditor.weightReady = false;
   boneEditor.manualReady = manualWeightFns() !== null;
+  if (boneEditor.linkReady === undefined) boneEditor.linkReady = false;
+  // 同期マーカーが揃えば即有効。serializer側は非同期確認で後から絞る。
+  if (linkFns()) boneEditor.linkReady = true;
+  if (boneEditor.link === undefined) boneEditor.link = null;
   if (boneEditor.weight === undefined) boneEditor.weight = null;
   if (boneEditor.rotateStart === undefined) boneEditor.rotateStart = null;
   if (boneEditor.sliderSession === undefined) boneEditor.sliderSession = null;
@@ -104,10 +132,21 @@ export function drawBones(state, context) {
   const panX = state.panX || 0;
   const panY = state.panY || 0;
   const toScreen = (x, y) => ({ x: x * zoom + panX, y: y * zoom + panY });
-  // 回す／ウェイトモードはポーズ表示。置くモードは常にレスト表示。
-  const poses = ["rotate", "weight"].includes(state.boneEditor?.mode)
-    ? computeBonePoses(bones)
+  // 回す／ウェイト／連動モードはポーズ表示。置くモードは常にレスト表示。
+  // Stage 5: 連動オフセットは描画時だけ足す（保存ポーズは不変）。
+  // 古いキャッシュではオフセットなしの従来表示に落とす。
+  let linkOffsets = null;
+  const linkModule = linkFns();
+  if (linkModule && state.boneEditor?.linkReady !== false) {
+    try { linkOffsets = linkModule.computeBoneRotationOffsets(state); }
+    catch { linkOffsets = null; }
+  }
+  const poses = ["rotate", "weight", "link"].includes(state.boneEditor?.mode)
+    ? computeBonePoses(bones, linkOffsets)
     : null;
+  const linkedBoneIds = new Set((state.bindings || [])
+    .filter(binding => binding?.targetType === "bone" && binding.enabled !== false)
+    .map(binding => binding.targetId));
 
   context.save();
   for (const bone of bones) {
@@ -115,7 +154,9 @@ export function drawBones(state, context) {
     const root = toScreen(pose ? pose.rootX : bone.x, pose ? pose.rootY : bone.y);
     const tip = toScreen(pose ? pose.tipX : bone.tipX, pose ? pose.tipY : bone.tipY);
     const selected = bone.id === state.selectedBoneId;
-    const color = bone.locked ? "#888888" : selected ? "#ff4d8d" : "#1faa59";
+    // 連動ありの骨は紫、選択中はピンク、🔒は灰色で区別する。
+    const color = bone.locked ? "#888888" : selected ? "#ff4d8d"
+      : linkedBoneIds.has(bone.id) ? "#7b1fa2" : "#1faa59";
     context.globalAlpha = bone.visible === false ? 0.3 : 0.9;
 
     const dx = tip.x - root.x;
@@ -322,6 +363,89 @@ export function initializeBoneUI(state) {
     setStatus("手動ブラシの更新反映待ちです。10分ほど待って画面を再読み込みしてね（自動ウェイト・置く・回すは使えます）");
     return false;
   }
+
+  // Stage 5: 連動マーカー未確認の間は連動モードだけ止める。
+  // 置く／回す／ウェイトは止めない。
+  function guardLink() {
+    if (!guardReady()) return false;
+    if (boneEditor.linkReady && linkFns()) return true;
+    refresh();
+    setStatus("連動機能の更新反映待ちです。10分ほど待って画面を再読み込みしてね（置く・回す・ウェイトは使えます）");
+    return false;
+  }
+
+  // ---- Stage 5 連動フォーム（保存対象ではない編集状態） ----
+  function linkState() {
+    if (!boneEditor.link) {
+      boneEditor.link = {
+        parameterId: null, outputMin: -10, outputMax: 10, session: null
+      };
+    }
+    const link = boneEditor.link;
+    if (!Number.isFinite(link.outputMin)) link.outputMin = -10;
+    if (!Number.isFinite(link.outputMax)) link.outputMax = 10;
+    if (link.session === undefined) link.session = null;
+    return link;
+  }
+
+  function boneBindingsOf(boneId) {
+    return (state.bindings || []).filter(binding =>
+      binding?.targetType === "bone" && binding.targetId === boneId);
+  }
+
+  function parameterOf(parameterId) {
+    return (state.parameters || []).find(item => item.id === parameterId) || null;
+  }
+
+  function linkBindingFor(boneId, parameterId) {
+    return boneBindingsOf(boneId).find(
+      binding => binding.parameterId === parameterId) || null;
+  }
+
+  // 現在の連動オフセット（度）。ガード未通過・異常時は0。
+  function linkOffsetOf(boneId) {
+    const fns = linkFns();
+    if (!fns || !boneEditor.linkReady) return 0;
+    try {
+      const offsets = fns.computeBoneRotationOffsets(state);
+      const value = offsets?.get?.(boneId);
+      return Number.isFinite(value) ? value : 0;
+    } catch { return 0; }
+  }
+
+  // 同じパラメータに既存のパーツ等連動があると二重に動く。止めずに知らせる。
+  function doubleDriveNames(parameterId) {
+    return (state.bindings || [])
+      .filter(binding => binding && binding.parameterId === parameterId &&
+        binding.targetType !== "bone" && binding.enabled !== false)
+      .map(binding => {
+        const target = binding.targetType === "part"
+          ? (state.parts || []).find(item => item.id === binding.targetId)
+          : binding.targetType === "deformer"
+            ? (state.deformers || []).find(item => item.id === binding.targetId)
+            : (state.meshes || []).find(item => item.id === binding.targetId);
+        return target?.name || binding.targetId;
+      });
+  }
+
+  // 角度スライダー1操作＝Undo1回（回すモードのセッション方式と同じ）。
+  function finishLinkSession(refreshPanel = true) {
+    const link = boneEditor.link;
+    const session = link?.session;
+    if (!session) return false;
+    link.session = null;
+    const binding = (state.bindings || []).find(
+      item => item.id === session.bindingId);
+    if (binding && (binding.outputMin !== session.startMin ||
+        binding.outputMax !== session.startMax)) {
+      recordHistory(state);
+      if (state.project) state.project.modified = true;
+    }
+    if (refreshPanel) refresh();
+    state.requestRender?.();
+    return true;
+  }
+  state.finishBoneLinkSession = finishLinkSession;
 
   // ---- Stage 3 ウェイトプレビュー（実データ無変更） ----
   function weightState() {
@@ -739,14 +863,29 @@ export function initializeBoneUI(state) {
       }
       return `🎨 ${weightBone.name}: 対象パーツと広さを決めてプレビューを見てから適用してね`;
     }
+    if (boneEditor.mode === "link") {
+      if (!boneEditor.linkReady || !linkFns()) {
+        return `連動機能の更新反映待ちです（骨 ${count}個）。置く・回す・ウェイトは使えます`;
+      }
+      const linkBone = selectedBone(state);
+      if (!linkBone) return `連動させる骨を選んでね（骨 ${count}個）`;
+      const offset = linkOffsetOf(linkBone.id);
+      return `🔗 ${linkBone.name}: 連動${boneBindingsOf(linkBone.id).length}件` +
+        (offset ? `／今の連動オフセット ${Math.round(offset)}°` : "") +
+        (linkBone.locked ? "（🔒固定中は駆動しません）" : "") +
+        "。パラメータを選んで角度を決めてね（基準値では0°）";
+    }
     if (boneEditor.mode === "rotate") {
       if (!boneEditor.rotateReady) {
         return `回転機能の更新反映待ちです（骨 ${count}個）。置く・編集は使えます`;
       }
       const rotateBone = selectedBone(state);
-      return rotateBone
-        ? `🔄 ${rotateBone.name}: ${Math.round(wrapBoneAngle(rotateBone.rotation))}°。スライダーか骨の線ドラッグで回せます`
-        : `骨を選んで回してね（骨 ${count}個）`;
+      if (!rotateBone) return `骨を選んで回してね（骨 ${count}個）`;
+      const hand = Math.round(wrapBoneAngle(rotateBone.rotation));
+      const offset = Math.round(linkOffsetOf(rotateBone.id));
+      return offset
+        ? `🔄 ${rotateBone.name}: 手${hand}°＋連動${offset}°＝実効${Math.round(wrapBoneAngle(hand + offset))}°。スライダーは手の角度だけを変えます`
+        : `🔄 ${rotateBone.name}: ${hand}°。スライダーか骨の線ドラッグで回せます`;
     }
     if (boneEditor.placing && !boneEditor.root) {
       return `①根をタップしてね（骨 ${count}個）`;
@@ -798,6 +937,17 @@ export function initializeBoneUI(state) {
     const childCount = bone ? boneChildren(bones, bone.id).length : 0;
     const confirming = bone && boneEditor.confirmDeleteId === bone.id;
     const weight = boneEditor.mode === "weight" ? weightState() : null;
+    const link = boneEditor.mode === "link" ? linkState() : null;
+    const linkParameters = link ? (state.parameters || []) : [];
+    if (link && bone && !parameterOf(link.parameterId)) {
+      link.parameterId = linkParameters[0]?.id || null;
+    }
+    const linkBinding = link && bone
+      ? linkBindingFor(bone.id, link.parameterId) : null;
+    const linkMin = linkBinding ? linkBinding.outputMin : link?.outputMin;
+    const linkMax = linkBinding ? linkBinding.outputMax : link?.outputMax;
+    const linkDouble = link && link.parameterId
+      ? doubleDriveNames(link.parameterId) : [];
     const weightRows = weight ? weightPartRows() : [];
     const weightPreview = weight && weight.subMode !== "manual" &&
         bone && !bone.locked
@@ -825,6 +975,7 @@ export function initializeBoneUI(state) {
         <button type="button" data-bone-action="mode-place" style="${btnStyle};flex:1;${boneEditor.mode === "place" ? "border-color:#ff4d8d;color:#ff4d8d;font-weight:bold;" : ""}">✏️ 置く</button>
         <button type="button" data-bone-action="mode-rotate" style="${btnStyle};flex:1;${boneEditor.mode === "rotate" ? "border-color:#ff4d8d;color:#ff4d8d;font-weight:bold;" : ""}">🔄 回す</button>
         <button type="button" data-bone-action="mode-weight" style="${btnStyle};flex:1;${boneEditor.mode === "weight" ? "border-color:#ff4d8d;color:#ff4d8d;font-weight:bold;" : ""}">🎨 ウェイト</button>
+        <button type="button" data-bone-action="mode-link" style="${btnStyle};flex:1;${boneEditor.mode === "link" ? "border-color:#ff4d8d;color:#ff4d8d;font-weight:bold;" : ""}">🔗 連動</button>
       </div>
       ${boneEditor.mode === "place" ? `
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;">
@@ -840,7 +991,7 @@ export function initializeBoneUI(state) {
             <div style="display:flex;align-items:center;gap:4px;margin-left:${depthOf(item) * 16}px;">
               <button type="button" data-bone-select="${item.id}"
                 style="${btnStyle};flex:1;text-align:left;${item.id === state.selectedBoneId ? "border-color:#ff4d8d;color:#ff4d8d;font-weight:bold;" : ""}">
-                🦴 ${item.name}${wrapBoneAngle(item.rotation) !== 0 ? `　${Math.round(wrapBoneAngle(item.rotation))}°` : ""}${item.locked ? " 🔒" : ""}${item.visible === false ? "（非表示）" : ""}
+                🦴 ${item.name}${wrapBoneAngle(item.rotation) !== 0 ? `　${Math.round(wrapBoneAngle(item.rotation))}°` : ""}${boneBindingsOf(item.id).length ? " 🔗" : ""}${item.locked ? " 🔒" : ""}${item.visible === false ? "（非表示）" : ""}
               </button>
               <button type="button" data-bone-visible="${item.id}" aria-label="表示切替" style="${btnStyle}">${item.visible === false ? "🙈" : "👁"}</button>
               <button type="button" data-bone-lock="${item.id}" aria-label="ロック切替" style="${btnStyle}">${item.locked ? "🔒" : "🔓"}</button>
@@ -848,8 +999,9 @@ export function initializeBoneUI(state) {
       </div>
       ${bone && boneEditor.mode === "rotate" ? `
       <div style="display:flex;flex-direction:column;gap:6px;margin:6px 0;">
-        <div style="font-size:14px;">🦴 ${bone.name} の角度
+        <div style="font-size:14px;">🦴 ${bone.name} の手の角度
           <span class="bone-angle-value" style="font-weight:bold;">${Math.round(wrapBoneAngle(bone.rotation))}°</span>
+          ${linkOffsetOf(bone.id) ? `<span style="font-size:13px;">＋連動${Math.round(linkOffsetOf(bone.id))}°＝実効${Math.round(wrapBoneAngle(wrapBoneAngle(bone.rotation) + linkOffsetOf(bone.id)))}°</span>` : ""}
         </div>
         <input type="range" class="bone-angle" min="-180" max="180" step="1"
           value="${Math.round(wrapBoneAngle(bone.rotation))}"
@@ -866,8 +1018,8 @@ export function initializeBoneUI(state) {
       </div>` : ""}
       ${boneEditor.mode === "rotate" ? `
       <div style="display:flex;flex-direction:column;gap:6px;margin:6px 0;">
-        <button type="button" data-bone-action="angle-all-zero" style="${btnStyle}" ${boneEditor.rotateReady ? "" : "disabled"}>全部の骨を0°に戻す</button>
-        <div style="font-size:12px;color:#888;line-height:1.5;">骨の線をドラッグしても回せます。🔒の骨は角度固定（親を回すとついて回ります）。</div>
+        <button type="button" data-bone-action="angle-all-zero" style="${btnStyle}" ${boneEditor.rotateReady ? "" : "disabled"}>全部の骨の手の角度を0°に戻す</button>
+        <div style="font-size:12px;color:#888;line-height:1.5;">骨の線をドラッグしても回せます。🔒の骨は角度固定（親を回すとついて回ります）。🔗連動のオフセットはそのままです（基準値に戻すと0°になります）。</div>
       </div>` : ""}
       ${bone && boneEditor.mode === "place" ? `
       <div style="display:flex;flex-direction:column;gap:6px;margin:6px 0;">
@@ -886,8 +1038,8 @@ export function initializeBoneUI(state) {
         <button type="button" data-bone-action="delete"
           style="${btnStyle};${confirming ? "background:#ffe3ec;border-color:#ff4d8d;color:#c2185b;font-weight:bold;" : ""}">
           ${confirming
-            ? `本当に消す？子骨${childCount}個は親へ付け替わり、この骨のウェイトも頂点から除去されます（Undoで骨とウェイトが同時に戻ります）`
-            : `🗑 この骨を消す（子骨${childCount}個・ウェイトも除去）`}
+            ? `本当に消す？子骨${childCount}個は親へ付け替わり、この骨のウェイトと連動${boneBindingsOf(bone.id).length}件も除去されます（Undoで全部同時に戻ります）`
+            : `🗑 この骨を消す（子骨${childCount}個・ウェイト・連動${boneBindingsOf(bone.id).length}件も除去）`}
         </button>
       </div>` : ""}
       ${boneEditor.mode === "weight" ? `
@@ -968,12 +1120,68 @@ export function initializeBoneUI(state) {
         </div>`}
         `}
       </div>` : ""}
+      ${boneEditor.mode === "link" ? `
+      <div style="display:flex;flex-direction:column;gap:6px;margin:6px 0;">
+        ${!boneEditor.linkReady || !linkFns()
+          ? '<div style="font-size:13px;color:#c2185b;">連動機能の更新反映待ちです。10分ほど待って画面を再読み込みしてね（置く・回す・ウェイトは使えます）</div>'
+          : !bone
+            ? '<div style="font-size:13px;color:#888;">連動させる骨を選んでね</div>'
+            : `
+        <div style="font-size:14px;">🔗 対象骨: 🦴 ${escHtml(bone.name)}${bone.locked ? " 🔒（固定中は駆動しません）" : ""}</div>
+        <label style="font-size:13px;">パラメータ
+          <select class="bone-link-parameter" style="width:100%;min-height:44px;font-size:16px;">
+            ${linkParameters.length === 0
+              ? '<option value="">パラメータがありません</option>'
+              : linkParameters.map(parameter => `<option value="${escHtml(parameter.id)}" ${parameter.id === link.parameterId ? "selected" : ""}>${escHtml(parameter.name || parameter.id)}</option>`).join("")}
+          </select>
+        </label>
+        ${linkDouble.length ? `<div style="font-size:13px;color:#c2185b;line-height:1.5;">⚠ このパラメータには既存の連動（${linkDouble.map(escHtml).join("、")}）もあります。骨と合わせて二重に動くことがあります</div>` : ""}
+        <label style="font-size:13px;">最小側の角度 <span class="bone-link-min-value" style="font-weight:bold;">${Math.round(linkMin)}°</span>
+          <input type="range" class="bone-link-min" min="-60" max="60" step="1"
+            value="${Math.round(linkMin)}" style="width:100%;min-height:44px;">
+        </label>
+        <div style="display:flex;gap:6px;">
+          <button type="button" data-bone-link-step="min:-5" style="${btnStyle};flex:1;">最小 −5°</button>
+          <button type="button" data-bone-link-step="min:5" style="${btnStyle};flex:1;">最小 +5°</button>
+        </div>
+        <label style="font-size:13px;">最大側の角度 <span class="bone-link-max-value" style="font-weight:bold;">${Math.round(linkMax)}°</span>
+          <input type="range" class="bone-link-max" min="-60" max="60" step="1"
+            value="${Math.round(linkMax)}" style="width:100%;min-height:44px;">
+        </label>
+        <div style="display:flex;gap:6px;">
+          <button type="button" data-bone-link-step="max:-5" style="${btnStyle};flex:1;">最大 −5°</button>
+          <button type="button" data-bone-link-step="max:5" style="${btnStyle};flex:1;">最大 +5°</button>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:14px;min-height:44px;">
+          <input type="checkbox" class="bone-link-reverse"
+            ${linkMin > linkMax ? "checked" : ""} style="width:24px;height:24px;"> 逆向き
+        </label>
+        ${linkBinding ? `
+        <div style="font-size:13px;">この骨×パラメータの連動があります（${linkBinding.enabled === false ? "無効" : "有効"}）。スライダーで角度を変えられます</div>
+        <div style="display:flex;gap:6px;">
+          <button type="button" data-bone-link-toggle="${linkBinding.id}" style="${btnStyle};flex:1;">${linkBinding.enabled === false ? "有効にする" : "無効にする"}</button>
+          <button type="button" data-bone-link-delete="${linkBinding.id}" style="${btnStyle};flex:1;">🗑 連動を消す</button>
+        </div>` : `
+        <button type="button" data-bone-action="link-create" style="${btnStyle}"
+          ${link.parameterId ? "" : "disabled"}>🔗 連動を作る</button>`}
+        ${boneBindingsOf(bone.id).length ? `
+        <div style="font-size:13px;font-weight:bold;">この骨の連動 ${boneBindingsOf(bone.id).length}件</div>
+        ${boneBindingsOf(bone.id).map(binding => `
+        <div style="display:flex;align-items:center;gap:4px;font-size:13px;">
+          <span style="flex:1;">🔗 ${escHtml(parameterOf(binding.parameterId)?.name || binding.parameterId)}（${Math.round(binding.outputMin)}°〜${Math.round(binding.outputMax)}°${binding.enabled === false ? "・無効" : ""}）</span>
+          <button type="button" data-bone-link-toggle="${binding.id}" style="${btnStyle}">${binding.enabled === false ? "有効" : "無効"}</button>
+          <button type="button" data-bone-link-delete="${binding.id}" style="${btnStyle}">🗑</button>
+        </div>`).join("")}` : ""}
+        `}
+      </div>` : ""}
       <div style="font-size:12px;color:#888;line-height:1.5;">
         ${boneEditor.mode === "place"
           ? "置くモードは元の姿勢で表示中（角度は保持されます）。"
           : boneEditor.mode === "weight"
             ? "ウェイトモードは確定まで実データを変えません。自動は適用、手動は指を離した時に書き込まれます（どちらもUndo1回で戻せます）。"
-            : "回すモードでは角度だけが変わります。"}
+            : boneEditor.mode === "link"
+              ? "連動は基準値で0°、スライダーや自動モーションで骨が回ります。骨の保存角度・ウェイトは変わりません（合計±60°まで、🔒の骨は駆動しません）。"
+              : "回すモードでは手の角度だけが変わります。"}
         非表示の骨もスキニングは有効です。非表示にしても骨・ウェイトデータは消えません。
       </div>`;
 
@@ -981,6 +1189,7 @@ export function initializeBoneUI(state) {
       element.addEventListener("click", () => {
         if (!guardReady()) return;
         finishSliderSession(false);
+        finishLinkSession(false);
         cancelManualStroke(); // 対象変更で未確定ストロークを残さない
         restoreTestAngle();
         if (boneEditor.weight) boneEditor.weight.previewKey = null;
@@ -1145,6 +1354,142 @@ export function initializeBoneUI(state) {
       }
     });
 
+    // ---- Stage 5 連動イベント ----
+    const linkParameterSelect = panel.querySelector(".bone-link-parameter");
+    linkParameterSelect?.addEventListener("change", () => {
+      finishLinkSession(false);
+      const link = linkState();
+      link.parameterId = linkParameterSelect.value || null;
+      const existing = bone ? linkBindingFor(bone.id, link.parameterId) : null;
+      if (existing) {
+        link.outputMin = existing.outputMin;
+        link.outputMax = existing.outputMax;
+      } else {
+        link.outputMin = -10;
+        link.outputMax = 10;
+      }
+      refresh();
+      setStatus(guidance());
+      state.requestRender?.();
+    });
+    for (const side of ["min", "max"]) {
+      const slider = panel.querySelector(`.bone-link-${side}`);
+      slider?.addEventListener("input", () => {
+        // input中はパネル再構築しない（指ドラッグが切れるため）。
+        if (!boneEditor.linkReady || !linkFns() || !bone) return;
+        const link = linkState();
+        const value = Math.max(-60, Math.min(60, Number(slider.value) || 0));
+        const label = panel.querySelector(`.bone-link-${side}-value`);
+        if (label) label.textContent = `${Math.round(value)}°`;
+        const binding = linkBindingFor(bone.id, link.parameterId);
+        if (!binding) {
+          if (side === "min") link.outputMin = value; else link.outputMax = value;
+          return;
+        }
+        if (!link.session) {
+          link.session = {
+            bindingId: binding.id,
+            startMin: binding.outputMin, startMax: binding.outputMax
+          };
+          recordHistory(state); // 変更前を1回だけ
+        }
+        if (link.session.bindingId !== binding.id) return;
+        linkFns().setBindingRange(state, binding.id,
+          binding.inputMin, binding.inputMax,
+          side === "min" ? value : binding.outputMin,
+          side === "max" ? value : binding.outputMax,
+          binding.neutralValue);
+        setStatus(`🔗 ${bone.name}: ${Math.round(binding.outputMin)}°〜${Math.round(binding.outputMax)}°`);
+        state.requestRender?.();
+      });
+      slider?.addEventListener("change", () => finishLinkSession(true));
+      slider?.addEventListener("pointercancel", () => finishLinkSession(true));
+      slider?.addEventListener("lostpointercapture", () => finishLinkSession(true));
+    }
+    panel.querySelectorAll("[data-bone-link-step]").forEach(element => {
+      element.addEventListener("click", () => {
+        if (!guardLink() || !bone) return;
+        const [side, deltaText] = element.dataset.boneLinkStep.split(":");
+        const delta = Number(deltaText) || 0;
+        const link = linkState();
+        const binding = linkBindingFor(bone.id, link.parameterId);
+        const clamp = value => Math.max(-60, Math.min(60, value));
+        if (!binding) {
+          if (side === "min") link.outputMin = clamp(link.outputMin + delta);
+          else link.outputMax = clamp(link.outputMax + delta);
+          refresh();
+          return;
+        }
+        finishLinkSession(false);
+        recordHistory(state);
+        linkFns().setBindingRange(state, binding.id,
+          binding.inputMin, binding.inputMax,
+          side === "min" ? clamp(binding.outputMin + delta) : binding.outputMin,
+          side === "max" ? clamp(binding.outputMax + delta) : binding.outputMax,
+          binding.neutralValue);
+        recordHistory(state);
+        if (state.project) state.project.modified = true;
+        refresh();
+        setStatus(`🔗 ${bone.name}: ${Math.round(binding.outputMin)}°〜${Math.round(binding.outputMax)}°`);
+        state.requestRender?.();
+      });
+    });
+    const linkReverse = panel.querySelector(".bone-link-reverse");
+    linkReverse?.addEventListener("change", () => {
+      if (!guardLink() || !bone) { refresh(); return; }
+      const link = linkState();
+      const binding = linkBindingFor(bone.id, link.parameterId);
+      if (!binding) {
+        [link.outputMin, link.outputMax] = [link.outputMax, link.outputMin];
+        refresh();
+        return;
+      }
+      finishLinkSession(false);
+      recordHistory(state);
+      linkFns().setBindingRange(state, binding.id,
+        binding.inputMin, binding.inputMax,
+        binding.outputMax, binding.outputMin, binding.neutralValue);
+      recordHistory(state);
+      if (state.project) state.project.modified = true;
+      refresh();
+      setStatus(`🔗 ${bone.name}: ${linkReverse.checked ? "逆向きにしました" : "通常向きに戻しました"}`);
+      state.requestRender?.();
+    });
+    panel.querySelectorAll("[data-bone-link-toggle]").forEach(element => {
+      element.addEventListener("click", () => {
+        if (!guardLink()) return;
+        const binding = (state.bindings || []).find(
+          item => item.id === element.dataset.boneLinkToggle);
+        if (!binding) return;
+        finishLinkSession(false);
+        recordHistory(state);
+        linkFns().setBindingEnabled(state, binding.id, binding.enabled === false);
+        recordHistory(state);
+        if (state.project) state.project.modified = true;
+        refresh();
+        setStatus(binding.enabled === false
+          ? "🔗 連動を無効にしました（Undo1回で戻せます）"
+          : "🔗 連動を有効にしました（Undo1回で戻せます）");
+        state.requestRender?.();
+      });
+    });
+    panel.querySelectorAll("[data-bone-link-delete]").forEach(element => {
+      element.addEventListener("click", () => {
+        if (!guardLink()) return;
+        const binding = (state.bindings || []).find(
+          item => item.id === element.dataset.boneLinkDelete);
+        if (!binding) return;
+        finishLinkSession(false);
+        recordHistory(state);
+        linkFns().removeBinding(state, binding.id);
+        recordHistory(state);
+        if (state.project) state.project.modified = true;
+        refresh();
+        setStatus("🗑 連動を消しました（Undo1回で戻せます）");
+        state.requestRender?.();
+      });
+    });
+
     const nameInput = panel.querySelector(".bone-name");
     nameInput?.addEventListener("change", () => {
       if (!guardReady()) return;
@@ -1191,13 +1536,15 @@ export function initializeBoneUI(state) {
   function handleAction(action) {
     const bones = ensureBones(state);
     const bone = selectedBone(state);
-    if (["mode-place", "mode-rotate", "mode-weight"].includes(action)) {
+    if (["mode-place", "mode-rotate", "mode-weight", "mode-link"].includes(action)) {
       finishSliderSession(false);
+      finishLinkSession(false);
       cancelManualStroke(); // モード切替で未確定ストロークを残さない
       restoreTestAngle(); // モード切替でテスト角度を必ず戻す
       boneEditor.rotateStart = null;
       boneEditor.mode = action === "mode-rotate" ? "rotate"
-        : action === "mode-weight" ? "weight" : "place";
+        : action === "mode-weight" ? "weight"
+        : action === "mode-link" ? "link" : "place";
       if (boneEditor.mode !== "place") {
         boneEditor.placing = false;
         boneEditor.root = null;
@@ -1206,6 +1553,42 @@ export function initializeBoneUI(state) {
       boneEditor.confirmDeleteId = null;
       refresh();
       setStatus(guidance());
+      state.requestRender?.();
+      return;
+    }
+    if (action === "link-create") {
+      if (!guardLink()) return;
+      if (!bone) { setStatus("連動させる骨を選んでね"); return; }
+      const link = linkState();
+      const parameter = parameterOf(link.parameterId);
+      if (!parameter) { setStatus("パラメータを選んでね"); return; }
+      if (linkBindingFor(bone.id, parameter.id)) {
+        setStatus(`この骨には「${parameter.name || parameter.id}」の連動がすでにあります。角度はスライダーで変えてね`);
+        refresh();
+        return;
+      }
+      finishLinkSession(false);
+      recordHistory(state); // 変更前（Undo1回で戻る）
+      let binding = null;
+      try {
+        binding = linkFns().createBinding(state, {
+          parameterId: parameter.id,
+          targetType: "bone",
+          targetId: bone.id,
+          property: "rotation",
+          outputMin: link.outputMin,
+          outputMax: link.outputMax
+        });
+      } catch (error) {
+        refresh();
+        setStatus(error?.message || "連動を作れませんでした");
+        return;
+      }
+      recordHistory(state); // 変更後
+      if (state.project) state.project.modified = true;
+      refresh();
+      setStatus(`🔗 ${bone.name}を「${parameter.name || parameter.id}」に連動しました（${Math.round(binding.outputMin)}°〜${Math.round(binding.outputMax)}°・基準値では0°・Undo1回で戻せます）` +
+        (bone.locked ? "。🔒固定中は駆動しません" : ""));
       state.requestRender?.();
       return;
     }
@@ -1337,7 +1720,7 @@ export function initializeBoneUI(state) {
       recordHistory(state);
       if (state.project) state.project.modified = true;
       refresh();
-      setStatus(`${targets.length}個を0°に戻しました` +
+      setStatus(`${targets.length}個の手の角度を0°に戻しました（🔗連動オフセットはそのまま）` +
         (lockedCount ? `（🔒${lockedCount}個はそのまま）` : ""));
       state.requestRender?.();
       return;
@@ -1390,15 +1773,22 @@ export function initializeBoneUI(state) {
       }
       cancelManualStroke();
       restoreTestAngle();
+      finishLinkSession(false);
       recordHistory(state);
       const removedWeights = removeBoneWeights(state.meshes || [], bone.id) || 0;
+      // Stage 5: 骨の連動も一緒に除去する（同じ履歴でUndo同時復元）。
+      const removedLinks = boneBindingsOf(bone.id).length;
+      if (Array.isArray(state.bindings)) {
+        state.bindings = state.bindings.filter(binding =>
+          !(binding?.targetType === "bone" && binding.targetId === bone.id));
+      }
       const reparented = deleteBone(bones, bone.id);
       state.selectedBoneId = null;
       boneEditor.confirmDeleteId = null;
       if (boneEditor.weight) boneEditor.weight.previewKey = null;
       recordHistory(state);
       refresh();
-      setStatus(`骨を消しました（子骨${reparented}個を付け替え、ウェイトを頂点${removedWeights}個から除去。Undoで骨とウェイトが同時に戻ります）`);
+      setStatus(`骨を消しました（子骨${reparented}個を付け替え、ウェイトを頂点${removedWeights}個・連動${removedLinks}件を除去。Undoで全部同時に戻ります）`);
       state.requestRender?.();
     }
   }
@@ -1408,6 +1798,23 @@ export function initializeBoneUI(state) {
     const bones = ensureBones(state);
     const zoom = state.zoom || 1;
     if (!boneEditor.ready) {
+      setStatus(guidance());
+      return { handled: true, mutated: false };
+    }
+    if (boneEditor.mode === "link") {
+      const fns = linkFns();
+      let offsets = null;
+      if (fns && boneEditor.linkReady) {
+        try { offsets = fns.computeBoneRotationOffsets(state); } catch { offsets = null; }
+      }
+      const poses = computeBonePoses(bones, offsets);
+      const hit = findBoneJointAt(bones, worldX, worldY, JOINT_SCREEN_PX / zoom, poses)
+        || findBoneAt(bones, worldX, worldY, LINE_SCREEN_PX / zoom, poses);
+      if (!hit) return { handled: false, mutated: false };
+      finishLinkSession(false);
+      state.selectedBoneId = hit.bone.id;
+      boneEditor.confirmDeleteId = null;
+      refresh();
       setStatus(guidance());
       return { handled: true, mutated: false };
     }
@@ -1432,7 +1839,12 @@ export function initializeBoneUI(state) {
       return { handled: true, mutated: false };
     }
     if (boneEditor.mode === "rotate") {
-      const poses = computeBonePoses(bones);
+      const fns = linkFns();
+      let offsets = null;
+      if (fns && boneEditor.linkReady) {
+        try { offsets = fns.computeBoneRotationOffsets(state); } catch { offsets = null; }
+      }
+      const poses = computeBonePoses(bones, offsets);
       const jointHit = findBoneJointAt(
         bones, worldX, worldY, JOINT_SCREEN_PX / zoom, poses);
       const lineHit = jointHit
@@ -1565,6 +1977,7 @@ export function initializeBoneUI(state) {
   state.cancelBonePlacement = () => {
     // ツール切替: スライダーセッションを確定し、回転開始情報を破棄する。
     finishSliderSession(false);
+    finishLinkSession(false);
     cancelManualStroke(); // 未確定ストロークは破棄（完全無変更）
     restoreTestAngle(); // ツール切替でもテスト角度を残さない
     boneEditor.rotateStart = null;
@@ -1623,12 +2036,16 @@ export function initializeBoneUI(state) {
       history.BONE_STAGE3 &&
       serializer.BONE_STAGE3 &&
       lightExport.BONE_STAGE3_LIGHT);
+    // Stage 5マーカーが無い間は連動だけ止める（他モードは止めない）。
+    boneEditor.linkReady = Boolean(
+      boneEditor.ready && linkFns() && serializer.BONE_STAGE5);
     refresh();
     if (!boneEditor.ready) setStatus(guidance());
   }).catch(() => {
     boneEditor.ready = false;
     boneEditor.rotateReady = false;
     boneEditor.weightReady = false;
+    boneEditor.linkReady = false;
     refresh();
     setStatus(guidance());
   });
