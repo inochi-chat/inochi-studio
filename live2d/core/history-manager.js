@@ -9,12 +9,19 @@ import {
 // ボーン Stage 1: 骨もUndo対象にする
 // ボーン Stage 2: 角度（rotation）もスナップショット・復元を通る
 // （normalizeBones が角度を正規化する。旧スナップショットは0°として読む）。
+// ボーン Stage 3: 頂点ウェイトもメッシュ複製でスナップショットを通り、
+// 復元時に normalizeMeshesBoneWeights で孤児・不正値を正規化する。
+// 自身のURLは参照側 ?v=10100 据え置き（bone-ui がマーカーで反映確認）。
 import {
   normalizeBones
 } from "../bones/bone-model.js?v=11300";
+import {
+  normalizeMeshesBoneWeights
+} from "../bones/bone-skinning.js?v=11500";
 
 export const BONE_STAGE1 = true;
 export const BONE_STAGE2 = true;
+export const BONE_STAGE3 = true;
 
 const MAX_HISTORY = 50;
 
@@ -340,6 +347,9 @@ function restoreSnapshot(state, snapshot) {
     state.bones.some(bone => bone.id === snapshot.selectedBoneId)
       ? snapshot.selectedBoneId
       : null;
+  // ボーン Stage 3: 復元した骨に合わせて頂点ウェイトを正規化
+  // （消えた骨への孤児ウェイト除去・合計の正規化。旧スナップショットは無変更）。
+  normalizeMeshesBoneWeights(state.meshes || [], state.bones);
 
   // ペイントレイヤーを復元
   state.paintLayers = normalizePaintLayers(
