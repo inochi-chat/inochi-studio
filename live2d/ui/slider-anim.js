@@ -10,7 +10,7 @@
 // チャットでもそのまま再生される。スマホではタイムライン自体を表示しない。
 // =========================
 
-import { applyParameterBindings } from "../parameters/parameter-binding.js?v=10100";
+import { applyParameterBindings } from "../parameters/parameter-binding.js?v=11700";
 import { setParameterValue } from "../parameters/parameter-manager.js?v=10100";
 import {
   createAnimation, selectAnimation
@@ -20,7 +20,7 @@ import { addKeyframe } from "../animation/keyframe-manager.js?v=10100";
 import {
   openRatioToScaleY, scaleYToOpenPercent
 } from "./part-sliders.js?v=10100";
-import { recordHistory } from "../core/history-manager.js?v=10100";
+import { recordHistory } from "../core/history-manager.js?v=11700";
 import { alignGuidesToFace } from "./guide-align.js?v=11100";
 import {
   repairRig, isHeadPart, isBodyPart,
