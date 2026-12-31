@@ -1,10 +1,10 @@
 
-import { createMeshTopology } from "../tools/mesh-topology.js";
-import { createMeshVisuals } from "../tools/mesh-visuals.js";
-import { createMeshPicker } from "../tools/mesh-picker.js";
-import { createMeshGizmo } from "../tools/mesh-gizmo.js";
-import { createMeshEditCommands } from "../tools/mesh-edit-commands.js";
-import { createMeshHistory } from "../tools/mesh-history.js";
+import { createMeshTopology } from "../tools/mesh-topology.js?v=100";
+import { createMeshVisuals } from "../tools/mesh-visuals.js?v=100";
+import { createMeshPicker } from "../tools/mesh-picker.js?v=100";
+import { createMeshGizmo } from "../tools/mesh-gizmo.js?v=100";
+import { createMeshEditCommands } from "../tools/mesh-edit-commands.js?v=100";
+import { createMeshHistory } from "../tools/mesh-history.js?v=100";
 
 export function createMeshEditing({
   scene,
