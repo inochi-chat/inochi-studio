@@ -25,7 +25,7 @@ import { drawPaintStrokes } from "./paint-renderer.js?v=10100";
 // （個別 part.visible は変えず、ここで AND する）
 import {
   isPartHiddenByMoveGroup
-} from "../parts/part-move-groups.js?v=10100";
+} from "../parts/part-move-groups.js?v=11700";
 
 // ボーン Stage 3: スキニング。骨/ウェイト無し・ロック・全骨0°では
 // skin 系が null を返し、従来描画と完全に同じ経路になる。
@@ -33,7 +33,7 @@ import {
   skinMeshVertices,
   skinDisplacementVertices,
   hasBoneWeights
-} from "../bones/bone-skinning.js?v=11600";
+} from "../bones/bone-skinning.js?v=11700";
 // ボーン Stage 5: パラメータ駆動は描画時オフセット方式。
 // computeBoneRotationOffsets(state) の結果を computeBonePoses へ
 // 渡すだけで、bone.rotation・レスト座標・ウェイト・履歴には
@@ -45,9 +45,9 @@ import {
 // オフセットを適用する。確認できない間は従来描画に落とす。
 // 参照版数は既存の参照元と揃える（重複読み込み防止・版数不変）。
 import * as boneModelModule
-  from "../bones/bone-model.js?v=11300";
+  from "../bones/bone-model.js?v=11700";
 import * as parameterBindingModule
-  from "../parameters/parameter-binding.js?v=10100";
+  from "../parameters/parameter-binding.js?v=11700";
 
 const computeBonePoses = boneModelModule.computeBonePoses;
 
