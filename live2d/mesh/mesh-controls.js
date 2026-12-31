@@ -11,7 +11,7 @@ import {
 
 import {
   regenerateMesh
-} from "./mesh-generator.js?v=10100";
+} from "./mesh-generator.js?v=11400";
 
 export function initializeMeshControls(state) {
   const meshButton = document.querySelector(
@@ -155,14 +155,46 @@ export function initializeMeshControls(state) {
       return;
     }
 
-    regenerateMesh(state, mesh.id, { columns, rows });
+    const vertices = mesh.vertices || [];
+    const deformed = vertices.filter(vertex =>
+      vertex.x !== vertex.originalX || vertex.y !== vertex.originalY).length;
+    const lockedVertices = vertices.filter(vertex => vertex.locked).length;
+    const weighted = vertices.filter(vertex =>
+      vertex.boneWeights && Object.keys(vertex.boneWeights).length).length;
+    if (!confirm(
+      `メッシュを ${columns}×${rows} に作り直します。
+` +
+      `今の頂点${vertices.length}個（変形${deformed}・🔒${lockedVertices}` +
+      `・ウェイト${weighted}）は位置に合わせて引き継がれます。
+` +
+      "よろしいですか？（undoで戻せます）")) {
+      return;
+    }
 
-    state.meshEditor.selectedVertexIndex = null;
-    state.meshEditor.selectedTriangleId = null;
+    let result = null;
+    try {
+      const regenerated = regenerateMesh(state, mesh.id, { columns, rows });
+      result = regenerated.regenerateResult || null;
+    } catch (error) {
+      alert(error.message);
+      return;
+    }
+
+    if (state.meshEditor) {
+      state.meshEditor.selectedVertexIndex = null;
+      state.meshEditor.selectedTriangleId = null;
+    }
 
     state.requestRender?.();
 
-    alert("メッシュを細かくしたよ！");
+    alert(
+      "メッシュを作り直したよ！" +
+      (result
+        ? `（引き継ぎ${result.inherited}頂点` +
+          (result.notInherited
+            ? `・引き継げなかった${result.notInherited}頂点は初期位置`
+            : "") + "）"
+        : ""));
   });
 
   resetButton.addEventListener("click", () => {
