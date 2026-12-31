@@ -1,6 +1,6 @@
 
-import { createHierarchyView } from "./hierarchy-view.js";
-import { createHierarchyControls } from "./hierarchy-controls.js";
+import { createHierarchyView } from "./hierarchy-view.js?v=100";
+import { createHierarchyControls } from "./hierarchy-controls.js?v=100";
 
 export function createHierarchyUI({
   listContainer,
