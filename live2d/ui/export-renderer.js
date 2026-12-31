@@ -3,14 +3,14 @@ import {
   transformPoint
 } from "../deformers/deformer-transform.js?v=10100";
 import { keyedExpressionImage }
-  from "../canvas/part-renderer.js?v=11500";
+  from "../canvas/part-renderer.js?v=11600";
 // ボーン Stage 3: スキニング。骨/ウェイト無し・ロック・全骨0°では
 // skin 系が null を返し、従来の書き出しと完全に同じ経路になる。
 import {
   skinMeshVertices,
   skinDisplacementVertices,
   hasBoneWeights
-} from "../bones/bone-skinning.js?v=11500";
+} from "../bones/bone-skinning.js?v=11600";
 import { computeBonePoses }
   from "../bones/bone-model.js?v=11300";
 // ワープ+メッシュ+骨のとき、画面側（part-renderer）と同じ
