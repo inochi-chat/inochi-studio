@@ -11,7 +11,7 @@ import { initializeEditorToolbar } from "./editor-toolbar.js?v=10500";
 import { initializeSegmentationUI } from "../ai/segmentation-ui.js?v=10100";
 import { initializeSeeThroughUI } from "../ai/see-through-ui.js?v=10100";
 import { initializeWorkspaceControls } from "./workspace-controls.js?v=10500";
-import { renderCanvas } from "../canvas/canvas-renderer.js?v=11300";
+import { renderCanvas } from "../canvas/canvas-renderer.js?v=11500";
 
 import {
   initializePaintManager
@@ -48,7 +48,7 @@ import {
 // ボーン Stage 1: 🦴骨ツール（イベント初期化より前にボタンを足す）
 import {
   initializeBoneUI
-} from "../bones/bone-ui.js?v=11300";
+} from "../bones/bone-ui.js?v=11500";
 
 export function initializeEditor(state) {
   if (state.initialized) return state;
