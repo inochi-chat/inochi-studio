@@ -6,8 +6,8 @@ import {
   buildBoundaryLoops,
   getBoundaryPositions,
   createInsetGeometry
-} from "./mesh-inset.js";
-import { createBeveledTriangles } from "./mesh-bevel.js";
+} from "./mesh-inset.js?v=100";
+import { createBeveledTriangles } from "./mesh-bevel.js?v=100";
 export function createMeshEditCommands({
   mesh,
   getTopology,
