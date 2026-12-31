@@ -4,7 +4,7 @@
 // ?v=9000: グループ作成・解除・移動・表示切替をUndo対象にする
 import {
   normalizeMoveGroups
-} from "../parts/part-move-groups.js?v=10100";
+} from "../parts/part-move-groups.js?v=11700";
 
 // ボーン Stage 1: 骨もUndo対象にする
 // ボーン Stage 2: 角度（rotation）もスナップショット・復元を通る
@@ -14,10 +14,10 @@ import {
 // 自身のURLは参照側 ?v=10100 据え置き（bone-ui がマーカーで反映確認）。
 import {
   normalizeBones
-} from "../bones/bone-model.js?v=11300";
+} from "../bones/bone-model.js?v=11700";
 import {
   normalizeMeshesBoneWeights
-} from "../bones/bone-skinning.js?v=11600";
+} from "../bones/bone-skinning.js?v=11700";
 
 export const BONE_STAGE1 = true;
 export const BONE_STAGE2 = true;
