@@ -13,9 +13,9 @@
 import {
   createProjectData,
   restoreProjectData
-} from "../core/project-serializer.js?v=10100";
-import { initializeHistory } from "../core/history-manager.js?v=10100";
-import { renderParameterUI } from "../parameters/parameter-ui.js?v=10100";
+} from "../core/project-serializer.js?v=11700";
+import { initializeHistory } from "../core/history-manager.js?v=11700";
+import { renderParameterUI } from "../parameters/parameter-ui.js?v=11700";
 
 const DB_NAME = "inochi-studio-backups";
 const DB_VERSION = 1;
