@@ -4,6 +4,11 @@
 // x - originalX が手動変形の差分。ウェイトは頂点の boneWeights
 // （{ boneId: 0..1 }、合計 <= 1、残りは恒等変換として扱う）。
 // 手動で付けたウェイトの頂点は boneWeightsManual === true で自動計算から守る。
+// Stage 4: 頂点の状態は3つ。未編集（フラグなし＝自動対象）、
+// 手動ウェイトあり（フラグあり＋ウェイトあり）、手動0
+// （フラグあり＋ウェイトなし＝自動で影響を復活させない）。
+// 手動ブラシは差分（diff）を作るだけでは実データを書き換えず、
+// 指を離した時に applyManualWeightDiff で一括適用する（Undo 1回分）。
 // 座標変換は render-utils.js partPointToScreen のキャンバス変換部分
 // （zoom / pan / physics を除く）と一致させる。
 
@@ -131,8 +136,9 @@ function boneMap(bones) {
 }
 
 // 全メッシュの頂点ウェイトを正規化する（保存・復元時の孤児掃除用）。
-// 存在しない骨への参照・不正値を除去し、空になったら boneWeights と
-// boneWeightsManual を削除する。
+// 存在しない骨への参照・不正値を除去し、空になったら boneWeights を
+// 削除する。boneWeightsManual === true は手動0として保持する
+// （自動ウェイトで影響を復活させないため）。
 // 戻り値 { removed, changed }: removed = 除去した骨参照の数、
 // changed = 書き換えた頂点の数。
 export function normalizeMeshesBoneWeights(meshes, bones) {
@@ -159,7 +165,10 @@ export function normalizeMeshesBoneWeights(meshes, bones) {
           delete vertex.boneWeights;
           vertexChanged = true;
         }
-        if ("boneWeightsManual" in vertex) {
+        // 手動0（boneWeightsManual === true）は保持する。
+        // true 以外の不正なフラグ値だけ掃除する。
+        if ("boneWeightsManual" in vertex &&
+            vertex.boneWeightsManual !== true) {
           delete vertex.boneWeightsManual;
           vertexChanged = true;
         }
@@ -175,8 +184,9 @@ export function normalizeMeshesBoneWeights(meshes, bones) {
 }
 
 // 指定した骨へのウェイトを全頂点から除去する（骨削除時）。
-// ロック頂点・手動頂点も対象。空になったら boneWeights と
-// boneWeightsManual を削除する。戻り値は変更した頂点数。
+// ロック頂点・手動頂点も対象。空になったら boneWeights を削除するが、
+// boneWeightsManual === true は手動0として保持する。
+// 戻り値は変更した頂点数。
 export function removeBoneWeights(meshes, boneId) {
   let changed = 0;
   for (const mesh of meshList(meshes)) {
@@ -190,7 +200,7 @@ export function removeBoneWeights(meshes, boneId) {
       const after = normalizeBoneWeights(rest);
       if (after === undefined) {
         delete vertex.boneWeights;
-        delete vertex.boneWeightsManual;
+        // 手動0としてフラグは保持する（自動で復活させない）。
       } else {
         vertex.boneWeights = after;
       }
@@ -456,6 +466,227 @@ export function applyAutoBoneWeights(mesh, weightsArray) {
       vertex.boneWeights = after;
       changed += 1;
     }
+  }
+  return changed;
+}
+
+// ---- Stage 4: 手動ウェイト編集（純粋関数、差分方式） ----
+//
+// ブラシのストローク中は実データを書き換えず、頂点index →
+// { weights, manual } の差分（diff）だけを作る。指を離した時に
+// applyManualWeightDiff で一括適用すれば Undo 1回分になる。
+// キャンセル・ピンチ・対象変更時は diff を捨てるだけで完全無変更。
+//
+// 頂点の3状態:
+// - "auto"        未編集（boneWeightsManual なし）。自動ウェイトの対象。
+// - "manual"      手動ウェイトあり。自動ウェイトで上書きしない。
+// - "manual-zero" 手動で0にした。自動ウェイトで影響を復活させない。
+export function manualWeightState(vertex) {
+  if (!vertex || typeof vertex !== "object") return "auto";
+  if (vertex.boneWeightsManual !== true) return "auto";
+  return normalizeBoneWeights(vertex.boneWeights) === undefined
+    ? "manual-zero"
+    : "manual";
+}
+
+function idSet(ids) {
+  if (ids == null) return null;
+  return ids instanceof Set ? ids : new Set(ids);
+}
+
+// 1頂点へ手動スタンプを合成する純粋関数。入力は書き換えない。
+// delta > 0: 対象骨を増やす。合計が1を超えたら対象骨以外を比例縮小する
+//   （塗った骨を優先）。ロック骨の既存ウェイトは確保分として削らず、
+//   対象骨は残り容量までで止まる。
+// delta < 0: 対象骨だけを減らす。他骨は引き上げない（残りは恒等）。
+// 既に4骨あり対象骨が新規で delta > 0 の場合は塗らずに拒否する
+// （最小の骨を黙って落とさない）。
+// 戻り値 { weights, manual, changed, rejected }。
+// rejected は null | "invalid" | "locked-bone" | "max-bones" | "no-change"。
+// 実際に値が変わった頂点だけ manual: true になる（0まで消えた場合も
+// manual-zero として true）。変わらなかった場合は元の manual を返す。
+export function stampManualBoneWeight({
+  weights, manual = false, boneId, delta,
+  lockedBoneIds = null, validBoneIds = null
+} = {}) {
+  const before = normalizeBoneWeights(weights, validBoneIds);
+  const unchanged = rejected => ({
+    weights: before, manual: manual === true, changed: false, rejected
+  });
+
+  if (!boneId || typeof boneId !== "string") return unchanged("invalid");
+  if (typeof delta !== "number" || !Number.isFinite(delta) || delta === 0) {
+    return unchanged("invalid");
+  }
+  const valid = idSet(validBoneIds);
+  if (valid && !valid.has(boneId)) return unchanged("invalid");
+  const locked = idSet(lockedBoneIds);
+  if (locked && locked.has(boneId)) return unchanged("locked-bone");
+
+  const current = before ? { ...before } : {};
+  const currentTarget = current[boneId] || 0;
+
+  if (delta > 0 && currentTarget === 0 &&
+      Object.keys(current).length >= MAX_WEIGHT_BONES) {
+    return unchanged("max-bones");
+  }
+  if (delta < 0 && currentTarget === 0) return unchanged("no-change");
+
+  // ロック骨の確保質量（対象骨以外）。これは削らない。
+  let lockedMass = 0;
+  for (const [id, value] of Object.entries(current)) {
+    if (id !== boneId && locked && locked.has(id)) lockedMass += value;
+  }
+
+  const capacity = Math.max(0, 1 - lockedMass);
+  const nextTarget = Math.min(capacity, Math.max(0, currentTarget + delta));
+
+  const entries = [];
+  if (nextTarget >= MIN_WEIGHT) entries.push([boneId, nextTarget]);
+
+  // 対象骨以外の配分。合計が1を超える分だけ、ロック骨以外を比例縮小。
+  const others = Object.entries(current).filter(([id]) => id !== boneId);
+  const otherSum = others.reduce((total, [, value]) => total + value, 0);
+  const targetMass = nextTarget >= MIN_WEIGHT ? nextTarget : 0;
+  const otherCapacity = Math.max(0, 1 - targetMass);
+  const shrinkableSum = others
+    .filter(([id]) => !(locked && locked.has(id)))
+    .reduce((total, [, value]) => total + value, 0);
+  const shrinkFactor = otherSum > otherCapacity && shrinkableSum > 0
+    ? Math.max(0, (otherCapacity - lockedMass) / shrinkableSum)
+    : 1;
+  for (const [id, value] of others) {
+    const next = locked && locked.has(id) ? value : value * shrinkFactor;
+    if (next >= MIN_WEIGHT) entries.push([id, next]);
+  }
+
+  const after = entriesToWeights(finalizeWeightEntries(entries));
+  if (weightsEqual(before, after) ||
+      (before === undefined && after === undefined)) {
+    return unchanged("no-change");
+  }
+  return { weights: after, manual: true, changed: true, rejected: null };
+}
+
+// ストローク分のスタンプ列から差分を作る。メッシュは書き換えない。
+// stamps: [{ index, delta }, ...]（同じ頂点への複数スタンプは差分上で
+// 順に合成される）。ロック頂点は飛ばす。パーツ／メッシュのロック判定は
+// 呼び出し側（対象選択）で行う前提だが、mesh.locked なら空の差分を返す。
+// 戻り値 { diff, painted, rejectedMaxBones, skippedLocked }。
+// diff は Map<頂点index, { weights, manual }>。
+export function buildManualWeightDiff({
+  mesh, boneId, stamps, lockedBoneIds = null, validBoneIds = null
+} = {}) {
+  const diff = new Map();
+  let rejectedMaxBones = 0;
+  let skippedLocked = 0;
+  if (!mesh || mesh.locked || !Array.isArray(stamps)) {
+    return { diff, painted: 0, rejectedMaxBones, skippedLocked };
+  }
+  const vertices = vertexList(mesh);
+  const lockedSeen = new Set();
+
+  for (const stamp of stamps) {
+    if (!stamp || !Number.isInteger(stamp.index)) continue;
+    const vertex = vertices[stamp.index];
+    if (!vertex || typeof vertex !== "object") continue;
+    if (vertex.locked) {
+      if (!lockedSeen.has(stamp.index)) {
+        lockedSeen.add(stamp.index);
+        skippedLocked += 1;
+      }
+      continue;
+    }
+    const base = diff.get(stamp.index) || {
+      weights: vertex.boneWeights,
+      manual: vertex.boneWeightsManual === true
+    };
+    const result = stampManualBoneWeight({
+      weights: base.weights,
+      manual: base.manual,
+      boneId,
+      delta: stamp.delta,
+      lockedBoneIds,
+      validBoneIds
+    });
+    if (result.rejected === "max-bones") rejectedMaxBones += 1;
+    if (result.changed) {
+      diff.set(stamp.index, {
+        weights: result.weights, manual: result.manual
+      });
+    }
+  }
+  return { diff, painted: diff.size, rejectedMaxBones, skippedLocked };
+}
+
+// 手動解除（自動に戻す）の差分を作る。メッシュは書き換えない。
+// indexes を省略すると全頂点が対象（一括解除）。指定すれば部分解除。
+// ウェイト自体は保持し、フラグだけ外す。次の自動適用で再計算される。
+// ロック頂点は飛ばす。戻り値 { diff, released, skippedLocked }。
+export function buildManualReleaseDiff({ mesh, indexes = null } = {}) {
+  const diff = new Map();
+  let skippedLocked = 0;
+  if (!mesh || mesh.locked) return { diff, released: 0, skippedLocked };
+  const vertices = vertexList(mesh);
+  const targets = indexes == null
+    ? vertices.map((_, index) => index)
+    : [...new Set(indexes)];
+
+  for (const index of targets) {
+    if (!Number.isInteger(index)) continue;
+    const vertex = vertices[index];
+    if (!vertex || typeof vertex !== "object") continue;
+    if (vertex.boneWeightsManual !== true) continue;
+    if (vertex.locked) {
+      skippedLocked += 1;
+      continue;
+    }
+    diff.set(index, {
+      weights: normalizeBoneWeights(vertex.boneWeights),
+      manual: false
+    });
+  }
+  return { diff, released: diff.size, skippedLocked };
+}
+
+// 差分を頂点へ一括適用する（ストローク確定＝Undo 1回分）。
+// part.locked / mesh.locked なら何もしない。ロック頂点は飛ばす。
+// weights が undefined の頂点は boneWeights を削除し、manual が真なら
+// 手動0としてフラグを残す。manual が偽ならフラグを削除する。
+// 戻り値は変更した頂点数。
+export function applyManualWeightDiff(mesh, diff, { part = null } = {}) {
+  if (!mesh || mesh.locked || (part && part.locked)) return 0;
+  if (!diff || typeof diff.entries !== "function") return 0;
+  const vertices = vertexList(mesh);
+  let changed = 0;
+
+  for (const [index, entry] of diff.entries()) {
+    if (!Number.isInteger(index) || !entry) continue;
+    const vertex = vertices[index];
+    if (!vertex || typeof vertex !== "object" || vertex.locked) continue;
+
+    const after = normalizeBoneWeights(entry.weights);
+    const afterManual = entry.manual === true;
+    let vertexChanged = false;
+    if (after === undefined) {
+      if ("boneWeights" in vertex) {
+        delete vertex.boneWeights;
+        vertexChanged = true;
+      }
+    } else if (!weightsEqual(vertex.boneWeights, after)) {
+      vertex.boneWeights = after;
+      vertexChanged = true;
+    }
+    if (afterManual) {
+      if (vertex.boneWeightsManual !== true) {
+        vertex.boneWeightsManual = true;
+        vertexChanged = true;
+      }
+    } else if ("boneWeightsManual" in vertex) {
+      delete vertex.boneWeightsManual;
+      vertexChanged = true;
+    }
+    if (vertexChanged) changed += 1;
   }
   return changed;
 }
