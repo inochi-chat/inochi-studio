@@ -1,9 +1,9 @@
 
-import { createNameEditor } from "../properties/name.js";
-import { createPositionEditor } from "../properties/position.js";
-import { createRotationEditor } from "../properties/rotation.js";
-import { createScaleEditor } from "../properties/scale.js";
-import { createColorEditor } from "../properties/color.js";
+import { createNameEditor } from "../properties/name.js?v=100";
+import { createPositionEditor } from "../properties/position.js?v=100";
+import { createRotationEditor } from "../properties/rotation.js?v=100";
+import { createScaleEditor } from "../properties/scale.js?v=100";
+import { createColorEditor } from "../properties/color.js?v=100";
 
 export function createPropertyPanel({
   propertyPanel,
