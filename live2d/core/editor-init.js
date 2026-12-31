@@ -4,14 +4,14 @@ import { initializePartList } from "../parts/part-list.js?v=10100";
 import { initializePartTransformUI } from "../parts/part-transform-ui.js?v=11000";
 import { initializeColorAdjustmentUI } from "../parts/color-adjustment-ui.js?v=10100";
 import { initializeImageManager } from "../assets/image-manager.js?v=10100";
-import { initializeEditorEvents } from "./event-manager.js?v=11200";
+import { initializeEditorEvents } from "./event-manager.js?v=11600";
 import { initializeGrid } from "../canvas/canvas-grid.js?v=10100";
 import { initializeImageImportUI } from "./image-import-ui.js?v=10100";
 import { initializeEditorToolbar } from "./editor-toolbar.js?v=10500";
 import { initializeSegmentationUI } from "../ai/segmentation-ui.js?v=10100";
 import { initializeSeeThroughUI } from "../ai/see-through-ui.js?v=10100";
 import { initializeWorkspaceControls } from "./workspace-controls.js?v=10500";
-import { renderCanvas } from "../canvas/canvas-renderer.js?v=11500";
+import { renderCanvas } from "../canvas/canvas-renderer.js?v=11600";
 
 import {
   initializePaintManager
@@ -48,7 +48,7 @@ import {
 // ボーン Stage 1: 🦴骨ツール（イベント初期化より前にボタンを足す）
 import {
   initializeBoneUI
-} from "../bones/bone-ui.js?v=11500";
+} from "../bones/bone-ui.js?v=11600";
 
 export function initializeEditor(state) {
   if (state.initialized) return state;
