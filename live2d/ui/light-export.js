@@ -5,7 +5,7 @@
 // =========================
 
 import { createProjectData }
-  from "../core/project-serializer.js?v=10100";
+  from "../core/project-serializer.js?v=11700";
 
 // ボーン Stage 1 最小修正マーカー。bone-ui が新版反映を確認する。
 // 参照元（main / features-all）が ?v=10100 のままのため版数は据え置く。
