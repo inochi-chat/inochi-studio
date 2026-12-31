@@ -385,6 +385,129 @@ function refreshEditorUI() {
 const orbit = new OrbitControls(camera, renderer.domElement);
 orbit.enableDamping = true;
 orbit.dampingFactor = 0.08;
+orbit.enableZoom = true;
+orbit.minDistance = 0.5;
+orbit.maxDistance = 60;
+orbit.touches = {
+  ONE: THREE.TOUCH.ROTATE,
+  TWO: THREE.TOUCH.DOLLY_PAN
+};
+
+// 2本指ピンチで拡大縮小する。
+// ギズモやメッシュ編集のドラッグが先に指を掴んでいても、
+// 2本目が触れた時点でドラッグを終わらせてピンチに切り替える。
+{
+  const canvas = renderer.domElement;
+  const touchPointers = new Map();
+  let pinchDistance = null;
+
+  function currentPinchDistance() {
+    const points = [...touchPointers.values()];
+    if (points.length < 2) return null;
+    return Math.hypot(
+      points[0].x - points[1].x,
+      points[0].y - points[1].y
+    );
+  }
+
+  window.addEventListener("pointerdown", event => {
+    if (
+      !event.isTrusted ||
+      event.pointerType !== "touch" ||
+      event.target !== canvas
+    ) {
+      return;
+    }
+
+    touchPointers.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY
+    });
+
+    if (touchPointers.size === 2) {
+      pinchDistance = currentPinchDistance();
+      orbit.enabled = false;
+
+      // 1本目で始まっていたドラッグ（ギズモ・選択・スカルプト）を終わらせる
+      const firstId = [...touchPointers.keys()]
+        .find(id => id !== event.pointerId);
+      const first = touchPointers.get(firstId);
+      canvas.dispatchEvent(new PointerEvent("pointerup", {
+        pointerId: firstId,
+        pointerType: "touch",
+        clientX: first.x,
+        clientY: first.y,
+        bubbles: true
+      }));
+
+      event.preventDefault();
+      event.stopPropagation();
+    } else if (touchPointers.size > 2) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }, { capture: true });
+
+  window.addEventListener("pointermove", event => {
+    if (
+      !event.isTrusted ||
+      event.pointerType !== "touch" ||
+      !touchPointers.has(event.pointerId)
+    ) {
+      return;
+    }
+
+    touchPointers.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY
+    });
+
+    if (pinchDistance === null) return;
+
+    const distance = currentPinchDistance();
+    if (distance && pinchDistance > 0) {
+      const offset = camera.position.clone().sub(orbit.target);
+      const length = THREE.MathUtils.clamp(
+        offset.length() * (pinchDistance / distance),
+        orbit.minDistance,
+        orbit.maxDistance
+      );
+      offset.setLength(length);
+      camera.position.copy(orbit.target).add(offset);
+      pinchDistance = distance;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+  }, { capture: true });
+
+  function endTouchPointer(event) {
+    if (
+      !event.isTrusted ||
+      event.pointerType !== "touch" ||
+      !touchPointers.has(event.pointerId)
+    ) {
+      return;
+    }
+
+    touchPointers.delete(event.pointerId);
+
+    if (pinchDistance !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+
+      if (touchPointers.size < 2) {
+        pinchDistance = null;
+        orbit.enabled = true;
+      } else {
+        pinchDistance = currentPinchDistance();
+      }
+    }
+  }
+
+  window.addEventListener("pointerup", endTouchPointer, { capture: true });
+  window.addEventListener("pointercancel", endTouchPointer, { capture: true });
+}
 
 // =====================================================
 // 7. 変形ツール
