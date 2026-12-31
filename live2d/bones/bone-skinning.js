@@ -12,7 +12,7 @@
 // 座標変換は render-utils.js partPointToScreen のキャンバス変換部分
 // （zoom / pan / physics を除く）と一致させる。
 
-import { boneDescendantIds } from "./bone-model.js?v=11300";
+import { boneDescendantIds } from "./bone-model.js?v=11700";
 
 const MAX_WEIGHT_BONES = 4;
 const MIN_WEIGHT = 0.01;
