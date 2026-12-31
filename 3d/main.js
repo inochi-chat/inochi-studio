@@ -819,6 +819,12 @@ document.querySelector("#scaleTool")
     if (!meshEditing) transform.setMode("scale");
   });
 
+document.querySelector("#duplicateObject")
+  ?.addEventListener(
+    "click",
+    objectActions.duplicateSelectedObject
+  );
+
 document.querySelector("#deleteObject")
   ?.addEventListener(
     "click",
