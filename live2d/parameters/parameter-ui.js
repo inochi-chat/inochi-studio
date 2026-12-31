@@ -11,13 +11,13 @@ import {
   getBindingsByParameter,
   setBindingEnabled,
   removeBinding
-} from "./parameter-binding.js?v=10100";
+} from "./parameter-binding.js?v=11700";
 
 // Stage 5: 骨連動のマーカーは名前空間経由で確認する。古い
 // parameter-binding がキャッシュに残っていても名前付き import で
 // モジュール全体が落ちず、骨連動の作成だけ止める分離ガードにする。
 // 一覧表示・有効切替・削除は旧版でも汎用処理で安全に動く。
-import * as parameterBinding from "./parameter-binding.js?v=10100";
+import * as parameterBinding from "./parameter-binding.js?v=11700";
 
 function boneBindingReady() {
   return parameterBinding.BONE_BINDING_STAGE5 === true &&
@@ -31,7 +31,7 @@ const BONE_BINDING_WAIT_MESSAGE =
 import { getAllParts } from "../parts/part-manager.js?v=10100";
 import { getAllDeformers } from "../deformers/deformer-manager.js?v=10100";
 import { getAllMeshes } from "../mesh/mesh-manager.js?v=10100";
-import { recordHistory } from "../core/history-manager.js?v=10100";
+import { recordHistory } from "../core/history-manager.js?v=11700";
 
 const TARGET_TYPES = [
   { value: "part", label: "パーツ" },
