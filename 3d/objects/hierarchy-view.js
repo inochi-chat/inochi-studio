@@ -1,7 +1,7 @@
 
-import { createHierarchyDrag } from "./hierarchy-drag.js";
-import { createVisibilityButton } from "./visibility-button.js";
-import { createLockButton } from "./lock-button.js";
+import { createHierarchyDrag } from "./hierarchy-drag.js?v=100";
+import { createVisibilityButton } from "./visibility-button.js?v=100";
+import { createLockButton } from "./lock-button.js?v=100";
 
 export function createHierarchyView(
   container,
