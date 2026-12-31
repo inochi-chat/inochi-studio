@@ -34,8 +34,57 @@ import {
   skinDisplacementVertices,
   hasBoneWeights
 } from "../bones/bone-skinning.js?v=11600";
-import { computeBonePoses }
+// ボーン Stage 5: パラメータ駆動は描画時オフセット方式。
+// computeBoneRotationOffsets(state) の結果を computeBonePoses へ
+// 渡すだけで、bone.rotation・レスト座標・ウェイト・履歴には
+// 一切書き込まない。基準値・連動なしではオフセットが空になり、
+// 従来描画と完全に同じ経路になる。
+// 分離ガード: どちらかのモジュールが古いキャッシュ（Stage 5
+// マーカー無し）でも名前付き import で落ちないよう namespace
+// import にし、マーカーと関数の存在を確認できたときだけ
+// オフセットを適用する。確認できない間は従来描画に落とす。
+// 参照版数は既存の参照元と揃える（重複読み込み防止・版数不変）。
+import * as boneModelModule
   from "../bones/bone-model.js?v=11300";
+import * as parameterBindingModule
+  from "../parameters/parameter-binding.js?v=10100";
+
+const computeBonePoses = boneModelModule.computeBonePoses;
+
+// 1描画分の骨ポーズを1回だけ計算して全パーツで共有する。
+// 骨が無い・ウェイト付きメッシュが無い場合は null（従来描画）。
+function createBonePoseContext(state) {
+  const bones = state.bones || [];
+  if (!bones.length) return null;
+
+  const hasWeightedMesh = (state.meshes || []).some(mesh =>
+    mesh?.vertices?.length &&
+    mesh?.triangles?.length &&
+    hasBoneWeights(mesh)
+  );
+  if (!hasWeightedMesh) return null;
+
+  let offsets = null;
+  if (
+    boneModelModule.BONE_STAGE5 === true &&
+    parameterBindingModule.BONE_BINDING_STAGE5 === true &&
+    typeof parameterBindingModule.computeBoneRotationOffsets
+      === "function"
+  ) {
+    try {
+      const computed =
+        parameterBindingModule.computeBoneRotationOffsets(state);
+      if (computed && computed.size > 0) {
+        offsets = computed;
+      }
+    } catch {
+      // オフセット計算で失敗しても描画は従来通り続ける
+      offsets = null;
+    }
+  }
+
+  return { bones, poses: computeBonePoses(bones, offsets) };
+}
 // ?v=9200: 複製して結合の合成用に対象だけ描く入口を追加
 // （描画本体 drawPartLayer は無変更）
 
@@ -161,6 +210,8 @@ export function isPartEffectivelyVisible(state, part) {
 
 export function drawParts(state, context) {
   const scale = state.zoom || 1;
+  // Stage 5: オフセット・ポーズ計算は1描画1回だけ行い共有する
+  const bonePoseContext = createBonePoseContext(state);
 
   for (const part of state.parts || []) {
     if (!isPartEffectivelyVisible(state, part) || !part.image) continue;
@@ -168,7 +219,10 @@ export function drawParts(state, context) {
     const { width, height } = getPartSize(part);
     if (!width || !height) continue;
 
-    drawPartLayer(state, context, part, width, height, scale, []);
+    drawPartLayer(
+      state, context, part, width, height, scale, [],
+      bonePoseContext
+    );
     // B-3: 塗りはそのパーツの直後に描く (重なり順に追従)
     drawPaintStrokes(state, context, part.id);
   }
@@ -195,6 +249,7 @@ export function drawPartsSubset(state, context, partIds) {
   const wanted = partIds instanceof Set
     ? partIds
     : new Set(partIds || []);
+  const bonePoseContext = createBonePoseContext(state);
 
   for (const part of state.parts || []) {
     if (!wanted.has(part.id)) continue;
@@ -203,7 +258,10 @@ export function drawPartsSubset(state, context, partIds) {
     const { width, height } = getPartSize(part);
     if (!width || !height) continue;
 
-    drawPartLayer(state, context, part, width, height, scale, []);
+    drawPartLayer(
+      state, context, part, width, height, scale, [],
+      bonePoseContext
+    );
     drawPaintStrokes(state, context, part.id);
   }
 }
@@ -213,7 +271,10 @@ export function drawPartsSubset(state, context, partIds) {
 // clipStack: クリッピング連鎖中のパーツID（循環防止）
 // ========================================
 
-function drawPartLayer(state, context, part, width, height, scale, clipStack) {
+function drawPartLayer(
+  state, context, part, width, height, scale, clipStack,
+  bonePoseContext = null
+) {
   const strokes = part.maskStrokes || [];
 
   // クリッピング先（無い・自分・循環・画像なし → 通常描画）
@@ -225,7 +286,9 @@ function drawPartLayer(state, context, part, width, height, scale, clipStack) {
     : null;
 
   if (!strokes.length && !clipTarget) {
-    drawSinglePart(state, context, part, width, height, scale);
+    drawSinglePart(
+      state, context, part, width, height, scale, bonePoseContext
+    );
     return;
   }
 
@@ -241,7 +304,9 @@ function drawPartLayer(state, context, part, width, height, scale, clipStack) {
 
   layerContext.clearRect(0, 0, layer.width, layer.height);
 
-  drawSinglePart(state, layerContext, part, width, height, scale);
+  drawSinglePart(
+    state, layerContext, part, width, height, scale, bonePoseContext
+  );
 
   if (strokes.length) {
     applyMaskStrokes(state, layer, part, strokes);
@@ -268,7 +333,8 @@ function drawPartLayer(state, context, part, width, height, scale, clipStack) {
         drawPartLayer(
           state, maskContext, clipTarget,
           targetSize.width, targetSize.height, scale,
-          [...clipStack, part.id]
+          [...clipStack, part.id],
+          bonePoseContext
         );
       } finally {
         clipTarget.opacity = savedOpacity;
@@ -304,7 +370,10 @@ function getRotationDeformer(state, partId) {
 // パーツ単体描画
 // ========================================
 
-function drawSinglePart(state, context, part, width, height, scale) {
+function drawSinglePart(
+  state, context, part, width, height, scale,
+  bonePoseContext = null
+) {
   context.save();
 
   context.globalAlpha = Math.max(
@@ -398,15 +467,18 @@ context.translate(
     item => item.partId === part.id
   );
 
-  // ボーン Stage 3: ポーズ計算は、骨がありウェイト付きメッシュを
-  // 描くときだけ行う（メッシュ無し＝ワープのみは骨に追従しない）。
-  const bones = state.bones || [];
+  // ボーン Stage 3/5: ポーズは drawParts 冒頭で1回だけ計算した
+  // 共有結果を使う（Stage 5 のパラメータ駆動オフセット込み）。
+  // ウェイト付きメッシュを描くときだけ使う（メッシュ無し＝
+  // ワープのみは骨に追従しない）。連動なし・基準値では
+  // オフセットが空で、従来描画と完全に同じになる。
+  const bones = bonePoseContext?.bones || state.bones || [];
   const bonePoses =
-    bones.length &&
+    bonePoseContext &&
     mesh?.vertices?.length &&
     mesh?.triangles?.length &&
     hasBoneWeights(mesh)
-      ? computeBonePoses(bones)
+      ? bonePoseContext.poses
       : null;
 
   if (
