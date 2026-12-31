@@ -3,7 +3,21 @@ import {
   transformPoint
 } from "../deformers/deformer-transform.js?v=10100";
 import { keyedExpressionImage }
-  from "../canvas/part-renderer.js?v=10100";
+  from "../canvas/part-renderer.js?v=11500";
+// ボーン Stage 3: スキニング。骨/ウェイト無し・ロック・全骨0°では
+// skin 系が null を返し、従来の書き出しと完全に同じ経路になる。
+import {
+  skinMeshVertices,
+  skinDisplacementVertices,
+  hasBoneWeights
+} from "../bones/bone-skinning.js?v=11500";
+import { computeBonePoses }
+  from "../bones/bone-model.js?v=11300";
+// ワープ+メッシュ+骨のとき、画面側（part-renderer）と同じ
+// ワープ変形済み頂点を土台に骨の変位を足すための既存関数。
+// 版数は他参照元と同じ ?v=10100（重複読み込み防止）。
+import { getDeformedMeshVertices }
+  from "../deformers/deformed-geometry.js?v=10100";
 
 
 function getPartSize(part) {
@@ -543,7 +557,11 @@ function getDeformedBounds(
       maxX = Math.max(maxX, localX);
       maxY = Math.max(maxY, localY);
     }
-  } else if (mesh?.vertices?.length) {
+  }
+
+  // ワープとメッシュ（スキニング済み頂点を含む）が両方渡されたら
+  // 範囲は両方の和集合にする。片方だけの従来呼び出しでは不変。
+  if (mesh?.vertices?.length) {
     for (const vertex of mesh.vertices) {
       minX = Math.min(minX, vertex.x);
       minY = Math.min(minY, vertex.y);
@@ -797,15 +815,14 @@ export function renderPartForExport(state, part, clipStack = []) {
       Array.isArray(item.warp.vertices)
     );
 
-    // メッシュを取得
-    const mesh = !deformer
-      ? (state.meshes || []).find(item =>
-          item.partId === part.id &&
-          item.visible !== false &&
-          item.vertices?.length &&
-          item.triangles?.length
-        )
-      : null;
+    // メッシュを取得（ワープ併用時も骨スキニング判定のため取る。
+    // スキニングが null なら従来通りワープのみで書き出す）
+    const mesh = (state.meshes || []).find(item =>
+      item.partId === part.id &&
+      item.visible !== false &&
+      item.vertices?.length &&
+      item.triangles?.length
+    ) || null;
 
     const isDeformedMesh =
       mesh &&
@@ -818,17 +835,65 @@ export function renderPartForExport(state, part, clipStack = []) {
         ) < 0.001
       );
 
-    const activeMesh =
-      isDeformedMesh ? mesh : null;
+    // ボーン Stage 3: ポーズ計算は、骨がありウェイト付き
+    // メッシュがあるときだけ行う。
+    const bones = state.bones || [];
+    const bonePoses =
+      bones.length &&
+      mesh &&
+      hasBoneWeights(mesh)
+        ? computeBonePoses(bones)
+        : null;
+
+    let skinnedVertices = null;
+
+    if (bonePoses && deformer) {
+      // ワープ併用: 画面側と同じくワープ変形済み頂点を土台に
+      // 骨の変位だけを足す（差分方式）。
+      skinnedVertices = skinDisplacementVertices({
+        part,
+        width,
+        height,
+        mesh,
+        bones,
+        poses: bonePoses,
+        baseVertices: getDeformedMeshVertices(
+          state,
+          part,
+          mesh,
+          deformer
+        )
+      });
+    } else if (bonePoses) {
+      skinnedVertices = skinMeshVertices({
+        part,
+        width,
+        height,
+        mesh,
+        bones,
+        poses: bonePoses
+      });
+    }
+
+    // スキニングで動くときは、手動変形が無くてもメッシュ描画にし、
+    // ワープ併用時は画面側と同じメッシュ経路で描く。
+    // null（0°・ウェイト無し等）では従来の選択と完全一致。
+    const activeMesh = skinnedVertices
+      ? { ...mesh, vertices: skinnedVertices }
+      : (!deformer && isDeformedMesh ? mesh : null);
 
     const activeDeformer =
-      deformer || null;
+      skinnedVertices ? null : (deformer || null);
 
+    // 範囲はスキニング済み頂点まで含める（広がった分も切れない）。
+    // ワープ併用時はワープ範囲との和集合にする。
     const bounds = getDeformedBounds(
       width,
       height,
       activeMesh,
-      activeDeformer,
+      skinnedVertices && deformer
+        ? deformer
+        : activeDeformer,
       part,
       state
     );
