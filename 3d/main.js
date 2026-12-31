@@ -6,7 +6,7 @@ import { createGeometry } from "./objects/object-factory.js?v=100";
 import { initializeEditor } from "./core/editor-init.js?v=100";
 
 import { createObjectManager } from "./objects/object-manager.js?v=100";
-import { createProjectSerializer } from "./project/project-serializer.js?v=100";
+import { createProjectSerializer } from "./project/project-serializer.js?v=300";
 import { createObjectList } from "./objects/object-list.js?v=100";
 import { createHierarchyUI } from "./objects/hierarchy-ui.js?v=100";
 import { createObjectHierarchy } from "./objects/object-hierarchy.js?v=100";
@@ -276,6 +276,24 @@ async function loadProject(file) {
     const text = await file.text();
     const data = JSON.parse(text);
 
+    // 読み込み前に、前のプロジェクトの選択・ギズモを解除する。
+    // deserializeが現在の作業を消した後では、一時グループ解除時に
+    // 旧オブジェクトがsceneへ戻ってしまうため、必ず先に行う。
+    // JSONとして読めないファイルではここまで来ないので、
+    // 選択も含めて現在の作業はそのまま残る。
+    // 形式違い等でdeserializeが失敗した場合は、選択だけ解除され、
+    // オブジェクトと履歴は残る。
+    exitMeshEditMode();
+
+    multiSelectionMode.disable();
+    multiSelectionUI.update();
+
+    // onChange経由で単体選択解除・ギズモ解除・UI再描画も走る
+    multiSelectionController.clear();
+
+    transform.detach();
+    activeGroup = null;
+
     projectSerializer.deserialize(
       data,
       scene,
@@ -283,6 +301,11 @@ async function loadProject(file) {
       objectGroup,
       objectLock
     );
+
+    // 読み込み成功後に履歴を消す。失敗時は履歴を残す。
+    // 旧コマンドは旧オブジェクト参照を持つため、
+    // 残すとUndo/Redoで前のプロジェクトが混入する。
+    history.clear();
 
     refreshEditorUI();
     refreshProperties();
