@@ -458,3 +458,67 @@ export function createHairClothesPart(kind) {
       return null;
   }
 }
+
+// リボン・猫耳（複数部品で1セット）
+export function createHairClothesParts(kind) {
+  if (kind === "ribbon") {
+    const wing = () => {
+      const geometry = new THREE.ConeGeometry(0.16, 0.34, 20);
+      geometry.rotateZ(Math.PI / 2);
+      geometry.scale(1, 1, 0.45);
+      return geometry;
+    };
+
+    return [
+      {
+        name: "リボン_右",
+        geometry: wing(),
+        position: [0.18, 2.42, 0.10],
+        rotation: [0, 0, 0.25],
+        color: 0xe5484d
+      },
+      {
+        name: "リボン_左",
+        geometry: wing(),
+        position: [-0.18, 2.42, 0.10],
+        rotation: [0, 0, Math.PI - 0.25],
+        color: 0xe5484d
+      },
+      {
+        name: "リボン_中心",
+        geometry: new THREE.SphereGeometry(0.075, 18, 14),
+        position: [0, 2.42, 0.12],
+        scale: [1, 0.9, 0.7],
+        color: 0xc2333a
+      }
+    ];
+  }
+
+  if (kind === "catear") {
+    const ear = new THREE.ConeGeometry(0.17, 0.38, 20);
+    ear.scale(1, 1, 0.55);
+
+    const inner = new THREE.ConeGeometry(0.10, 0.24, 16);
+    inner.scale(1, 1, 0.4);
+
+    return [
+      {
+        name: "猫耳",
+        geometry: ear,
+        position: [0.22, 2.52, 0],
+        rotation: [0, 0, -0.22],
+        color: 0x333333
+      },
+      {
+        name: "猫耳_内側",
+        geometry: inner,
+        position: [0.225, 2.50, 0.055],
+        rotation: [0, 0, -0.22],
+        color: 0xf2a7bb
+      }
+    ];
+  }
+
+  const part = createHairClothesPart(kind);
+  return part ? [part] : [];
+}
