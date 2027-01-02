@@ -1,6 +1,6 @@
 
 import { createEditorState } from "./core/editor-state.js?v=10100";
-import { initializeEditor } from "./core/editor-init.js?v=11700";
+import { initializeEditor } from "./core/editor-init.js?v=11900";
 import { renderCanvas } from "./canvas/canvas-renderer.js?v=11700";
 
 import { initializePhysicsManager } from "./physics/physics-manager.js?v=10100";
@@ -31,8 +31,8 @@ import { initializeKeyframeEditor } from "./animation/keyframe-editor.js?v=10100
 import { initializeTimelineUI } from "./animation/timeline-ui.js?v=10100";
 
 import { initializeMeshManager } from "./mesh/mesh-manager.js?v=10100";
-import { initializeMeshEditor } from "./mesh/mesh-editor.js?v=10100";
-import { initializeMeshControls } from "./mesh/mesh-controls.js?v=11400";
+import { initializeMeshEditor } from "./mesh/mesh-editor.js?v=11900";
+import { initializeMeshControls } from "./mesh/mesh-controls.js?v=11900";
 
 import { initializeEditorMenu } from "./ui/editor-menu.js?v=10600";
 import { initializeChatLink } from "./core/chat-link.js?v=11700";
