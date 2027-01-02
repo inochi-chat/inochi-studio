@@ -16,7 +16,7 @@ import { createObjectVisibility } from "./objects/object-visibility.js?v=100";
 import { createObjectLock } from "./objects/object-lock.js?v=100";
 import { createObjectGroup } from "./objects/object-group.js?v=100";
 
-import { createPropertyPanel } from "./app/property-panel.js?v=100";
+import { createPropertyPanel } from "./app/property-panel.js?v=800";
 import { createEditorUI } from "./app/editor-ui.js?v=100";
 import { createSelectionSystem } from "./app/selection-controller.js?v=100";
 import { createSelectionActions } from "./app/selection-actions.js?v=100";
