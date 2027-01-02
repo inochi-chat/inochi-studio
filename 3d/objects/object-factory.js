@@ -306,3 +306,155 @@ export function createBaseBodyParts(variant = "standard") {
 
   return parts;
 }
+
+// =====================================================
+// 髪・服の基本形状
+// 素体に合わせて置いて、大きさ・回転・色を変えて使う。
+// =====================================================
+
+// 髪束：曲がりながら先細りする形
+export function createHairStrandGeometry() {
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.03, -0.28, 0.02),
+    new THREE.Vector3(0.10, -0.55, 0.03),
+    new THREE.Vector3(0.20, -0.78, 0.02)
+  ]);
+
+  const segments = 24;
+  const radial = 14;
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const indices = [];
+  const frames = curve.computeFrenetFrames(segments, false);
+
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const point = curve.getPointAt(t);
+    const radius = 0.13 * (1 - t) + 0.012;
+    const normal = frames.normals[i];
+    const binormal = frames.binormals[i];
+
+    for (let j = 0; j <= radial; j++) {
+      const angle = (j / radial) * Math.PI * 2;
+      const sin = Math.sin(angle);
+      const cos = Math.cos(angle);
+      const nx = cos * normal.x + sin * binormal.x;
+      const ny = cos * normal.y + sin * binormal.y;
+      const nz = cos * normal.z + sin * binormal.z;
+
+      positions.push(
+        point.x + radius * nx,
+        point.y + radius * ny,
+        point.z + radius * nz * 0.72
+      );
+      normals.push(nx, ny, nz);
+      uvs.push(j / radial, t);
+    }
+  }
+
+  for (let i = 0; i < segments; i++) {
+    for (let j = 0; j < radial; j++) {
+      const a = i * (radial + 1) + j;
+      const b = a + radial + 1;
+      indices.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(positions, 3)
+  );
+  geometry.setAttribute(
+    "normal",
+    new THREE.Float32BufferAttribute(normals, 3)
+  );
+  geometry.setAttribute(
+    "uv",
+    new THREE.Float32BufferAttribute(uvs, 2)
+  );
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+// スカート：腰から裾へ広がる形
+export function createSkirtGeometry() {
+  return latheGeometry([
+    [0.20, 0.22],
+    [0.23, 0.12],
+    [0.30, -0.02],
+    [0.40, -0.16],
+    [0.47, -0.28],
+    [0.46, -0.30],
+    [0.38, -0.17],
+    [0.28, -0.03],
+    [0.21, 0.10],
+    [0.19, 0.20]
+  ]);
+}
+
+// 袖：肩から袖口へ広がる形
+export function createSleeveGeometry() {
+  const geometry = latheGeometry([
+    [0.001, 0.26],
+    [0.10, 0.24],
+    [0.13, 0.12],
+    [0.15, -0.04],
+    [0.19, -0.20],
+    [0.21, -0.28],
+    [0.19, -0.29],
+    [0.16, -0.18],
+    [0.12, -0.02],
+    [0.10, 0.10]
+  ]);
+  geometry.translate(0, -0.26, 0);
+  return geometry;
+}
+
+// えり：首まわりの輪
+export function createCollarGeometry() {
+  return new THREE.TorusGeometry(0.17, 0.055, 14, 36);
+}
+
+// 髪・服の形状を種類で作る
+export function createHairClothesPart(kind) {
+  switch (kind) {
+    case "hair":
+      return {
+        name: "髪束",
+        geometry: createHairStrandGeometry(),
+        position: [0.24, 2.38, 0],
+        color: 0x4a3428
+      };
+    case "skirt":
+      return {
+        name: "スカート",
+        geometry: createSkirtGeometry(),
+        position: [0, 1.08, 0],
+        scale: [1.08, 1, 0.82],
+        color: 0xf2a7bb
+      };
+    case "sleeve":
+      return {
+        name: "袖",
+        geometry: createSleeveGeometry(),
+        position: [0.34, 1.66, 0],
+        rotation: [0, 0, 0.16],
+        color: 0xf7f7f5
+      };
+    case "collar":
+      return {
+        name: "えり",
+        geometry: createCollarGeometry(),
+        position: [0, 1.70, 0],
+        rotation: [Math.PI / 2, 0, 0],
+        scale: [1.1, 0.85, 1],
+        color: 0xf7f7f5
+      };
+    default:
+      return null;
+  }
+}
