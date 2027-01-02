@@ -17,7 +17,7 @@ import {
 
 import {
   moveSelectedVertex
-} from "../mesh/mesh-editor.js?v=10100";
+} from "../mesh/mesh-editor.js?v=11900";
 
 import {
   appendPaintPoint
