@@ -9,21 +9,33 @@ export function createObjectManager(scene) {
 
   const detachedInfo = new Map();
 
-  function add(geometry, type) {
+  function add(geometry, type, options = {}) {
     if (!geometry) return null;
 
     objectCounter++;
 
     const material = new THREE.MeshStandardMaterial({
-      color: 0x9b83ff,
+      color: options.color ?? 0x9b83ff,
       roughness: 0.55,
       metalness: 0.05
     });
 
     const object = new THREE.Mesh(geometry, material);
 
-    object.name = `${type}_${objectCounter}`;
+    object.name = options.name || `${type}_${objectCounter}`;
     object.position.y = 0.5;
+
+    if (options.position) {
+      object.position.set(...options.position);
+    }
+
+    if (options.rotation) {
+      object.rotation.set(...options.rotation);
+    }
+
+    if (options.scale) {
+      object.scale.set(...options.scale);
+    }
     object.castShadow = true;
     object.receiveShadow = true;
 
