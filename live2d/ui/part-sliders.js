@@ -14,7 +14,7 @@
 //   safe("パーツスライダー", () => initializePartSliders(state));
 // =========================
 
-import { recordHistory } from "../core/history-manager.js?v=10100";
+import { recordHistory } from "../core/history-manager.js?v=11700";
 import { recordPart } from "../animation/animation-recorder.js?v=10100";
 
 // ---------- 純粋ロジック（テスト用に export） ----------
