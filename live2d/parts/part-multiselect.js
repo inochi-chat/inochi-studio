@@ -15,7 +15,7 @@ import { recordHistory } from "../core/history-manager.js?v=10100";
 import {
   refreshMoveGroupTransformBar,
   refreshPartOperationBar
-} from "./part-move-groups.js?v=10100";
+} from "./part-move-groups.js?v=11700";
 
 export function ensureMultiSelect(state) {
   if (!state) return state;
