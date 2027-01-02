@@ -40,6 +40,27 @@ export function createPlaneGeometry() {
 }
 
 /**
+ * 円錐の形状を作成
+ */
+export function createConeGeometry() {
+  return new THREE.ConeGeometry(0.6, 1.2, 32);
+}
+
+/**
+ * カプセルの形状を作成
+ */
+export function createCapsuleGeometry() {
+  return new THREE.CapsuleGeometry(0.45, 0.8, 8, 24);
+}
+
+/**
+ * ドーナツ（トーラス）の形状を作成
+ */
+export function createTorusGeometry() {
+  return new THREE.TorusGeometry(0.55, 0.22, 20, 40);
+}
+
+/**
  * 種類を指定して形状を作成
  */
 export function createGeometry(type) {
@@ -55,6 +76,15 @@ export function createGeometry(type) {
 
     case "plane":
       return createPlaneGeometry();
+
+    case "cone":
+      return createConeGeometry();
+
+    case "capsule":
+      return createCapsuleGeometry();
+
+    case "torus":
+      return createTorusGeometry();
 
     default:
       console.warn("未対応のオブジェクトタイプ:", type);
