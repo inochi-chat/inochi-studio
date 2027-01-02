@@ -147,7 +147,7 @@ function limbGeometry(length, radiusTop, radiusBottom) {
   ]);
 }
 
-export function createBaseBodyParts() {
+function createStandardBaseBodyParts() {
   const body = 0xf7f7f5;
   const joint = 0xb9c8e8;
 
@@ -217,6 +217,70 @@ export function createBaseBodyParts() {
         position: [0.155 * side, 0.045, 0.075],
         scale: [0.78, 0.42, 1.65], color: body }
     );
+  }
+
+  return parts;
+}
+
+// 等身・体型の種類
+export const BASE_BODY_VARIANTS = {
+  standard: {
+    label: "標準",
+    height: 1, width: 1, head: 1, torsoWidth: 1, limbWidth: 1
+  },
+  chibi: {
+    label: "ちび",
+    height: 0.8, width: 1.04, head: 1.28, torsoWidth: 1.05, limbWidth: 1.05
+  },
+  adult: {
+    label: "大人",
+    height: 1.14, width: 0.92, head: 0.8, torsoWidth: 0.94, limbWidth: 0.9
+  },
+  plump: {
+    label: "ふっくら",
+    height: 0.96, width: 1.18, head: 1.06, torsoWidth: 1.28, limbWidth: 1.24
+  }
+};
+
+export function createBaseBodyParts(variant = "standard") {
+  // スライダーからの指定（オブジェクト）も受け付ける
+  const preset = typeof variant === "object" && variant !== null
+    ? {
+        height: variant.height ?? 1,
+        width: variant.width ?? 1,
+        head: variant.head ?? 1,
+        torsoWidth: variant.width ?? 1,
+        limbWidth: variant.width ?? 1
+      }
+    : BASE_BODY_VARIANTS[variant] ?? BASE_BODY_VARIANTS.standard;
+  const parts = createStandardBaseBodyParts();
+
+  for (const part of parts) {
+    const [x, y, z] = part.position;
+    part.position = [
+      x * preset.width,
+      y * preset.height,
+      z * preset.width
+    ];
+
+    const scale = part.scale ?? [1, 1, 1];
+    let [sx, sy, sz] = scale;
+
+    if (part.name === "素体_頭") {
+      sx *= preset.head;
+      sy *= preset.head;
+      sz *= preset.head;
+    } else if (part.name === "素体_胴" || part.name === "素体_腰帯") {
+      sx *= preset.torsoWidth;
+      sy *= preset.height;
+      sz *= preset.torsoWidth;
+    } else {
+      sx *= preset.limbWidth;
+      sy *= preset.height;
+      sz *= preset.limbWidth;
+    }
+
+    part.scale = [sx, sy, sz];
   }
 
   return parts;
