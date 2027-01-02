@@ -5,7 +5,7 @@
 // プレビュー＋キャンセル完全無変更。元の口パーツは削除せず非表示で残す。
 // 分けた後は mouth-upper/lower/inner として部位別連動を明示的に付ける。
 import { createPart } from "../parts/part-manager.js?v=10100";
-import { recordHistory } from "../core/history-manager.js?v=10100";
+import { recordHistory } from "../core/history-manager.js?v=11700";
 import { fillHoles } from "./stage2-extract.js?v=10200";
 import { wandSelect, growShrink } from "./select-tools-core.js?v=10100";
 import { combineSelection, edgeSnapSelection }
