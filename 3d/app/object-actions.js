@@ -1,7 +1,10 @@
 
 import * as THREE from "three";
 
-import { createGeometry } from "../objects/object-factory.js?v=900";
+import {
+  createGeometry,
+  createBaseBodyParts
+} from "../objects/object-factory.js?v=1000";
 
 import {
   createAddObjectCommand,
@@ -9,8 +12,9 @@ import {
   createDeleteObjectsCommand,
   createDuplicateObjectCommand,
   createDuplicateObjectsCommand,
+  createAddObjectsCommand,
   createMirrorDuplicateObjectsCommand
-} from "../history/object-commands.js?v=700";
+} from "../history/object-commands.js?v=1000";
 
 import {
   createGroupCommand,
@@ -77,6 +81,21 @@ export function createObjectActions({
 
   function addTorus() {
     addObject("torus");
+  }
+
+  // 人形素体をまとめて追加する
+  function addBaseBody() {
+    if (isEditing()) return;
+
+    const command = createAddObjectsCommand(
+      objectManager,
+      createBaseBodyParts(),
+      onHistoryChange
+    );
+
+    history.execute(command);
+    refreshEditorUI();
+    refreshProperties();
   }
 
   function deleteSelectedObject() {
@@ -385,6 +404,7 @@ export function createObjectActions({
     addCone,
     addCapsule,
     addTorus,
+    addBaseBody,
     addCylinder,
     addPlane,
     deleteSelectedObject,
