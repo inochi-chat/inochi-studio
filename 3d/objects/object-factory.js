@@ -91,3 +91,133 @@ export function createGeometry(type) {
       return null;
   }
 }
+
+// =====================================================
+// 人形素体
+// アニメ作画用の素体みたいな、なめらかな体型。
+// 回転体（Lathe）で胴や手足のラインを作り、
+// 各部品は独立したオブジェクトとして追加される。
+// =====================================================
+
+// プロフィール [[半径, 高さ], ...] から回転体を作る
+function latheGeometry(profile, segments = 28) {
+  const points = profile.map(
+    ([radius, y]) => new THREE.Vector2(Math.max(radius, 0.001), y)
+  );
+
+  const geometry = new THREE.LatheGeometry(points, segments);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+// 頭：球体を下に向かって細くして顎を作る
+function headGeometry() {
+  const geometry = new THREE.SphereGeometry(0.30, 32, 24);
+  const position = geometry.getAttribute("position");
+
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i);
+    const y = position.getY(i);
+    const z = position.getZ(i);
+
+    if (y < 0) {
+      const t = -y / 0.30;
+      const narrow = 1 - 0.38 * t * t;
+      position.setX(i, x * narrow);
+      position.setZ(i, z * (1 - 0.22 * t * t) + 0.03 * t);
+    }
+  }
+
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+// 手足：両端が丸く、途中で細くなる回転体
+function limbGeometry(length, radiusTop, radiusBottom) {
+  const half = length / 2;
+
+  return latheGeometry([
+    [0.001, -half],
+    [radiusBottom * 0.72, -half + radiusBottom * 0.55],
+    [radiusBottom, -half + radiusBottom * 1.15],
+    [(radiusTop + radiusBottom) / 2 * 0.94, 0],
+    [radiusTop, half - radiusTop * 1.15],
+    [radiusTop * 0.74, half - radiusTop * 0.55],
+    [0.001, half]
+  ]);
+}
+
+export function createBaseBodyParts() {
+  const body = 0xf7f7f5;
+  const joint = 0xb9c8e8;
+
+  const sphere = r => new THREE.SphereGeometry(r, 24, 18);
+
+  // 胴：腰から胸・肩までのライン
+  const torso = latheGeometry([
+    [0.001, -0.42],
+    [0.155, -0.40],
+    [0.235, -0.30],
+    [0.245, -0.16],
+    [0.185, 0.02],
+    [0.195, 0.16],
+    [0.235, 0.30],
+    [0.215, 0.42],
+    [0.135, 0.52],
+    [0.001, 0.56]
+  ]);
+
+  const parts = [
+    { name: "素体_頭", geometry: headGeometry(),
+      position: [0, 2.14, 0], scale: [0.92, 1.14, 0.95], color: body },
+    { name: "素体_首", geometry: limbGeometry(0.28, 0.075, 0.09),
+      position: [0, 1.80, 0], color: joint },
+    { name: "素体_胴", geometry: torso,
+      position: [0, 1.30, 0], scale: [1.1, 1.05, 0.72], color: body },
+    // 腰の帯（関節の目印）
+    { name: "素体_腰帯",
+      geometry: new THREE.TorusGeometry(0.205, 0.032, 12, 32),
+      position: [0, 1.32, 0], rotation: [Math.PI / 2, 0, 0],
+      scale: [1.1, 0.72, 1], color: joint }
+  ];
+
+  for (const side of [1, -1]) {
+    const label = side > 0 ? "右" : "左";
+
+    parts.push(
+      { name: `素体_${label}肩`, geometry: sphere(0.135),
+        position: [0.31 * side, 1.66, 0],
+        scale: [1, 1.15, 1], color: joint },
+      { name: `素体_${label}上腕`,
+        geometry: limbGeometry(0.56, 0.095, 0.068),
+        position: [0.39 * side, 1.39, 0],
+        rotation: [0, 0, 0.16 * side], color: body },
+      { name: `素体_${label}肘`, geometry: sphere(0.078),
+        position: [0.435 * side, 1.12, 0], color: joint },
+      { name: `素体_${label}前腕`,
+        geometry: limbGeometry(0.52, 0.075, 0.05),
+        position: [0.46 * side, 0.88, 0],
+        rotation: [0, 0, 0.07 * side], color: body },
+      { name: `素体_${label}手`, geometry: sphere(0.085),
+        position: [0.48 * side, 0.58, 0.01],
+        scale: [0.72, 1.35, 0.42], color: body },
+      { name: `素体_${label}股関節`, geometry: sphere(0.125),
+        position: [0.145 * side, 0.98, 0], color: joint },
+      { name: `素体_${label}太もも`,
+        geometry: limbGeometry(0.62, 0.14, 0.092),
+        position: [0.155 * side, 0.69, 0],
+        scale: [1, 1, 0.88], color: body },
+      { name: `素体_${label}膝`, geometry: sphere(0.095),
+        position: [0.155 * side, 0.40, 0], color: joint },
+      { name: `素体_${label}すね`,
+        geometry: limbGeometry(0.56, 0.092, 0.055),
+        position: [0.155 * side, 0.20, -0.01],
+        scale: [0.92, 1, 0.9], color: body },
+      { name: `素体_${label}足`, geometry: sphere(0.1),
+        position: [0.155 * side, 0.045, 0.075],
+        scale: [0.78, 0.42, 1.65], color: body }
+    );
+  }
+
+  return parts;
+}
