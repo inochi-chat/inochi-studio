@@ -19,7 +19,7 @@ import {
 } from "./triangle-manager.js?v=10100";
 
 import { generateMesh } from "./mesh-generator.js?v=11400";
-import { recordHistory } from "../core/history-manager.js?v=10100";
+import { recordHistory } from "../core/history-manager.js?v=11700";
 
 export function initializeMeshEditor(state) {
   state.meshEditor = {
