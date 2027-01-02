@@ -1,5 +1,5 @@
 
-import { recordHistory } from "../core/history-manager.js?v=10100";
+import { recordHistory } from "../core/history-manager.js?v=11700";
 
 export const PAINT_BLEND_MODES = [
   { value: "source-over", label: "通常" },
