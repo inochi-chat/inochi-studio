@@ -855,6 +855,25 @@
   display: none !important;
 }
 
+      .base-body-sliders {
+      display: grid;
+      gap: 8px;
+      margin: 8px 0 4px;
+      padding: 10px;
+      border: 1px solid var(--border, #ddd);
+      border-radius: 10px;
+    }
+
+    .base-body-sliders label {
+      display: grid;
+      gap: 4px;
+      font-size: 13px;
+    }
+
+    .base-body-sliders input[type="range"] {
+      width: 100%;
+      min-height: 32px;
+    }
   </style>
 </head>
 
@@ -883,7 +902,26 @@
     <button id="addCone">＋ 円錐</button>
     <button id="addCapsule">＋ カプセル</button>
     <button id="addTorus">＋ ドーナツ</button>
-    <button id="addBaseBody">🧍 人形素体</button>
+    <button data-base-body="standard">🧍 人形素体（標準）</button>
+    <button data-base-body="chibi">🧍 人形素体（ちび）</button>
+    <button data-base-body="adult">🧍 人形素体（大人）</button>
+    <button data-base-body="plump">🧍 人形素体（ふっくら）</button>
+
+    <div class="base-body-sliders">
+      <label>
+        身長 <span id="baseBodyHeightValue">100%</span>
+        <input id="baseBodyHeight" type="range" min="70" max="135" value="100">
+      </label>
+      <label>
+        頭の大きさ <span id="baseBodyHeadValue">100%</span>
+        <input id="baseBodyHead" type="range" min="65" max="145" value="100">
+      </label>
+      <label>
+        体の幅 <span id="baseBodyWidthValue">100%</span>
+        <input id="baseBodyWidth" type="range" min="70" max="140" value="100">
+      </label>
+      <button id="addBaseBodyCustom">🧍 スライダーの素体を追加</button>
+    </div>
 
     <h3>操作履歴</h3>
 <div class="history-buttons">
@@ -1168,7 +1206,7 @@ window.addEventListener("unhandledrejection", event => {
 })();
 </script>
 
-<script type="module" src="./main.js?v=1000"></script>
+<script type="module" src="./main.js?v=1100"></script>
 
 </body>
 </html>
