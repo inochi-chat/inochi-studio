@@ -527,12 +527,21 @@ export function createAddObjectsCommand(
 
     redo() {
       if (added.length === 0) {
+        const byName = new Map();
+
         for (const item of items) {
           const object = objectManager.add(
             item.geometry,
             item.name,
-            item
+            {
+              ...item,
+              parent: item.parentName
+                ? byName.get(item.parentName)
+                : undefined
+            }
           );
+
+          if (object) byName.set(item.name, object);
 
           if (object) {
             added.push({
@@ -542,11 +551,8 @@ export function createAddObjectsCommand(
           }
         }
       } else {
-        const sorted = [...added].sort(
-          (a, b) => a.index - b.index
-        );
-
-        for (const item of sorted) {
+        // 親から先に復元する（addedは作成順）
+        for (const item of added) {
           objectManager.restore(item.object, item.index);
         }
       }
