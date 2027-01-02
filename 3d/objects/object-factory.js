@@ -136,7 +136,7 @@ function headGeometry() {
 function limbGeometry(length, radiusTop, radiusBottom) {
   const half = length / 2;
 
-  return latheGeometry([
+  const geometry = latheGeometry([
     [0.001, -half],
     [radiusBottom * 0.72, -half + radiusBottom * 0.55],
     [radiusBottom, -half + radiusBottom * 1.15],
@@ -145,6 +145,10 @@ function limbGeometry(length, radiusTop, radiusBottom) {
     [radiusTop * 0.74, half - radiusTop * 0.55],
     [0.001, half]
   ]);
+
+  // 回転の中心を上端（関節）に置く
+  geometry.translate(0, -half, 0);
+  return geometry;
 }
 
 function createStandardBaseBodyParts() {
@@ -167,18 +171,27 @@ function createStandardBaseBodyParts() {
     [0.001, 0.56]
   ]);
 
+  // 胴の回転中心は腰。形状を上へずらす
+  torso.translate(0, 0.25, 0);
+
+  const head = headGeometry();
+  head.translate(0, 0.28, 0);
+
+  const neck = limbGeometry(0.28, 0.075, 0.09);
+  neck.translate(0, 0.28, 0);
+
   const parts = [
-    { name: "素体_頭", geometry: headGeometry(),
-      position: [0, 2.14, 0], scale: [0.92, 1.14, 0.95], color: body },
-    { name: "素体_首", geometry: limbGeometry(0.28, 0.075, 0.09),
-      position: [0, 1.80, 0], color: joint },
     { name: "素体_胴", geometry: torso,
-      position: [0, 1.30, 0], scale: [1.1, 1.05, 0.72], color: body },
-    // 腰の帯（関節の目印）
+      position: [0, 1.05, 0], scale: [1.1, 1, 0.72], color: body },
     { name: "素体_腰帯",
       geometry: new THREE.TorusGeometry(0.205, 0.032, 12, 32),
-      position: [0, 1.32, 0], rotation: [Math.PI / 2, 0, 0],
-      scale: [1.1, 0.72, 1], color: joint }
+      position: [0, 0.27, 0], rotation: [Math.PI / 2, 0, 0],
+      scale: [1.1, 0.72, 1], color: joint, parentName: "素体_胴" },
+    { name: "素体_首", geometry: neck,
+      position: [0, 0.61, 0], color: joint, parentName: "素体_胴" },
+    { name: "素体_頭", geometry: head,
+      position: [0, 0.20, 0], scale: [0.92, 1.14, 0.95], color: body,
+      parentName: "素体_首" }
   ];
 
   for (const side of [1, -1]) {
@@ -186,36 +199,45 @@ function createStandardBaseBodyParts() {
 
     parts.push(
       { name: `素体_${label}肩`, geometry: sphere(0.135),
-        position: [0.31 * side, 1.66, 0],
-        scale: [1, 1.15, 1], color: joint },
+        position: [0.285 * side, 0.58, 0],
+        color: joint, parentName: "素体_胴" },
       { name: `素体_${label}上腕`,
         geometry: limbGeometry(0.56, 0.095, 0.068),
-        position: [0.39 * side, 1.39, 0],
-        rotation: [0, 0, 0.16 * side], color: body },
+        position: [0, 0, 0],
+        rotation: [0, 0, 0.16 * side], color: body,
+        parentName: `素体_${label}肩` },
       { name: `素体_${label}肘`, geometry: sphere(0.078),
-        position: [0.435 * side, 1.12, 0], color: joint },
+        position: [0, -0.56, 0], color: joint,
+        parentName: `素体_${label}上腕` },
       { name: `素体_${label}前腕`,
         geometry: limbGeometry(0.52, 0.075, 0.05),
-        position: [0.46 * side, 0.88, 0],
-        rotation: [0, 0, 0.07 * side], color: body },
+        position: [0, 0, 0],
+        rotation: [0, 0, -0.09 * side], color: body,
+        parentName: `素体_${label}肘` },
       { name: `素体_${label}手`, geometry: sphere(0.085),
-        position: [0.48 * side, 0.58, 0.01],
-        scale: [0.72, 1.35, 0.42], color: body },
+        position: [0, -0.56, 0.01],
+        scale: [0.72, 1.35, 0.42], color: body,
+        parentName: `素体_${label}前腕` },
       { name: `素体_${label}股関節`, geometry: sphere(0.125),
-        position: [0.145 * side, 0.98, 0], color: joint },
+        position: [0.135 * side, -0.07, 0], color: joint,
+        parentName: "素体_胴" },
       { name: `素体_${label}太もも`,
         geometry: limbGeometry(0.62, 0.14, 0.092),
-        position: [0.155 * side, 0.69, 0],
-        scale: [1, 1, 0.88], color: body },
+        position: [0, 0, 0],
+        scale: [1, 1, 0.88], color: body,
+        parentName: `素体_${label}股関節` },
       { name: `素体_${label}膝`, geometry: sphere(0.095),
-        position: [0.155 * side, 0.40, 0], color: joint },
+        position: [0, -0.60, 0], color: joint,
+        parentName: `素体_${label}太もも` },
       { name: `素体_${label}すね`,
-        geometry: limbGeometry(0.56, 0.092, 0.055),
-        position: [0.155 * side, 0.20, -0.01],
-        scale: [0.92, 1, 0.9], color: body },
+        geometry: limbGeometry(0.42, 0.092, 0.055),
+        position: [0, 0, -0.01],
+        scale: [0.92, 1, 0.9], color: body,
+        parentName: `素体_${label}膝` },
       { name: `素体_${label}足`, geometry: sphere(0.1),
-        position: [0.155 * side, 0.045, 0.075],
-        scale: [0.78, 0.42, 1.65], color: body }
+        position: [0, -0.32, 0.085],
+        scale: [0.78, 0.42, 1.65], color: body,
+        parentName: `素体_${label}すね` }
     );
   }
 
@@ -256,12 +278,14 @@ export function createBaseBodyParts(variant = "standard") {
   const parts = createStandardBaseBodyParts();
 
   for (const part of parts) {
-    const [x, y, z] = part.position;
-    part.position = [
-      x * preset.width,
-      y * preset.height,
-      z * preset.width
-    ];
+    if (!part.parentName) {
+      const [x, y, z] = part.position;
+      part.position = [
+        x * preset.width,
+        y * preset.height,
+        z * preset.width
+      ];
+    }
 
     const scale = part.scale ?? [1, 1, 1];
     let [sx, sy, sz] = scale;
@@ -270,14 +294,11 @@ export function createBaseBodyParts(variant = "standard") {
       sx *= preset.head;
       sy *= preset.head;
       sz *= preset.head;
-    } else if (part.name === "素体_胴" || part.name === "素体_腰帯") {
+    } else if (part.name === "素体_胴") {
+      // 親子関係があるので、拡大は胴だけに掛ける（子は追従する）
       sx *= preset.torsoWidth;
       sy *= preset.height;
       sz *= preset.torsoWidth;
-    } else {
-      sx *= preset.limbWidth;
-      sy *= preset.height;
-      sz *= preset.limbWidth;
     }
 
     part.scale = [sx, sy, sz];
