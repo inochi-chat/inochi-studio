@@ -7,7 +7,7 @@ import {
   addMeshTriangle,
   deleteSelectedTriangle,
   selectTriangle
-} from "./mesh-editor.js?v=10100";
+} from "./mesh-editor.js?v=11900";
 
 import {
   regenerateMesh
