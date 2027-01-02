@@ -1,7 +1,7 @@
 
 import * as THREE from "three";
 
-import { createGeometry } from "../objects/object-factory.js?v=100";
+import { createGeometry } from "../objects/object-factory.js?v=900";
 
 import {
   createAddObjectCommand,
@@ -65,6 +65,18 @@ export function createObjectActions({
 
   function addCylinder() {
     addObject("cylinder");
+  }
+
+  function addCone() {
+    addObject("cone");
+  }
+
+  function addCapsule() {
+    addObject("capsule");
+  }
+
+  function addTorus() {
+    addObject("torus");
   }
 
   function deleteSelectedObject() {
@@ -370,6 +382,9 @@ export function createObjectActions({
     addObject,
     addCube,
     addSphere,
+    addCone,
+    addCapsule,
+    addTorus,
     addCylinder,
     addPlane,
     deleteSelectedObject,
