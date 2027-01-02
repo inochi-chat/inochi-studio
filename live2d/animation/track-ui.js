@@ -10,7 +10,7 @@ import {
   reorderTrack
 } from "./animation-track.js?v=10100";
 
-import { recordHistory } from "../core/history-manager.js?v=10100";
+import { recordHistory } from "../core/history-manager.js?v=11700";
 
 export function initializeTrackUI(state, parent) {
   if (!parent) return null;
