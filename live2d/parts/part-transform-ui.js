@@ -1,6 +1,6 @@
 
 import { getPartById } from "./part-manager.js?v=10100";
-import { recordHistory } from "../core/history-manager.js?v=10100";
+import { recordHistory } from "../core/history-manager.js?v=11700";
 import {
   isEyePart, isMouthPart, mouthGroupParts, mouthGroupAnchor
 } from "../parameters/rig-anchors.js?v=11000";
