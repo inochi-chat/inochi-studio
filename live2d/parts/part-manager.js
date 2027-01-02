@@ -1,5 +1,5 @@
 
-import { recordHistory } from "../core/history-manager.js?v=10100";
+import { recordHistory } from "../core/history-manager.js?v=11700";
 import { trimImage, adjustGeometryForTrim } from "./part-trim.js?v=10100";
 
 export function initializePartManager(state) {
