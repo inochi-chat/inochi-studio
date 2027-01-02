@@ -1,5 +1,5 @@
 
-import * as THREE from "three";
+import { createAxisRow } from "./axis-row.js?v=800";
 
 export function createPositionEditor(object, onChange) {
   const group = document.createElement("div");
@@ -13,31 +13,23 @@ export function createPositionEditor(object, onChange) {
   ["X", "Y", "Z"].forEach((axis, index) => {
     const key = axis.toLowerCase();
 
-    const row = document.createElement("div");
-    row.className = "property-row";
+    group.appendChild(
+      createAxisRow({
+        label: axis,
+        value: object.position[key],
+        min: -5,
+        max: 5,
+        step: 0.01,
+        buttonStep: 0.1,
+        onInput(value) {
+          object.position.setComponent(index, value);
 
-    const label = document.createElement("label");
-    label.textContent = axis;
-
-    const input = document.createElement("input");
-    input.type = "number";
-    input.step = "0.1";
-    input.value = Number(object.position[key].toFixed(2));
-
-    input.addEventListener("change", () => {
-      const value = Number(input.value);
-
-      if (!Number.isFinite(value)) return;
-
-      object.position.setComponent(index, value);
-
-      if (onChange) {
-        onChange(object);
-      }
-    });
-
-    row.append(label, input);
-    group.appendChild(row);
+          if (onChange) {
+            onChange(object);
+          }
+        }
+      })
+    );
   });
 
   return group;
