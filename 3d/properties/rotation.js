@@ -1,6 +1,8 @@
 
 import * as THREE from "three";
 
+import { createAxisRow } from "./axis-row.js?v=800";
+
 export function createRotationEditor(object, onChange) {
   const group = document.createElement("div");
   group.className = "property-group";
@@ -13,35 +15,27 @@ export function createRotationEditor(object, onChange) {
   ["X", "Y", "Z"].forEach((axis, index) => {
     const key = axis.toLowerCase();
 
-    const row = document.createElement("div");
-    row.className = "property-row";
+    group.appendChild(
+      createAxisRow({
+        label: axis,
+        value: THREE.MathUtils.radToDeg(object.rotation[key]),
+        min: -180,
+        max: 180,
+        step: 1,
+        buttonStep: 5,
+        decimals: 0,
+        onInput(value) {
+          object.rotation.setComponent(
+            index,
+            THREE.MathUtils.degToRad(value)
+          );
 
-    const label = document.createElement("label");
-    label.textContent = axis;
-
-    const input = document.createElement("input");
-    input.type = "number";
-    input.step = "1";
-    input.value = Number(
-      THREE.MathUtils.radToDeg(object.rotation[key]).toFixed(2)
+          if (onChange) {
+            onChange(object);
+          }
+        }
+      })
     );
-
-    input.addEventListener("change", () => {
-      const value = Number(input.value);
-
-      if (!Number.isFinite(value)) return;
-
-      const radians = THREE.MathUtils.degToRad(value);
-
-      object.rotation.setComponent(index, radians);
-
-      if (onChange) {
-        onChange(object);
-      }
-    });
-
-    row.append(label, input);
-    group.appendChild(row);
   });
 
   return group;
