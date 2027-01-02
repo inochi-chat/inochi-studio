@@ -1,5 +1,5 @@
 
-import { recordHistory } from "../core/history-manager.js?v=10100";
+import { recordHistory } from "../core/history-manager.js?v=11700";
 import { createWarpDeformer } from "./warp-deformer.js?v=10100";
 import { createRotationDeformer } from "./rotation-deformer.js?v=10100";
 
