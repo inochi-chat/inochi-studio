@@ -3,10 +3,10 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { createGeometry } from "./objects/object-factory.js?v=1100";
+import { createGeometry } from "./objects/object-factory.js?v=1200";
 import { initializeEditor } from "./core/editor-init.js?v=100";
 
-import { createObjectManager } from "./objects/object-manager.js?v=1000";
+import { createObjectManager } from "./objects/object-manager.js?v=1200";
 import { createProjectSerializer } from "./project/project-serializer.js?v=300";
 import { createObjectList } from "./objects/object-list.js?v=100";
 import { createHierarchyUI } from "./objects/hierarchy-ui.js?v=100";
@@ -36,7 +36,7 @@ import { createMeshToolbar } from "./tools/mesh-toolbar.js?v=400";
 import { createMeshSculptController } from "./app/mesh-sculpt.js?v=100";
 import { createMeshEditing } from "./app/mesh-editing.js?v=100";
 import { createMeshActions } from "./app/mesh-actions.js?v=100";
-import { createObjectActions } from "./app/object-actions.js?v=1100";
+import { createObjectActions } from "./app/object-actions.js?v=1200";
 import { createHierarchyActions } from "./app/hierarchy-actions.js?v=100";
 
 // =====================================================
