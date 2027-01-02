@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { createGeometry } from "./objects/object-factory.js?v=100";
+import { createGeometry } from "./objects/object-factory.js?v=900";
 import { initializeEditor } from "./core/editor-init.js?v=100";
 
 import { createObjectManager } from "./objects/object-manager.js?v=100";
@@ -36,7 +36,7 @@ import { createMeshToolbar } from "./tools/mesh-toolbar.js?v=400";
 import { createMeshSculptController } from "./app/mesh-sculpt.js?v=100";
 import { createMeshEditing } from "./app/mesh-editing.js?v=100";
 import { createMeshActions } from "./app/mesh-actions.js?v=100";
-import { createObjectActions } from "./app/object-actions.js?v=700";
+import { createObjectActions } from "./app/object-actions.js?v=900";
 import { createHierarchyActions } from "./app/hierarchy-actions.js?v=100";
 
 // =====================================================
@@ -1044,6 +1044,15 @@ document.querySelector("#addCylinder")
 
 document.querySelector("#addPlane")
   ?.addEventListener("click", objectActions.addPlane);
+
+document.querySelector("#addCone")
+  ?.addEventListener("click", objectActions.addCone);
+
+document.querySelector("#addCapsule")
+  ?.addEventListener("click", objectActions.addCapsule);
+
+document.querySelector("#addTorus")
+  ?.addEventListener("click", objectActions.addTorus);
 
 document.querySelector("#moveTool")
   ?.addEventListener("click", () => {
