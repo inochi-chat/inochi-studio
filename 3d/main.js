@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { createGeometry } from "./objects/object-factory.js?v=1000";
+import { createGeometry } from "./objects/object-factory.js?v=1100";
 import { initializeEditor } from "./core/editor-init.js?v=100";
 
 import { createObjectManager } from "./objects/object-manager.js?v=1000";
@@ -36,7 +36,7 @@ import { createMeshToolbar } from "./tools/mesh-toolbar.js?v=400";
 import { createMeshSculptController } from "./app/mesh-sculpt.js?v=100";
 import { createMeshEditing } from "./app/mesh-editing.js?v=100";
 import { createMeshActions } from "./app/mesh-actions.js?v=100";
-import { createObjectActions } from "./app/object-actions.js?v=1000";
+import { createObjectActions } from "./app/object-actions.js?v=1100";
 import { createHierarchyActions } from "./app/hierarchy-actions.js?v=100";
 
 // =====================================================
@@ -1054,8 +1054,47 @@ document.querySelector("#addCapsule")
 document.querySelector("#addTorus")
   ?.addEventListener("click", objectActions.addTorus);
 
-document.querySelector("#addBaseBody")
-  ?.addEventListener("click", objectActions.addBaseBody);
+document
+  .querySelectorAll("[data-base-body]")
+  .forEach(button => {
+    button.addEventListener("click", () => {
+      objectActions.addBaseBody(button.dataset.baseBody);
+    });
+  });
+
+// 素体の等身・体型スライダー
+const baseBodySliders = {
+  height: document.querySelector("#baseBodyHeight"),
+  head: document.querySelector("#baseBodyHead"),
+  width: document.querySelector("#baseBodyWidth")
+};
+
+function updateBaseBodySliderLabels() {
+  for (const [key, slider] of Object.entries(baseBodySliders)) {
+    const label = document.querySelector(
+      `#baseBody${key[0].toUpperCase()}${key.slice(1)}Value`
+    );
+
+    if (slider && label) {
+      label.textContent = `${slider.value}%`;
+    }
+  }
+}
+
+for (const slider of Object.values(baseBodySliders)) {
+  slider?.addEventListener("input", updateBaseBodySliderLabels);
+}
+
+updateBaseBodySliderLabels();
+
+document.querySelector("#addBaseBodyCustom")
+  ?.addEventListener("click", () => {
+    objectActions.addBaseBody({
+      height: Number(baseBodySliders.height?.value ?? 100) / 100,
+      head: Number(baseBodySliders.head?.value ?? 100) / 100,
+      width: Number(baseBodySliders.width?.value ?? 100) / 100
+    });
+  });
 
 document.querySelector("#moveTool")
   ?.addEventListener("click", () => {
