@@ -4,7 +4,7 @@ import * as THREE from "three";
 import {
   createGeometry,
   createBaseBodyParts
-} from "../objects/object-factory.js?v=1000";
+} from "../objects/object-factory.js?v=1100";
 
 import {
   createAddObjectCommand,
@@ -84,12 +84,12 @@ export function createObjectActions({
   }
 
   // 人形素体をまとめて追加する
-  function addBaseBody() {
+  function addBaseBody(variant = "standard") {
     if (isEditing()) return;
 
     const command = createAddObjectsCommand(
       objectManager,
-      createBaseBodyParts(),
+      createBaseBodyParts(variant),
       onHistoryChange
     );
 
