@@ -4,7 +4,7 @@ import * as THREE from "three";
 import {
   createGeometry,
   createBaseBodyParts
-} from "../objects/object-factory.js?v=1100";
+} from "../objects/object-factory.js?v=1200";
 
 import {
   createAddObjectCommand,
@@ -14,7 +14,7 @@ import {
   createDuplicateObjectsCommand,
   createAddObjectsCommand,
   createMirrorDuplicateObjectsCommand
-} from "../history/object-commands.js?v=1000";
+} from "../history/object-commands.js?v=1200";
 
 import {
   createGroupCommand,
