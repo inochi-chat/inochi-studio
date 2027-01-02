@@ -40,7 +40,7 @@ import { initializeChatLink } from "./core/chat-link.js?v=11700";
 import { initializeMobileUsability } from "./ui/mobile-usability.js?v=11700";
 
 import { initializeFeaturePack } from "./ui/feature-pack.js?v=11700";
-import { initializeFeaturesAll } from "./ui/features-all.js?v=11000";
+import { initializeFeaturesAll } from "./ui/features-all.js?v=11800";
 
 import { initializeAiCutout } from "./ai/ai-cutout.js?v=10100";
 import { initializeAnimeFaceLandmark } from "./ai/anime-face-landmark.js?v=10300";
