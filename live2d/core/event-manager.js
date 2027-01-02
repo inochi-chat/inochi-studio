@@ -5,7 +5,7 @@ import {
   findVertexAt,
   selectVertex,
   selectTriangle
-} from "../mesh/mesh-editor.js?v=10100";
+} from "../mesh/mesh-editor.js?v=11900";
 
 import {
   beginPaintStroke,
@@ -41,7 +41,7 @@ import {
 } from "./rotation-interaction.js?v=10100";
 
 import { handlePointerDown } from "./event-pointer-down.js?v=11600";
-import { handlePointerMove } from "./event-pointer-move.js?v=11600";
+import { handlePointerMove } from "./event-pointer-move.js?v=11900";
 import { handlePointerEnd } from "./event-pointer-end.js?v=10100";
 import { createToolManager } from "./event-tool-manager.js?v=10100";
 
