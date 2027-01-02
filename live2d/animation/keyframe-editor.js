@@ -5,7 +5,7 @@ import {
 
 import {
   recordHistory
-} from "../core/history-manager.js?v=10100";
+} from "../core/history-manager.js?v=11700";
 
 import {
   updateKeyframe,
