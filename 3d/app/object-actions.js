@@ -3,8 +3,9 @@ import * as THREE from "three";
 
 import {
   createGeometry,
-  createBaseBodyParts
-} from "../objects/object-factory.js?v=1200";
+  createBaseBodyParts,
+  createHairClothesPart
+} from "../objects/object-factory.js?v=1300";
 
 import {
   createAddObjectCommand,
@@ -90,6 +91,24 @@ export function createObjectActions({
     const command = createAddObjectsCommand(
       objectManager,
       createBaseBodyParts(variant),
+      onHistoryChange
+    );
+
+    history.execute(command);
+    refreshEditorUI();
+    refreshProperties();
+  }
+
+  // 髪・服の基本形状を追加する
+  function addHairClothesPart(kind) {
+    if (isEditing()) return;
+
+    const part = createHairClothesPart(kind);
+    if (!part) return;
+
+    const command = createAddObjectsCommand(
+      objectManager,
+      [part],
       onHistoryChange
     );
 
@@ -405,6 +424,7 @@ export function createObjectActions({
     addCapsule,
     addTorus,
     addBaseBody,
+    addHairClothesPart,
     addCylinder,
     addPlane,
     deleteSelectedObject,
