@@ -36,7 +36,7 @@ import { createMeshToolbar } from "./tools/mesh-toolbar.js?v=400";
 import { createMeshSculptController } from "./app/mesh-sculpt.js?v=100";
 import { createMeshEditing } from "./app/mesh-editing.js?v=100";
 import { createMeshActions } from "./app/mesh-actions.js?v=100";
-import { createObjectActions } from "./app/object-actions.js?v=100";
+import { createObjectActions } from "./app/object-actions.js?v=700";
 import { createHierarchyActions } from "./app/hierarchy-actions.js?v=100";
 
 // =====================================================
@@ -1064,6 +1064,12 @@ document.querySelector("#duplicateObject")
   ?.addEventListener(
     "click",
     objectActions.duplicateSelectedObject
+  );
+
+document.querySelector("#mirrorDuplicateObject")
+  ?.addEventListener(
+    "click",
+    objectActions.mirrorDuplicateSelectedObject
   );
 
 document.querySelector("#deleteObject")
