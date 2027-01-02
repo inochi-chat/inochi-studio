@@ -4,8 +4,8 @@ import * as THREE from "three";
 import {
   createGeometry,
   createBaseBodyParts,
-  createHairClothesPart
-} from "../objects/object-factory.js?v=1300";
+  createHairClothesParts
+} from "../objects/object-factory.js?v=1400";
 
 import {
   createAddObjectCommand,
@@ -103,12 +103,12 @@ export function createObjectActions({
   function addHairClothesPart(kind) {
     if (isEditing()) return;
 
-    const part = createHairClothesPart(kind);
-    if (!part) return;
+    const parts = createHairClothesParts(kind);
+    if (parts.length === 0) return;
 
     const command = createAddObjectsCommand(
       objectManager,
-      [part],
+      parts,
       onHistoryChange
     );
 
