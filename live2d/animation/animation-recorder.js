@@ -16,7 +16,7 @@ import {
 
 import {
   recordHistory
-} from "../core/history-manager.js?v=10100";
+} from "../core/history-manager.js?v=11700";
 
 // 現在時刻を取得
 function getCurrentTime(state) {
