@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { createGeometry } from "./objects/object-factory.js?v=1200";
+import { createGeometry } from "./objects/object-factory.js?v=1300";
 import { initializeEditor } from "./core/editor-init.js?v=100";
 
 import { createObjectManager } from "./objects/object-manager.js?v=1200";
@@ -36,7 +36,7 @@ import { createMeshToolbar } from "./tools/mesh-toolbar.js?v=400";
 import { createMeshSculptController } from "./app/mesh-sculpt.js?v=100";
 import { createMeshEditing } from "./app/mesh-editing.js?v=100";
 import { createMeshActions } from "./app/mesh-actions.js?v=100";
-import { createObjectActions } from "./app/object-actions.js?v=1200";
+import { createObjectActions } from "./app/object-actions.js?v=1300";
 import { createHierarchyActions } from "./app/hierarchy-actions.js?v=100";
 
 // =====================================================
@@ -1086,6 +1086,14 @@ for (const slider of Object.values(baseBodySliders)) {
 }
 
 updateBaseBodySliderLabels();
+
+document
+  .querySelectorAll("[data-hair-clothes]")
+  .forEach(button => {
+    button.addEventListener("click", () => {
+      objectActions.addHairClothesPart(button.dataset.hairClothes);
+    });
+  });
 
 document.querySelector("#addBaseBodyCustom")
   ?.addEventListener("click", () => {
