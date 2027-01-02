@@ -1,4 +1,6 @@
 
+import * as THREE from "three";
+
 import { createGeometry } from "../objects/object-factory.js?v=100";
 
 import {
@@ -6,8 +8,9 @@ import {
   createDeleteObjectCommand,
   createDeleteObjectsCommand,
   createDuplicateObjectCommand,
-  createDuplicateObjectsCommand
-} from "../history/object-commands.js?v=100";
+  createDuplicateObjectsCommand,
+  createMirrorDuplicateObjectsCommand
+} from "../history/object-commands.js?v=700";
 
 import {
   createGroupCommand,
@@ -195,6 +198,78 @@ export function createObjectActions({
     refreshProperties();
   }
 
+  // Stage 2-1: 左右反転複製。
+  // 選択範囲全体のワールド境界ボックス中心を反転軸にする。
+  // 単体選択ではその部品の中心、複数選択では全体の中心を一度だけ計算する。
+  function mirrorDuplicateSelectedObject() {
+    if (isEditing()) return;
+
+    const activeGroup = getActiveGroup();
+
+    if (activeGroup && objectGroup.isGroup(activeGroup)) {
+      alert("グループの左右反転複製は現在準備中です。");
+      return;
+    }
+
+    const selectedObjects = multiSelection.getAll();
+
+    const targets = selectedObjects.length > 0
+      ? selectedObjects
+      : [getSelectedObject()].filter(Boolean);
+
+    if (targets.length === 0) {
+      alert("左右反転複製するオブジェクトを選択してください。");
+      return;
+    }
+
+    for (const object of targets) {
+      if (isObjectEffectivelyLocked(object)) {
+        alert("ロック中のオブジェクトが含まれているため左右反転複製できません。");
+        return;
+      }
+
+      if (hierarchy.hasChildren(object)) {
+        alert("子オブジェクトがあるものが含まれています。現在は左右反転複製できません。");
+        return;
+      }
+
+      if (!object.geometry) {
+        alert("形状のないオブジェクトが含まれているため左右反転複製できません。");
+        return;
+      }
+    }
+
+    const bounds = new THREE.Box3();
+
+    for (const object of targets) {
+      object.updateWorldMatrix(true, false);
+      bounds.expandByObject(object);
+    }
+
+    if (bounds.isEmpty()) {
+      alert("選択範囲の中心を計算できませんでした。");
+      return;
+    }
+
+    const center = bounds.getCenter(new THREE.Vector3());
+
+    const command = createMirrorDuplicateObjectsCommand(
+      objectManager,
+      targets,
+      center.x,
+      onHistoryChange
+    );
+
+    transform.detach();
+    multiSelectionController.clear();
+    setActiveGroup(null);
+
+    history.execute(command);
+
+    refreshEditorUI();
+    refreshProperties();
+  }
+
   function groupSelectedObjects() {
     if (isEditing()) return;
 
@@ -299,6 +374,7 @@ export function createObjectActions({
     addPlane,
     deleteSelectedObject,
     duplicateSelectedObject,
+    mirrorDuplicateSelectedObject,
     groupSelectedObjects,
     ungroupSelectedObject
   };
