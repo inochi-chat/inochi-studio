@@ -39,7 +39,12 @@ export function createObjectManager(scene) {
     object.castShadow = true;
     object.receiveShadow = true;
 
-    scene.add(object);
+    if (options.parent) {
+      options.parent.add(object);
+    } else {
+      scene.add(object);
+    }
+
     objects.push(object);
 
     return object;
