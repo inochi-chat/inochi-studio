@@ -1,5 +1,5 @@
 
-import { recordHistory } from "./history-manager.js?v=10100";
+import { recordHistory } from "./history-manager.js?v=11700";
 
 function getCanvasPoint(event, canvas) {
   const rect = canvas.getBoundingClientRect();
