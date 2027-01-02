@@ -11,7 +11,7 @@
 // - 🔒固定状態やパーツ自体には一切触らない。
 //   固定中パーツも「選択」だけはできる（動かす操作ではない）。
 
-import { recordHistory } from "../core/history-manager.js?v=10100";
+import { recordHistory } from "../core/history-manager.js?v=11700";
 import {
   refreshMoveGroupTransformBar,
   refreshPartOperationBar
