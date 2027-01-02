@@ -52,7 +52,7 @@ import {
 
 import {
   recordHistory
-} from "../core/history-manager.js?v=10100";
+} from "../core/history-manager.js?v=11700";
 
 // ボタン作成
 function createControlButton(parent, id, label, action) {
