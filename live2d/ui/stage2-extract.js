@@ -11,7 +11,7 @@
 // プレビューで候補ごとに選択・位置/大きさ調整でき、キャンセルで無変更。
 // 既存パーツは削除・上書きせず、不足分だけ生成。重複生成防止。Undo可能。
 import { createPart } from "../parts/part-manager.js?v=10100";
-import { recordHistory } from "../core/history-manager.js?v=10100";
+import { recordHistory } from "../core/history-manager.js?v=11700";
 import { partVisualCenter, partVisualSize } from "./guide-align.js?v=11100";
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
