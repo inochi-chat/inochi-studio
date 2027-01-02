@@ -9,7 +9,7 @@
 // =========================
 
 import { createPart } from "../parts/part-manager.js?v=10100";
-import { recordHistory } from "../core/history-manager.js?v=10100";
+import { recordHistory } from "../core/history-manager.js?v=11700";
 import {
   wandSelect, growShrink, featherSelection, colorDistance
 } from "./select-tools-core.js?v=10100";
