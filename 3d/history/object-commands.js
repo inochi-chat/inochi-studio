@@ -501,3 +501,59 @@ export function createMirrorDuplicateObjectsCommand(
 }
 
 export const deleteObjectsTest = true;
+
+// 複数オブジェクトをまとめて追加する（人形素体など）。
+// Undo1回で全部取り外し、Redoで同じものを復元する。
+export function createAddObjectsCommand(
+  objectManager,
+  items,
+  onChange
+) {
+  const added = [];
+
+  return {
+    undo() {
+      const sorted = [...added].sort(
+        (a, b) => b.index - a.index
+      );
+
+      for (const item of sorted) {
+        item.index = objectManager.getIndex(item.object);
+        objectManager.detach(item.object);
+      }
+
+      if (onChange) onChange(null);
+    },
+
+    redo() {
+      if (added.length === 0) {
+        for (const item of items) {
+          const object = objectManager.add(
+            item.geometry,
+            item.name,
+            item
+          );
+
+          if (object) {
+            added.push({
+              object,
+              index: objectManager.getIndex(object)
+            });
+          }
+        }
+      } else {
+        const sorted = [...added].sort(
+          (a, b) => a.index - b.index
+        );
+
+        for (const item of sorted) {
+          objectManager.restore(item.object, item.index);
+        }
+      }
+
+      if (onChange) {
+        onChange(added[0]?.object ?? null);
+      }
+    }
+  };
+}
