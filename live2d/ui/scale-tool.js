@@ -9,7 +9,7 @@
 //   initializeScaleTool(state);
 // =========================
 
-import { recordHistory } from "../core/history-manager.js?v=10100";
+import { recordHistory } from "../core/history-manager.js?v=11700";
 
 export const MIN_SCALE = 0.05;
 export const MAX_SCALE = 5;
